@@ -116,8 +116,8 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   even on failure (`exc.session_data`). BeatStars refresh tokens rotate, and
   losing one forces a reconnect.
 - BeatStars: keep the "rules learned from the first live run" in
-  `ARCHITECTURE.md` (wait for asset processing, genre required, server
-  clock, never send Basic). The default is the HTTP connector; the
+  `ARCHITECTURE.md` (upload via `createAssetFile`'s presigned PUT, wait for
+  asset processing, genre required, server clock, never send Basic). The default is the HTTP connector; the
   Playwright path is only a fallback. **BeatStars caps SMS codes per day, so
   test connect sparingly.**
 - Report progress through `progress_cb`, throttled the way `jobs.py`

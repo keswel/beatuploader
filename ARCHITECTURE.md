@@ -206,14 +206,14 @@ frontend never hides a working platform.
 | Platform | Status | Notes |
 |---|---|---|
 | YouTube | Working | Google Data API v3. Uploads are created **private**. Uses a user-supplied video if present, else the audio (YouTube renders it as a black-frame video). The refreshed access token is written back to the DB. Progress per chunk. |
-| BeatStars | Working, verified live from the desktop app | HTTP connector by default. Playwright fallback behind `BEATSTARS_USE_HTTP=false`. |
+| BeatStars | Working, verified live from the desktop app (2026-12-02) | HTTP connector by default. Playwright fallback behind `BEATSTARS_USE_HTTP=false`. |
 | SoundCloud | Built, not live | OAuth2 + PKCE, multipart `/tracks` upload. Blocked on getting app credentials, which needs an Artist Pro account. Auth-header scheme and field names aren't yet checked against the live API. |
 | Spotify / Audiomack / Bandcamp | Enum entries only | No connector files. |
 
 ### BeatStars over HTTP (`_beatstars_http.py`, the default)
 
 Reverse-engineered from the studio.beatstars.com web client. It's plain
-`httpx` with no browser: standard OAuth2, GraphQL, and S3 presigned POST.
+`httpx` with no browser: standard OAuth2, GraphQL, and S3 presigned PUT.
 
 **Auth:**
 - Login is `POST core.prod.beatstars.net/auth/oauth/token` with
@@ -253,10 +253,15 @@ Reverse-engineered from the studio.beatstars.com web client. It's plain
 
 **Upload:**
 1. `AddTrack`.
-2. Per file: `createAssetFile` → `GET uppy-v4/s3/params` → multipart `POST`
-   to `bts-content.s3-accelerate.amazonaws.com`.
-3. **Wait for processing** (`_wait_until_processed`): poll the asset listings
-   until `size > 0`, all files in parallel, 300 s cap. Attaching earlier
+2. Per file: `createAssetFile` returns the asset id and `file.url`, a
+   presigned S3 `PUT` into `prod-bts-asset`. Stream the bytes there with
+   `Content-Type` equal to the registered type (it's signed). **Don't use the
+   old `uppy-v4/s3/params` presigned POST into `bts-content`.** Since about
+   Dec 2026, S3 still accepts it but BeatStars never processes the file.
+3. **Wait for processing** (`_wait_until_processed`): poll each asset by id
+   (`uploaderGetAudio` / `uploaderGetBinary` / `uploaderGetImage`, the web
+   uploader's own queries) until `file.size > 0`, all files in parallel,
+   300 s cap. The asset is `null` until processed. Attaching earlier
    records a 0-byte asset and the publish fails with "There are errors in
    your request".
 4. `attachStream` / `attachMainAudio` / `attachStems` / `attachArtwork`. One
@@ -280,6 +285,11 @@ Reverse-engineered from the studio.beatstars.com web client. It's plain
 - `PublishTrackForm` errors carry no field detail. To debug, query the draft
   with `GetTrack` and read `bundle.{progress,error,errorPart}`. Full GraphQL
   error payloads are logged at WARNING.
+
+**When BeatStars drifts:** their GraphQL blocks introspection, but Studio's
+public bundle (`studio.beatstars.com/main.<hash>.js`) holds every query and
+mutation the web client sends as plain text. Search it for the operation
+name. That's how the presigned-PUT upload was found.
 
 Tests: `tests/test_beatstars_http.py` runs against an httpx `MockTransport`
 that models asynchronous asset processing.

@@ -63,7 +63,6 @@ API = "https://core.prod.beatstars.net"
 TOKEN_URL = f"{API}/auth/oauth/token"
 AUTH_GRAPHQL = f"{API}/auth/graphql"
 STUDIO_GRAPHQL = f"{API}/studio/graphql"
-UPPY_PARAMS_URL = "https://uppy-v4.beatstars.net/s3/params"
 
 STUDIO_ORIGIN = "https://studio.beatstars.com"
 OAUTH_ORIGIN = "https://oauth.beatstars.com"
@@ -147,9 +146,11 @@ M_VERIFY_MFA = (
 )
 Q_CAN_CREATE = "query canCreateTrack { canCreateTrack }"
 M_ADD_TRACK = "mutation AddTrack { addTrack { id } }"
+# `file.url` is a presigned S3 PUT straight into BeatStars' asset store; the
+# bytes go there (see _upload_asset).
 M_CREATE_ASSET = (
     "mutation createAssetFile($file: FileUploadInput!) {"
-    " create(file: $file) { id file { assetId type } } }"
+    " create(file: $file) { id file { assetId type url } } }"
 )
 M_ATTACH_MAIN = (
     "mutation attachMainAudio($id: String!, $assetId: String!) {"
@@ -167,24 +168,24 @@ M_ATTACH_ARTWORK = (
     "mutation trackFormAttachArtwork($itemId: String!, $assetId: String!) {"
     " attachArtwork(itemId: $itemId, assetId: $assetId) }"
 )
-# Asset listings (newest first), used to wait for upload processing. Field
-# selections mirror the web client's track form queries.
-Q_AUDIO_ASSETS = (
-    "query GetTrackFormAlreadyUploadedAudioAssets { member { assets {"
-    " audioAssets(page: 0, size: 100) { content { file { assetId size } } } } } }"
+# Single-asset lookups, used to wait for upload processing. Same queries the
+# web client's uploader polls; the asset is null (or size 0) until processed.
+Q_AUDIO_ASSET = (
+    "query uploaderGetAudio($assetId: String!) { member { assets {"
+    " audio(assetId: $assetId) { file { assetId size } } } } }"
 )
-Q_IMAGE_ASSETS = (
-    "query GetTrackFormAlreadyUploadedImages { member { assets {"
-    " imageAssets(page: 0, size: 100) { content { file { assetId size } } } } } }"
+Q_IMAGE_ASSET = (
+    "query uploaderGetImage($assetId: String!) { member { assets {"
+    " image(assetId: $assetId) { file { assetId size } } } } }"
 )
-Q_BINARY_ASSETS = (
-    "query GetTrackFormAlreadyUploadedBinaryAssets { member { assets {"
-    " binaryAssets(page: 0, size: 100) { content { file { assetId size } } } } } }"
+Q_BINARY_ASSET = (
+    "query uploaderGetBinary($assetId: String!) { member { assets {"
+    " binary(assetId: $assetId) { file { assetId size } } } } }"
 )
-_ASSET_LISTINGS = {
-    "AUDIO": ("GetTrackFormAlreadyUploadedAudioAssets", Q_AUDIO_ASSETS, "audioAssets"),
-    "IMAGE": ("GetTrackFormAlreadyUploadedImages", Q_IMAGE_ASSETS, "imageAssets"),
-    "BINARY": ("GetTrackFormAlreadyUploadedBinaryAssets", Q_BINARY_ASSETS, "binaryAssets"),
+_ASSET_LOOKUPS = {
+    "AUDIO": ("uploaderGetAudio", Q_AUDIO_ASSET, "audio"),
+    "IMAGE": ("uploaderGetImage", Q_IMAGE_ASSET, "image"),
+    "BINARY": ("uploaderGetBinary", Q_BINARY_ASSET, "binary"),
 }
 Q_CONTRACTS = (
     "query GetTrackFormContracts($itemId: String!, $page: Int, $size: Int) {"
@@ -564,13 +565,12 @@ async def _graphql(
 
 
 async def _upload_asset(
-    client: httpx.AsyncClient, token: str, member_id: str, path: Path
+    client: httpx.AsyncClient, token: str, path: Path
 ) -> str:
     """Register + upload one file to S3. Returns the BeatStars asset id."""
     content_type = _content_type(path)
-    bts_type = _bts_type(path)
 
-    # 1. Register the asset, get its id.
+    # 1. Register the asset: returns its id and a presigned PUT URL.
     data = await _graphql(
         client,
         token,
@@ -580,38 +580,27 @@ async def _upload_asset(
         {"file": {"fileName": path.name, "contentType": content_type}},
     )
     asset_id = data["create"]["id"]
+    put_url = (data["create"].get("file") or {}).get("url")
+    if not put_url:
+        raise BeatStarsApiError(f"BeatStars didn't return an upload URL for {path.name}")
 
-    # 2. Ask Uppy for a presigned S3 POST (no auth needed — the asset-id is the
-    #    capability). Metadata keys mirror the web client exactly.
-    params = {
-        "filename": path.name,
-        "type": bts_type,
-        "metadata[asset-id]": asset_id,
-        "metadata[name]": path.name,
-        "metadata[type]": bts_type,
-        "metadata[content-type]": content_type,
-        "metadata[version]": "2",
-        "metadata[user]": member_id,
-        "metadata[env]": "prod",
-    }
-    pr = await client.get(
-        UPPY_PARAMS_URL,
-        params=params,
-        headers={"Origin": STUDIO_ORIGIN, "Referer": STUDIO_ORIGIN + "/"},
+    # 2. PUT the bytes to that URL. Content-Type is part of the signature, so it
+    #    must equal what we registered. Uploads through the older uppy-v4
+    #    companion (presigned POST into the `bts-content` temp bucket) are still
+    #    accepted by S3 but have not been processed since ~Dec 2026, so the
+    #    asset never appears; don't go back to it.
+    size = path.stat().st_size
+
+    async def _chunks():
+        with path.open("rb") as fh:
+            while chunk := fh.read(1024 * 1024):
+                yield chunk
+
+    sr = await client.put(
+        put_url,
+        content=_chunks(),
+        headers={"Content-Type": content_type, "Content-Length": str(size)},
     )
-    if pr.status_code != 200:
-        raise BeatStarsApiError(f"Couldn't get an upload URL for {path.name}")
-    presigned = pr.json()
-
-    # 3. POST the bytes to S3. httpx emits `data` fields before `files`, so the
-    #    `file` part lands last — exactly what an AWS presigned POST requires.
-    fields = presigned["fields"]
-    with path.open("rb") as fh:
-        sr = await client.post(
-            presigned["url"],
-            data=fields,
-            files={"file": (path.name, fh, content_type)},
-        )
     if sr.status_code not in (200, 201, 204):
         raise BeatStarsApiError(
             f"Upload of {path.name} to storage failed (HTTP {sr.status_code})"
@@ -630,16 +619,16 @@ _ASSET_PROCESS_TIMEOUT_S = 300.0  # big WAV masters / stem zips take a while
 async def _wait_until_processed(
     client: httpx.AsyncClient, token: str, asset_id: str, path: Path
 ) -> None:
-    """Block until BeatStars lists ``asset_id`` with a non-zero size."""
-    op, query, key = _ASSET_LISTINGS[_bts_type(path)]
+    """Block until BeatStars reports ``asset_id`` with a non-zero size."""
+    op, query, key = _ASSET_LOOKUPS[_bts_type(path)]
     deadline = asyncio.get_running_loop().time() + _ASSET_PROCESS_TIMEOUT_S
     while True:
-        data = await _graphql(client, token, STUDIO_GRAPHQL, op, query, {}, idempotent=True)
-        content = ((data.get("member") or {}).get("assets") or {}).get(key) or {}
-        for item in content.get("content") or []:
-            f = item.get("file") or {}
-            if f.get("assetId") == asset_id and f.get("size"):
-                return
+        data = await _graphql(
+            client, token, STUDIO_GRAPHQL, op, query, {"assetId": asset_id}, idempotent=True
+        )
+        asset = ((data.get("member") or {}).get("assets") or {}).get(key) or {}
+        if (asset.get("file") or {}).get("size"):
+            return
         if asyncio.get_running_loop().time() >= deadline:
             raise BeatStarsApiError(
                 f"BeatStars is still processing {path.name} — try the upload again in a minute"
@@ -861,7 +850,6 @@ async def upload(
     try:
         async with _new_client() as client:
             token = await _ensure_token(client, session)
-            member_id = session.get("member_id") or ""
 
             # Plan gate — surfaces "you've hit your upload limit" clearly.
             try:
@@ -907,14 +895,14 @@ async def upload(
                 raise BeatStarsApiError("No audio file to upload to BeatStars")
 
             stream_asset = (
-                await _upload_asset(client, token, member_id, tagged)
+                await _upload_asset(client, token, tagged)
                 if tagged is not None
                 else None
             )
             _progress(25)
 
             if master is not None:
-                main_asset = await _upload_asset(client, token, member_id, master)
+                main_asset = await _upload_asset(client, token, master)
             else:
                 main_asset = stream_asset  # MP3-only: same asset is the main download
             if stream_asset is None:
@@ -922,14 +910,14 @@ async def upload(
             _progress(50)
 
             stems_asset = (
-                await _upload_asset(client, token, member_id, stems)
+                await _upload_asset(client, token, stems)
                 if stems is not None
                 else None
             )
             _progress(65)
 
             artwork_asset = (
-                await _upload_asset(client, token, member_id, artwork)
+                await _upload_asset(client, token, artwork)
                 if artwork is not None
                 else None
             )

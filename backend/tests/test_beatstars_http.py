@@ -112,10 +112,10 @@ class _FakeConn:
         self.account_label = label
 
 
-_LISTING_KEYS = {
-    "GetTrackFormAlreadyUploadedAudioAssets": "audioAssets",
-    "GetTrackFormAlreadyUploadedImages": "imageAssets",
-    "GetTrackFormAlreadyUploadedBinaryAssets": "binaryAssets",
+_LOOKUP_KEYS = {
+    "uploaderGetAudio": "audio",
+    "uploaderGetImage": "image",
+    "uploaderGetBinary": "binary",
 }
 _ATTACH_OPS = {"attachStream", "attachMainAudio", "attachStems", "trackFormAttachArtwork"}
 
@@ -128,27 +128,21 @@ def _make_handler(
     pref_genres: tuple[str, ...] = ("HIP_HOP", "RNB"),
     server_date: str | None = None,
 ):
-    # Like real BeatStars: a new asset is listed with size 0 until it's been
-    # processed (here: after `process_after_polls` listing polls), and
-    # attaching an unprocessed asset fails.
+    # Like real BeatStars: a new asset looks up as null until its bytes have
+    # been PUT and processed (here: `process_after_polls` lookups after the
+    # PUT), and attaching an unprocessed asset fails.
     polls: dict[str, int] = {}
+    uploaded: set[str] = set()
     processed: set[str] = set()
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if "s3-accelerate.amazonaws.com" in url:
+            assert request.method == "PUT"
+            assert request.headers["content-length"] == str(len(request.read()))
             calls.append("S3_PUT")
-            return httpx.Response(201, text="<PostResponse><Key>k</Key></PostResponse>")
-        if "uppy-v4.beatstars.net/s3/params" in url:
-            calls.append("s3/params")
-            return httpx.Response(
-                200,
-                json={
-                    "method": "POST",
-                    "url": "https://bts-content.s3-accelerate.amazonaws.com/",
-                    "fields": {"key": "k", "Policy": "p", "X-Amz-Signature": "s"},
-                },
-            )
+            uploaded.add(request.url.params["assetid"])
+            return httpx.Response(200)
         # GraphQL
         body = json.loads(request.content)
         op = body.get("operationName")
@@ -164,16 +158,17 @@ def _make_handler(
             name = variables["file"]["fileName"]
             aid = f"AID:{name}"
             polls[aid] = 0
-            data = {"create": {"id": aid, "file": {"assetId": aid, "type": "AUDIO"}}}
-        elif op in _LISTING_KEYS:
-            content = []
-            for aid in polls:
+            put_url = f"https://prod-bts-asset.s3-accelerate.amazonaws.com/x?assetid={aid}"
+            data = {"create": {"id": aid, "file": {"assetId": aid, "type": "AUDIO", "url": put_url}}}
+        elif op in _LOOKUP_KEYS:
+            aid = variables["assetId"]
+            asset = None
+            if aid in uploaded:
                 polls[aid] += 1
                 if polls[aid] > process_after_polls:
                     processed.add(aid)
-                size = 1234 if aid in processed else 0
-                content.append({"file": {"assetId": aid, "size": size}})
-            data = {"member": {"assets": {_LISTING_KEYS[op]: {"content": content}}}}
+                    asset = {"file": {"assetId": aid, "size": 1234}}
+            data = {"member": {"assets": {_LOOKUP_KEYS[op]: asset}}}
         elif op in _ATTACH_OPS and variables.get("assetId") not in processed:
             return httpx.Response(200, json={"errors": [
                 {"message": "The audio file size 0 exceeds the maximum allowed."}
