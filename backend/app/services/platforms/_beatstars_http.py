@@ -11,8 +11,8 @@ Flow mirrors the web client exactly:
            grant_type=refresh_token (refresh tokens last ~1 year). The
            password is never stored: when the session finally dies, the
            user reconnects.
-  Upload : AddTrack → (per file) createAssetFile → GET uppy s3/params →
-           POST file to S3 presigned form → attach{Stream,MainAudio,Stems}File
+  Upload : AddTrack → (per file) createAssetFile → PUT file to its presigned
+           URL → wait until processed → attach{Stream,MainAudio,Stems}File
            / attachArtwork → SaveTrackForm → PublishTrackForm.
 
 All selectors here are JSON shapes, not CSS — far more stable than the Angular
