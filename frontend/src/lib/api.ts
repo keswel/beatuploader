@@ -179,6 +179,10 @@ export const api = {
       ),
     disconnect: (provider: PlatformProvider) =>
       request<void>(`/platforms/${provider}`, { method: "DELETE" }),
+    // Desktop only: opens a prefilled "please add me as a YouTube tester"
+    // Gmail draft in the system browser. Nothing is sent from the app.
+    requestYoutubeAccess: () =>
+      request<void>("/platforms/youtube/request-access", { method: "POST" }),
     beatstarsCredentials: (payload: { username: string; password: string }) =>
       request<
         | { status: "connected"; account_label: string }

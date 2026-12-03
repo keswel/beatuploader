@@ -142,6 +142,33 @@ async def start_connect(provider: PlatformProvider, user: CurrentUser) -> dict:
     return {"authorize_url": redirect.authorize_url, "state": redirect.state}
 
 
+# While the Google app is unverified, only accounts on its tester list can
+# connect YouTube. Anyone who can get that far has a Google account, so a
+# prefilled Gmail draft is the one-click way to ask to be added.
+_YOUTUBE_ACCESS_EMAIL_URL = "https://mail.google.com/mail/?" + urlencode({
+    "view": "cm",
+    "to": "hello@beatuploader.app",
+    "su": "YouTube access for Beatuploader",
+    "body": (
+        "Hi! Please add my Google account as a YouTube tester for Beatuploader.\n\n"
+        "The Google account I connect YouTube with: \n"
+    ),
+})
+
+
+@router.post("/youtube/request-access", status_code=status.HTTP_204_NO_CONTENT)
+async def request_youtube_access(_: CurrentUser) -> Response:
+    """Desktop: open the prefilled access-request email in the user's browser.
+
+    Nothing is sent from here; the user reviews and sends it from their own
+    Gmail, so the app still never sends user data to us.
+    """
+    if not get_settings().local_mode:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    webbrowser.open(_YOUTUBE_ACCESS_EMAIL_URL)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/youtube/callback")
 async def youtube_callback(
     db: DbSession,

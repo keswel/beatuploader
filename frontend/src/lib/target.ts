@@ -10,6 +10,14 @@
  */
 export const IS_DESKTOP = import.meta.env.MODE === "desktop";
 
+/**
+ * Beta "simple mode": false hides every control that isn't wired up yet
+ * (search, notifications, bulk upload, scheduling, play counts, coming-soon
+ * platforms, ...). When a feature works, delete its gate rather than flipping
+ * this, so the rest stay hidden.
+ */
+export const SHOW_UNFINISHED = false;
+
 // Fixed-name copy of the installer that desktop-release.yml attaches to every
 // release, so this link never goes stale when the version changes.
 export const DOWNLOAD_URL =

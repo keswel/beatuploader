@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/page-header";
 import { AuthedImage } from "@/components/authed-image";
 import { cn, formatBytes } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { SHOW_UNFINISHED } from "@/lib/target";
 import type {
   LicenseType,
   PlatformProvider,
@@ -155,10 +156,14 @@ export function UploadPage() {
     },
   });
 
-  const { data: platforms = [] } = useQuery({
+  const { data: allPlatforms = [] } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
+  // Simple mode: coming-soon platforms aren't offered as targets.
+  const platforms = SHOW_UNFINISHED
+    ? allPlatforms
+    : allPlatforms.filter((p) => p.configured !== false);
 
   const [selectedTargets, setSelectedTargets] = useState<PlatformProvider[]>([]);
   if (selectedTargets.length === 0 && platforms.length > 0) {
@@ -498,7 +503,9 @@ export function UploadPage() {
                               <CheckCircle2 className="h-3 w-3 text-zinc-950" />
                             )}
                           </div>
-                          <span className="text-sm capitalize">{p.provider}</span>
+                          <span className="text-sm capitalize">
+                            {PROVIDER_LABEL[p.provider] ?? p.provider}
+                          </span>
                         </div>
                         {!connected && (
                           <Badge variant="outline" className="text-[10px]">

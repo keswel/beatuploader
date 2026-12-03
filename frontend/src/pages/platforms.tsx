@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { PlatformOut, PlatformProvider } from "@/lib/types";
 import { BeatStarsCredentialsDialog } from "@/components/beatstars-credentials-dialog";
+import { ConnectInBrowserDialog } from "@/components/connect-in-browser-dialog";
+import { SHOW_UNFINISHED } from "@/lib/target";
 
 interface PresentationMeta {
   description: string;
@@ -35,7 +37,7 @@ interface PresentationMeta {
 const presentation: Record<PlatformProvider, PresentationMeta> = {
   youtube: {
     displayName: "YouTube",
-    description: "Official Data API v3 with OAuth",
+    description: "Uploads your beat to your channel as a private video",
     icon: Youtube,
     accent: "from-red-600/20 to-red-600/0",
     method: "OAuth",
@@ -49,7 +51,7 @@ const presentation: Record<PlatformProvider, PresentationMeta> = {
   },
   beatstars: {
     displayName: "BeatStars",
-    description: "Headless automation — no public API",
+    description: "Publishes your beat with your licenses and prices",
     icon: Disc,
     accent: "from-red-500/20 to-red-500/0",
     method: "Headless",
@@ -146,11 +148,13 @@ export function PlatformsPage() {
     <>
       <PageHeader
         title="Platforms"
-        description="Connect your accounts. We'll route uploads through the right method per platform."
+        description="Connect your accounts once. Every upload then goes to all of them."
         actions={
-          <Button variant="outline" size="sm">
-            Request integration
-          </Button>
+          SHOW_UNFINISHED && (
+            <Button variant="outline" size="sm">
+              Request integration
+            </Button>
+          )
         }
       />
 
@@ -206,7 +210,7 @@ export function PlatformsPage() {
 
       {error && (
         <Card className="p-6 text-sm text-red-300">
-          Couldn't load platforms — is the backend running on port 8000?
+          Couldn't load your platforms. Restart Beatuploader and try again.
         </Card>
       )}
 
@@ -215,7 +219,9 @@ export function PlatformsPage() {
           stagger={0.05}
           className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         >
-          {data.map((p) => (
+          {data
+            .filter((p) => SHOW_UNFINISHED || p.configured !== false)
+            .map((p) => (
             <StaggerItem key={p.provider}>
               <PlatformCard
                 platform={p}
@@ -345,10 +351,12 @@ function PlatformCard({
         <div className="mt-1 text-xs text-zinc-500 leading-relaxed">{meta.description}</div>
 
         <div className="mt-4 pt-4 border-t border-zinc-800/60 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-500">Method</span>
-            <span className="font-mono text-zinc-300">{meta.method}</span>
-          </div>
+          {SHOW_UNFINISHED && (
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-500">Method</span>
+              <span className="font-mono text-zinc-300">{meta.method}</span>
+            </div>
+          )}
           {platform.account_label && (
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500">Account</span>
@@ -369,7 +377,18 @@ function PlatformCard({
               Coming soon
             </Button>
           )}
-          {!comingSoon && platform.status === "connected" && (
+          {!comingSoon && platform.status === "connected" && !SHOW_UNFINISHED && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              onClick={onDisconnect}
+              disabled={disconnecting}
+            >
+              {disconnecting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Disconnect"}
+            </Button>
+          )}
+          {!comingSoon && platform.status === "connected" && SHOW_UNFINISHED && (
             <>
               <Button variant="secondary" size="sm" className="flex-1">
                 <Settings2 className="h-3.5 w-3.5" />
@@ -408,6 +427,15 @@ function PlatformCard({
           )}
         </div>
       </CardContent>
+      <ConnectInBrowserDialog
+        provider={platform.provider}
+        displayName={meta.displayName}
+        open={awaitingBrowser !== false}
+        onCancel={() => {
+          setAwaitingBrowser(false);
+          setConnecting(false);
+        }}
+      />
     </Card>
   );
 }
