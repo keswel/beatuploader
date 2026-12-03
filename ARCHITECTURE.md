@@ -419,7 +419,6 @@ YouTube description: the per-upload `description`, else the user's
     canvas, no image assets).
   - White paper panels with ink outlines.
   - Bodoni Moda (low `opsz`) with Zen Kaku Gothic New.
-  - CSS-drawn Windows 98 dialogs.
 
   Styles live in `pages/landing.css`, scoped under `.landing`. The shared
   header, footer and sky live in `components/site-chrome.tsx`. The brand
@@ -427,17 +426,21 @@ YouTube description: the per-upload `description`, else the user's
   rounded dark tile (`desktop/src-tauri/app-icon.svg`, also copied to
   `public/favicon.svg`). Desktop icons are generated from it with
   `npx tauri icon`; see `brand/README.md`.
-- **Landing page = a download funnel.** The hero holds the download form: an
+- **Landing page = a download funnel.** The hero holds the download form
+  on the left and the recorded demo beside it, so both sit above the fold.
+  The download form is an
   email field (the Google account they use for YouTube) plus "Download for
   Windows". Submitting starts the download immediately and, in parallel,
   posts the email to `POST /api/waitlist`. The download never waits on the
-  hosted API, which sleeps when idle. The "Download started" dialog then
-  says the email was saved, or asks them to email hello@beatuploader.app if
+  hosted API, which sleeps when idle. The "Download started" dialog (a paper
+  panel portalled inside `.landing` so the scoped styles apply) warns that
+  the unsigned installer triggers SmartScreen's "Windows protected your
+  PC" (More info, then Run anyway), then says the email was saved, or asks them to email hello@beatuploader.app if
   saving failed. During the beta the owner adds each email to the Google
   tester list by hand, then emails them. A "Download without an email" link
-  serves BeatStars-only users. Below that: the recorded demo
-  (`public/demo.mp4` + `demo-poster.jpg`, autoplay muted loop, controls
-  instead of autoplay under reduced motion), then "How it works" with a
+  serves BeatStars-only users. The demo is `public/demo.mp4` +
+  `demo-poster.jpg` (autoplay muted loop, controls instead of autoplay under
+  reduced motion). Below the hero: "How it works" on a plain band with a
   second download button. `/early-access` still has the plain early-release
   signup.
 - **Landing page switches:**
