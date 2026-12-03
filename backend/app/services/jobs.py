@@ -34,6 +34,18 @@ def _target_sort_key(provider: str) -> tuple[int, str]:
         return (len(_TARGET_ORDER), provider)
 
 
+def _overall_progress(targets: dict) -> int:
+    """Job-level bar across every target, so it doesn't restart at 0% when
+    the next platform begins. Finished targets (done or failed) count as 100."""
+    if not targets:
+        return 0
+    total = sum(
+        100 if t.get("status") in ("done", "failed") else int(t.get("progress") or 0)
+        for t in targets.values()
+    )
+    return total // len(targets)
+
+
 def _render_description(
     template: str | None,
     *,
@@ -186,10 +198,8 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             # Per-target progress callback. The connector calls this from a
             # worker thread; we hop back to the asyncio loop to flush the
             # progress to the DB so the polling client can see it advance.
-            # Shared mutable last_pct keeps us from spamming commits — only
-            # write when a chunk advances by >= 5%.
             loop = asyncio.get_running_loop()
-            last_pct = {"value": 0}
+            last: dict = {"pct": 0, "detail": None}
             # One AsyncSession can't run two commits at once. Async connectors
             # (BeatStars HTTP) report progress from the loop itself, so updates
             # can overlap — serialize them, and drain them before the job's own
@@ -197,28 +207,34 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             commit_lock = asyncio.Lock()
             pending: list = []
 
-            def _on_progress(pct: int, p=provider_str) -> None:
+            def _on_progress(pct: int, detail: str | None = None, p=provider_str) -> None:
+                # Throttle: connectors may report every chunk, so only commit
+                # when the bar moves a whole point or the status line changes.
+                moved = pct > last["pct"]
+                changed = detail is not None and detail != last["detail"]
+                if not (moved or changed):
+                    return
+                last["pct"] = max(pct, last["pct"])
+                if changed:
+                    last["detail"] = detail
+
                 async def _update() -> None:
-                    if pct <= last_pct["value"]:
-                        return
-                    last_pct["value"] = pct
                     snapshot = dict(job.targets or {})
                     current = dict(snapshot.get(p) or {})
-                    current["progress"] = pct
+                    current["progress"] = last["pct"]
+                    if last["detail"] is not None:
+                        current["detail"] = last["detail"]
                     current.setdefault("status", "uploading")
                     snapshot[p] = current
                     job.targets = snapshot
-                    job.progress = pct
+                    job.progress = _overall_progress(snapshot)
                     async with commit_lock:
                         try:
                             await db.commit()
                         except Exception:
                             log.exception("progress commit failed for job %s", job_id)
 
-                # Throttle: only schedule a commit when the percentage actually
-                # moves at least 5 points. Avoids 100s of commits on a fast link.
-                if pct - last_pct["value"] >= 5 or pct >= 99:
-                    pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
+                pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
 
             try:
                 try:
@@ -283,6 +299,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 any_failed = True
 
             job.targets = dict(targets)
+            job.progress = _overall_progress(targets)
             await db.commit()
 
         # Final status — make sure latest target snapshot is persisted

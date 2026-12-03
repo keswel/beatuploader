@@ -2,17 +2,34 @@ from __future__ import annotations
 
 import enum
 from abc import ABC, abstractmethod
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from app.models.platform import PlatformConnection, PlatformProvider
 
-# Optional progress callback connectors can call during long uploads. Sync
-# signature on purpose — most platform SDKs are sync (google-api-python-client,
-# Playwright) and call this from a worker thread. Implementations of the
-# callback are responsible for any thread → asyncio hop.
-ProgressCallback = Callable[[int], None]
+
+class ProgressCallback(Protocol):
+    """Optional callback connectors call during long uploads.
+
+    ``pct`` is 0–100. ``detail`` is a short user-facing line for what's
+    happening now ("Uploading stems (325 MB)"); ``None`` keeps the previous
+    one. Sync on purpose — most platform SDKs are sync
+    (google-api-python-client, Playwright) and call this from a worker thread;
+    the callback's implementation handles any thread → asyncio hop.
+    """
+
+    def __call__(self, pct: int, detail: str | None = None) -> None: ...
+
+
+def human_size(n: int) -> str:
+    """File size for progress lines; matches the frontend's formatBytes."""
+    size = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.1f}".removesuffix(".0") + f" {unit}"
+        size /= 1024
+    raise AssertionError("unreachable")
 
 
 class PlatformSessionExpired(Exception):
@@ -126,8 +143,8 @@ class PlatformConnector(ABC):
     ) -> UploadHandle:
         """Kick off an upload. Should not block on completion — return a handle.
 
-        ``progress_cb`` is an optional integer-percentage callback (0–100) that
-        connectors may call as the upload makes forward progress. Safe to ignore
+        ``progress_cb`` (see ``ProgressCallback``) is optional; connectors may
+        call it as the upload makes forward progress. Safe to ignore
         for connectors that can't surface progress (e.g. headless flows that
         run inside Playwright). Always called from a worker thread for the sync
         platform SDKs we use — the supplied callback handles the hop back to

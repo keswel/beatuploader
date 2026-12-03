@@ -43,13 +43,22 @@ export interface PlatformOut {
   configured?: boolean;
 }
 
+// One platform's slice of an upload job (backend `UploadJob.targets[provider]`).
+export interface UploadTarget {
+  status: UploadStatus;
+  progress: number;
+  // What's happening right now, e.g. "Uploading stems (325.3 MB)".
+  detail?: string | null;
+  error?: string | null;
+}
+
 export interface UploadOut {
   id: number;
   filename: string;
   size_bytes: number;
   progress: number;
   status: UploadStatus;
-  targets: Record<string, { status: UploadStatus; progress: number }>;
+  targets: Record<string, UploadTarget>;
   error: string | null;
   created_at: string;
   updated_at: string;

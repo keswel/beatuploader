@@ -717,6 +717,57 @@ function FileSlot({ role, label, hint, required, file, onClear }: FileSlotProps)
   );
 }
 
+const PROVIDER_LABEL: Partial<Record<string, string>> = {
+  beatstars: "BeatStars",
+  youtube: "YouTube",
+  soundcloud: "SoundCloud",
+};
+
+// Same order the backend runs targets in (jobs.py `_TARGET_ORDER`).
+const TARGET_ORDER = ["beatstars", "soundcloud", "spotify", "audiomack", "bandcamp", "youtube"];
+
+// One line per platform: what it's doing now, or how it ended. Partial
+// failures are only visible here; the job's own status says "Done".
+function TargetLines({ targets }: { targets: UploadOut["targets"] }) {
+  const providers = Object.keys(targets).sort(
+    (a, b) => TARGET_ORDER.indexOf(a) - TARGET_ORDER.indexOf(b),
+  );
+  if (providers.length === 0) return null;
+  return (
+    <ul className="mt-1.5 space-y-0.5 text-xs">
+      {providers.map((provider) => {
+        const t = targets[provider];
+        const label = PROVIDER_LABEL[provider] ?? provider;
+        let text: string;
+        if (t.status === "uploading") {
+          text = `${t.detail ?? "Starting"} · ${t.progress}%`;
+        } else if (t.status === "failed") {
+          text = t.error ?? "Failed";
+        } else if (t.status === "done") {
+          text = "Done";
+        } else {
+          text = "Waiting for its turn";
+        }
+        return (
+          <li key={provider} className="flex items-center gap-1.5 min-w-0">
+            <span className="text-zinc-400 shrink-0">{label}</span>
+            <span className="text-zinc-700 shrink-0">·</span>
+            <span
+              className={cn(
+                "truncate",
+                t.status === "failed" ? "text-red-400" : "text-zinc-500",
+              )}
+              title={text}
+            >
+              {text}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ServerJobRow({
   job,
   onRemove,
@@ -779,6 +830,7 @@ function ServerJobRow({
             </div>
           </div>
         )}
+        {job.status !== "queued" && <TargetLines targets={job.targets} />}
         {job.error && (
           <div className="mt-1 text-xs text-red-400 truncate">{job.error}</div>
         )}

@@ -28,6 +28,7 @@ import binascii
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -39,6 +40,7 @@ from app.services.platforms.base import (
     PlatformSessionExpired,
     ProgressCallback,
     UploadHandle,
+    human_size,
 )
 
 # Pure mapping helpers + SMS challenge types shared with the Playwright path.
@@ -565,9 +567,15 @@ async def _graphql(
 
 
 async def _upload_asset(
-    client: httpx.AsyncClient, token: str, path: Path
+    client: httpx.AsyncClient,
+    token: str,
+    path: Path,
+    on_bytes: Callable[[int], None] | None = None,
 ) -> str:
-    """Register + upload one file to S3. Returns the BeatStars asset id."""
+    """Register + upload one file to S3. Returns the BeatStars asset id.
+
+    ``on_bytes`` is called with each chunk's size as it's read for sending.
+    """
     content_type = _content_type(path)
 
     # 1. Register the asset: returns its id and a presigned PUT URL.
@@ -595,6 +603,8 @@ async def _upload_asset(
         with path.open("rb") as fh:
             while chunk := fh.read(1024 * 1024):
                 yield chunk
+                if on_bytes:
+                    on_bytes(len(chunk))
 
     sr = await client.put(
         put_url,
@@ -840,10 +850,10 @@ async def upload(
         except Exception:  # noqa: BLE001 — stale/garbled → _ensure_token asks to reconnect
             session = {}
 
-    def _progress(pct: int) -> None:
+    def _progress(pct: int, detail: str | None = None) -> None:
         if progress_cb:
             try:
-                progress_cb(max(0, min(100, pct)))
+                progress_cb(max(0, min(100, pct)), detail)
             except Exception:  # noqa: BLE001 — never let progress break an upload
                 pass
 
@@ -868,6 +878,7 @@ async def upload(
 
             # Genre first: BeatStars won't publish without one, so fail before
             # uploading anything rather than after.
+            _progress(0, "Creating the BeatStars draft")
             genres = await _resolve_genres(client, token, meta)
 
             # 1. Create the draft track.
@@ -894,34 +905,35 @@ async def upload(
             if tagged is None and master is None:
                 raise BeatStarsApiError("No audio file to upload to BeatStars")
 
-            stream_asset = (
-                await _upload_asset(client, token, tagged)
-                if tagged is not None
-                else None
-            )
-            _progress(25)
+            # Bytes sent drive 5–75%: uploading is most of the wall time, and
+            # a big stems zip would otherwise sit on one number for minutes.
+            total_bytes = sum(
+                p.stat().st_size for p in (tagged, master, stems, artwork) if p is not None
+            ) or 1
+            sent = [0]
 
-            if master is not None:
-                main_asset = await _upload_asset(client, token, master)
-            else:
-                main_asset = stream_asset  # MP3-only: same asset is the main download
-            if stream_asset is None:
-                stream_asset = main_asset  # master-only: stream from the master
-            _progress(50)
+            def _on_bytes(n: int) -> None:
+                sent[0] += n
+                _progress(5 + 70 * sent[0] // total_bytes)
 
-            stems_asset = (
-                await _upload_asset(client, token, stems)
-                if stems is not None
-                else None
-            )
-            _progress(65)
+            async def _send(path: Path | None, label: str) -> str | None:
+                if path is None:
+                    return None
+                _progress(
+                    5 + 70 * sent[0] // total_bytes,
+                    f"Uploading {label} ({human_size(path.stat().st_size)})",
+                )
+                return await _upload_asset(client, token, path, _on_bytes)
 
-            artwork_asset = (
-                await _upload_asset(client, token, artwork)
-                if artwork is not None
-                else None
-            )
-            _progress(75)
+            stream_asset = await _send(tagged, "tagged MP3")
+            # MP3-only: the same asset is the main download.
+            main_asset = await _send(master, "master") or stream_asset
+            # Master-only: stream from the master.
+            stream_asset = stream_asset or main_asset
+            stems_asset = await _send(stems, "stems")
+            artwork_asset = await _send(artwork, "artwork")
+
+            _progress(75, "Waiting for BeatStars to process the files")
 
             # 3. Wait for BeatStars to finish processing every upload (in
             #    parallel — earlier files process while later ones upload), then
@@ -939,7 +951,7 @@ async def upload(
                     if asset_id and path is not None
                 )
             )
-            _progress(80)
+            _progress(80, "Attaching files to the track")
 
             # 4. Attach the uploaded assets to the track.
             if stream_asset:
@@ -962,7 +974,7 @@ async def upload(
                     client, token, STUDIO_GRAPHQL, "trackFormAttachArtwork", M_ATTACH_ARTWORK,
                     {"itemId": track_id, "assetId": artwork_asset},
                 )
-            _progress(85)
+            _progress(85, "Saving track details and licenses")
 
             # 5. Build the form + contracts.
             track_input = _build_track(meta, genres)
@@ -985,14 +997,14 @@ async def upload(
             await _graphql(
                 client, token, STUDIO_GRAPHQL, "SaveTrackForm", M_SAVE_TRACK, save_vars
             )
-            _progress(92)
+            _progress(92, "Publishing")
 
             pub = await _graphql(
                 client, token, STUDIO_GRAPHQL, "PublishTrackForm", M_PUBLISH_TRACK, save_vars
             )
             published = pub.get("publishTrack") or {}
             public_url = published.get("url") or published.get("shareUrl")
-            _progress(100)
+            _progress(100, "Published")
 
             return UploadHandle(
                 external_id=str(published.get("id") or track_id),

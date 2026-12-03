@@ -341,9 +341,16 @@ limit, and deletes the partial file. Stored filenames are sanitized.
 2. `start_job` spawns an `asyncio` task, kept in `_in_flight` so it isn't
    garbage-collected. **There is no worker queue, so a process exit loses
    in-flight jobs.**
-3. For each target, `connector.upload(...)` runs. `progress_cb` hops from the
-   worker thread back to the loop with `run_coroutine_threadsafe` and writes
-   `job.targets[provider].progress`, throttled to changes of 5% or more.
+3. For each target, `connector.upload(...)` runs. Connectors report
+   `progress_cb(pct, detail)`, where `detail` is a short user-facing line
+   ("Uploading stems (325.3 MB)", "Waiting for BeatStars to process the
+   files"). The callback hops back to the loop with `run_coroutine_threadsafe`
+   and writes `job.targets[provider].{progress,detail}`. It commits only when
+   the percentage moves a whole point or the line changes. `job.progress` is
+   the average over all targets (`_overall_progress`), so the bar doesn't
+   restart for each platform. BeatStars progress follows bytes sent during
+   the file uploads (5–75%); YouTube's follows its upload chunks. The upload
+   page lists each target's line, and its error if it failed.
 4. Any success creates a `Beat` row linked through `beat_id`. A
    `handle.session_data` result is encrypted and written back to the
    connection.
@@ -424,7 +431,7 @@ UploadJob     user_id, beat_id?, filename, storage_path (master),
               tagged/stems/artwork/video_storage_path, size_bytes, progress,
               status, license_type (AUTO|EXCLUSIVE|PREMIUM_PLUS|PREMIUM|UNLIMITED),
               genre, description, targets JSON {provider: {status, progress,
-              external_id, public_url, error}}, payload_json, error
+              detail, external_id, public_url, error}}, payload_json, error
 Beat          user_id, title, bpm, music_key, tags, price_cents, plays,
               platform_statuses JSON, released_at
 WaitlistSignup  email (normalized, unique) — hosted only
