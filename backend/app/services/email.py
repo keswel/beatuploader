@@ -48,6 +48,8 @@ async def _send_resend(*, to: str, subject: str, body: str, reply_to: str | None
         # Resend's error body names the problem (bad key, unverified domain…)
         # and never echoes the key, so it's safe to log.
         raise RuntimeError(f"Resend API {res.status_code}: {res.text[:500]}")
+    # The id matches the email in Resend's dashboard.
+    log.info("Resend accepted email to %s: id=%s", to, res.json().get("id"))
 
 
 def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> None:
@@ -83,8 +85,8 @@ async def send_email(
     s = get_settings()
     if not s.smtp_host:
         # Dev path. Log the whole body so you can grab reset links from stdout.
-        log.info(
-            "[email:stdout] to=%s subject=%s\n----- body -----\n%s\n----- /body -----",
+        log.warning(
+            "[email:stdout] SMTP_HOST unset, NOT sent. to=%s subject=%s\n----- body -----\n%s\n----- /body -----",
             to,
             subject,
             body,

@@ -22,8 +22,16 @@ from app.config import get_settings
 from app.db import init_db
 from app.services.diagnostics_cleanup import prune_diagnostics
 
+# Hosted: uvicorn only configures its own loggers, so the app's INFO lines
+# ("Sent email to …" and friends) never reached Render's logs; only errors
+# did. On desktop, app/desktop.py sets up the root logger before importing
+# this module, which makes this a no-op there.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
 log = logging.getLogger(__name__)
 settings = get_settings()
+if not settings.debug and not settings.local_mode and not settings.smtp_host:
+    log.warning("SMTP_HOST is unset: emails are NOT being sent, only logged.")
 
 
 def _init_sentry() -> None:
