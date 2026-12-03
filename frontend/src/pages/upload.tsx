@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/page-header";
 import { AuthedImage } from "@/components/authed-image";
 import { cn, formatBytes } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { SHOW_UNFINISHED } from "@/lib/target";
 import type {
   LicenseType,
   PlatformProvider,
@@ -155,10 +156,14 @@ export function UploadPage() {
     },
   });
 
-  const { data: platforms = [] } = useQuery({
+  const { data: allPlatforms = [] } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
+  // Simple mode: coming-soon platforms aren't offered as targets.
+  const platforms = SHOW_UNFINISHED
+    ? allPlatforms
+    : allPlatforms.filter((p) => p.configured !== false);
 
   const [selectedTargets, setSelectedTargets] = useState<PlatformProvider[]>([]);
   if (selectedTargets.length === 0 && platforms.length > 0) {
@@ -498,7 +503,9 @@ export function UploadPage() {
                               <CheckCircle2 className="h-3 w-3 text-zinc-950" />
                             )}
                           </div>
-                          <span className="text-sm capitalize">{p.provider}</span>
+                          <span className="text-sm capitalize">
+                            {PROVIDER_LABEL[p.provider] ?? p.provider}
+                          </span>
                         </div>
                         {!connected && (
                           <Badge variant="outline" className="text-[10px]">
@@ -717,6 +724,57 @@ function FileSlot({ role, label, hint, required, file, onClear }: FileSlotProps)
   );
 }
 
+const PROVIDER_LABEL: Partial<Record<string, string>> = {
+  beatstars: "BeatStars",
+  youtube: "YouTube",
+  soundcloud: "SoundCloud",
+};
+
+// Same order the backend runs targets in (jobs.py `_TARGET_ORDER`).
+const TARGET_ORDER = ["beatstars", "soundcloud", "spotify", "audiomack", "bandcamp", "youtube"];
+
+// One line per platform: what it's doing now, or how it ended. Partial
+// failures are only visible here; the job's own status says "Done".
+function TargetLines({ targets }: { targets: UploadOut["targets"] }) {
+  const providers = Object.keys(targets).sort(
+    (a, b) => TARGET_ORDER.indexOf(a) - TARGET_ORDER.indexOf(b),
+  );
+  if (providers.length === 0) return null;
+  return (
+    <ul className="mt-1.5 space-y-0.5 text-xs">
+      {providers.map((provider) => {
+        const t = targets[provider];
+        const label = PROVIDER_LABEL[provider] ?? provider;
+        let text: string;
+        if (t.status === "uploading") {
+          text = `${t.detail ?? "Starting"} · ${t.progress}%`;
+        } else if (t.status === "failed") {
+          text = t.error ?? "Failed";
+        } else if (t.status === "done") {
+          text = "Done";
+        } else {
+          text = "Waiting for its turn";
+        }
+        return (
+          <li key={provider} className="flex items-center gap-1.5 min-w-0">
+            <span className="text-zinc-400 shrink-0">{label}</span>
+            <span className="text-zinc-700 shrink-0">·</span>
+            <span
+              className={cn(
+                "truncate",
+                t.status === "failed" ? "text-red-400" : "text-zinc-500",
+              )}
+              title={text}
+            >
+              {text}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ServerJobRow({
   job,
   onRemove,
@@ -779,6 +837,7 @@ function ServerJobRow({
             </div>
           </div>
         )}
+        {job.status !== "queued" && <TargetLines targets={job.targets} />}
         {job.error && (
           <div className="mt-1 text-xs text-red-400 truncate">{job.error}</div>
         )}

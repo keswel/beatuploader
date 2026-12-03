@@ -18,7 +18,9 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { Stagger, StaggerItem, FadeUp } from "@/components/motion";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { UploadStatus } from "@/lib/types";
+import { SHOW_UNFINISHED } from "@/lib/target";
 
 const statusMeta: Record<
   UploadStatus,
@@ -48,12 +50,16 @@ export function OverviewPage() {
     queryKey: ["library", ""],
     queryFn: () => api.library.list({ limit: 50 }),
   });
-  const { data: platforms = [], isLoading: platformsLoading } = useQuery({
+  const { data: allPlatforms = [], isLoading: platformsLoading } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
 
   const isLoading = uploadsLoading || beatsLoading || platformsLoading;
+  // Simple mode: count only platforms that can actually be connected.
+  const platforms = SHOW_UNFINISHED
+    ? allPlatforms
+    : allPlatforms.filter((p) => p.configured !== false);
 
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
   const pendingPlatforms = platforms.filter((p) => p.status !== "connected").length;
@@ -64,7 +70,7 @@ export function OverviewPage() {
   const drafts = beats.filter((b) => !b.released_at).length;
   const recent = uploads.slice(0, 5);
 
-  const stats = [
+  const allStats = [
     {
       label: "Total uploads",
       value: uploads.length.toLocaleString(),
@@ -94,6 +100,10 @@ export function OverviewPage() {
       icon: TrendingUp,
     },
   ];
+  // Play counts aren't fetched from any platform yet, so they're always 0.
+  const stats = SHOW_UNFINISHED
+    ? allStats
+    : allStats.filter((s) => s.label !== "Total plays");
 
   return (
     <>
@@ -102,9 +112,11 @@ export function OverviewPage() {
         description="Your release pipeline at a glance."
         actions={
           <>
-            <Button variant="outline" size="sm">
-              Export report
-            </Button>
+            {SHOW_UNFINISHED && (
+              <Button variant="outline" size="sm">
+                Export report
+              </Button>
+            )}
             <Button asChild size="sm">
               <Link to="/upload">
                 <UploadCloud className="h-4 w-4" />
@@ -115,7 +127,12 @@ export function OverviewPage() {
         }
       />
 
-      <Stagger className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+      <Stagger
+        className={cn(
+          "grid gap-4 grid-cols-1 sm:grid-cols-2 mb-8",
+          stats.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
+        )}
+      >
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
@@ -240,6 +257,24 @@ export function OverviewPage() {
             <CardDescription>Jump straight back into work</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
+            {!SHOW_UNFINISHED && (
+              <Link
+                to="/upload"
+                className="block w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group"
+              >
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-medium">Upload a beat</div>
+                    <div className="text-xs text-zinc-500 mt-0.5">
+                      To every connected platform at once
+                    </div>
+                  </div>
+                  <ArrowUpRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-300 transition-colors" />
+                </div>
+              </Link>
+            )}
+            {SHOW_UNFINISHED && (
+            <>
             <button className="w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group">
               <div className="flex items-center justify-between">
                 <div>
@@ -276,6 +311,8 @@ export function OverviewPage() {
                 <ArrowUpRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-300 transition-colors" />
               </div>
             </button>
+            </>
+            )}
             <Link
               to="/platforms"
               className="block w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group"
@@ -284,7 +321,9 @@ export function OverviewPage() {
                 <div>
                   <div className="text-sm font-medium">Connect a platform</div>
                   <div className="text-xs text-zinc-500 mt-0.5">
-                    {pendingPlatforms} awaiting setup
+                    {pendingPlatforms > 0
+                      ? `${pendingPlatforms} not connected yet`
+                      : "Everything's connected"}
                   </div>
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-300 transition-colors" />

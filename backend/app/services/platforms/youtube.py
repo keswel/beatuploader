@@ -23,6 +23,7 @@ from app.services.platforms.base import (
     ProgressCallback,
     UploadHandle,
     UploadProgress,
+    human_size,
 )
 
 YOUTUBE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -192,6 +193,9 @@ class YouTubeConnector(PlatformConnector):
         # result is much better when the user provides a real video.
         upload_file = meta.video_path or file_path
         mimetype = _mimetype_for(upload_file)
+        if progress_cb is not None:
+            kind = "video" if meta.video_path else "audio"
+            progress_cb(0, f"Uploading {kind} ({human_size(upload_file.stat().st_size)})")
 
         def _do_upload() -> dict:
             # Build the YouTube client and perform a resumable upload.

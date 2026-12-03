@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { IS_DESKTOP } from "@/lib/target";
+import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import { Logo } from "@/components/logo";
 
 const navItems = [
@@ -119,7 +119,7 @@ export function Sidebar() {
             <div className="flex-1 min-w-0">
               <div className="text-xs font-medium truncate">{user?.handle ?? "—"}</div>
               <div className="text-[10px] text-zinc-500 truncate capitalize">
-                {user?.plan ?? "free"} plan
+                {SHOW_UNFINISHED ? `${user?.plan ?? "free"} plan` : "Beta"}
               </div>
             </div>
           </div>

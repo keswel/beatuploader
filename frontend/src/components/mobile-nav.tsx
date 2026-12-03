@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { IS_DESKTOP } from "@/lib/target";
+import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import { Logo } from "@/components/logo";
 
 /**
@@ -159,7 +159,7 @@ export function MobileNav() {
                           {user?.handle ?? "—"}
                         </div>
                         <div className="text-[10px] text-zinc-500 truncate capitalize">
-                          {user?.plan ?? "free"} plan
+                          {SHOW_UNFINISHED ? `${user?.plan ?? "free"} plan` : "Beta"}
                         </div>
                       </div>
                     </div>

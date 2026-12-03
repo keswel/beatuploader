@@ -131,6 +131,9 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `pages/library.tsx`).
 - Gate target-specific code on `IS_DESKTOP` from `lib/target.ts`. Website
   routes and desktop routes are separate trees in `App.tsx`.
+- Don't show controls that don't work yet. Gate them on `SHOW_UNFINISHED`
+  (also `lib/target.ts`, `false` during the beta). When a feature works,
+  delete its gate.
 - Use `useAuth()` for the user; don't pass the user through props. Use
   `<AuthedImage>` for images behind auth.
 - Import animation from `motion/react` (not framer-motion). Keep the

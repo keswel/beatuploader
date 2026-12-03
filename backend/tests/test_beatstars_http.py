@@ -249,8 +249,9 @@ async def test_full_upload_flow(tmp_path, mock_client):
     master = tmp_path / "beat.wav"
     tagged = tmp_path / "beat.mp3"
     artwork = tmp_path / "cover.jpg"
-    for f in (master, tagged, artwork):
+    for f in (tagged, artwork):
         f.write_bytes(b"audio-bytes")
+    master.write_bytes(b"\0" * (3 * 1024 * 1024))  # several 1 MB chunks
 
     session = {
         "access_token": _fake_jwt(),
@@ -261,7 +262,7 @@ async def test_full_upload_flow(tmp_path, mock_client):
     }
     conn = _FakeConn(session, password="pw", label="keswel")
 
-    seen_pct: list[int] = []
+    seen: list[tuple[int, str | None]] = []
     meta = BeatMetadata(
         title="My Beat", tags=["trap", "dark"], bpm=140, music_key="C# min",
         price_cents=4000, master_path=master, tagged_path=tagged,
@@ -269,7 +270,8 @@ async def test_full_upload_flow(tmp_path, mock_client):
     )
 
     handle = await bh.upload(
-        conn, file_path=tagged, meta=meta, progress_cb=seen_pct.append
+        conn, file_path=tagged, meta=meta,
+        progress_cb=lambda pct, detail=None: seen.append((pct, detail)),
     )
 
     assert handle.public_url == "https://www.beatstars.com/beat/1"
@@ -287,8 +289,18 @@ async def test_full_upload_flow(tmp_path, mock_client):
     assert "trackFormAttachArtwork" in calls
     assert "attachStems" not in calls  # none provided
     assert calls.count("S3_PUT") == 3  # mp3 + wav + jpg
-    # Progress climbed to 100
-    assert seen_pct and seen_pct[-1] == 100
+    # Progress never goes backwards, climbs to 100, and moves *during* the
+    # master's upload (bytes, not fixed steps).
+    pcts = [p for p, _ in seen]
+    assert pcts == sorted(pcts) and pcts[-1] == 100
+    details = [d for _, d in seen if d]
+    assert "Uploading master (3 MB)" in details
+    assert "Waiting for BeatStars to process the files" in details
+    during_master = pcts[
+        next(i for i, (_, d) in enumerate(seen) if d == "Uploading master (3 MB)"):
+        next(i for i, (_, d) in enumerate(seen) if d and d.startswith("Uploading artwork"))
+    ]
+    assert len(set(during_master)) > 2
 
     # Publish payload is shaped right: freeDownloadSettings present (off),
     # genre resolved to the enum, and AUTO licenses priced.

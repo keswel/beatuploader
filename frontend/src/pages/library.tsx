@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/page-header";
 import { cn, formatDate } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { BeatPlatformStatus, PlatformProvider } from "@/lib/types";
+import { SHOW_UNFINISHED } from "@/lib/target";
 
 const platformLabels: Record<PlatformProvider, string> = {
   beatstars: "BS",
@@ -30,12 +31,9 @@ const platformLabels: Record<PlatformProvider, string> = {
   bandcamp: "BC",
 };
 
-const visibleProviders: PlatformProvider[] = [
-  "beatstars",
-  "youtube",
-  "soundcloud",
-  "spotify",
-];
+const visibleProviders: PlatformProvider[] = SHOW_UNFINISHED
+  ? ["beatstars", "youtube", "soundcloud", "spotify"]
+  : ["beatstars", "youtube"];
 
 function StatusDot({ status }: { status: BeatPlatformStatus }) {
   const map = {
@@ -63,10 +61,12 @@ export function LibraryPage() {
         title="Library"
         description="Every beat you've shipped, across every platform."
         actions={
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
+          SHOW_UNFINISHED && (
+            <Button variant="outline" size="sm">
+              <Download className="h-4 w-4" />
+              Export CSV
+            </Button>
+          )
         }
       />
 
@@ -82,10 +82,12 @@ export function LibraryPage() {
                 className="w-full h-9 rounded-md border border-zinc-800/80 bg-zinc-900/30 pl-9 pr-3 text-sm placeholder:text-zinc-500 focus:outline-none focus:border-zinc-700 focus:bg-zinc-900/60 transition-colors"
               />
             </div>
-            <Button variant="outline" size="sm">
-              <Filter className="h-3.5 w-3.5" />
-              Filter
-            </Button>
+            {SHOW_UNFINISHED && (
+              <Button variant="outline" size="sm">
+                <Filter className="h-3.5 w-3.5" />
+                Filter
+              </Button>
+            )}
             <div className="ml-auto text-xs text-zinc-500 tabular-nums">
               {beats.length} {beats.length === 1 ? "beat" : "beats"}
             </div>
@@ -123,9 +125,11 @@ export function LibraryPage() {
                     <th className="font-medium px-3 py-3">Key</th>
                     <th className="font-medium px-3 py-3">Tags</th>
                     <th className="font-medium px-3 py-3">Platforms</th>
-                    <th className="font-medium px-3 py-3 text-right">Plays</th>
+                    {SHOW_UNFINISHED && (
+                      <th className="font-medium px-3 py-3 text-right">Plays</th>
+                    )}
                     <th className="font-medium px-3 py-3">Released</th>
-                    <th className="px-3 py-3"></th>
+                    {SHOW_UNFINISHED && <th className="px-3 py-3"></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60">
@@ -177,17 +181,21 @@ export function LibraryPage() {
                           ))}
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums">
-                        {beat.plays.toLocaleString()}
-                      </td>
+                      {SHOW_UNFINISHED && (
+                        <td className="px-3 py-3 text-right tabular-nums">
+                          {beat.plays.toLocaleString()}
+                        </td>
+                      )}
                       <td className="px-3 py-3 text-zinc-400">
                         {beat.released_at ? formatDate(beat.released_at) : "—"}
                       </td>
-                      <td className="px-3 py-3">
-                        <Button variant="ghost" size="icon" className="h-7 w-7">
-                          <MoreHorizontal className="h-3.5 w-3.5" />
-                        </Button>
-                      </td>
+                      {SHOW_UNFINISHED && (
+                        <td className="px-3 py-3">
+                          <Button variant="ghost" size="icon" className="h-7 w-7">
+                            <MoreHorizontal className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
+                      )}
                     </motion.tr>
                   ))}
                 </tbody>
