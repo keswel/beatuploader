@@ -589,8 +589,10 @@ repeat, so the endpoint can't be used to spam anyone) emails the owner at
 gets a short note, Reply-To hello@beatuploader.app, explaining that YouTube
 access is added by hand. Both go out as background tasks through
 `services/email.py`, so SMTP never delays the response. Render's free tier
-blocks outbound SMTP on 25/465/587 (the send just times out), so prod sends
-through Resend on port **2587** (STARTTLS).
+blocks outbound SMTP (the send just times out, on 587 and 2587 alike), so
+when `SMTP_HOST` is `smtp.resend.com`, `send_email` posts to Resend's HTTPS
+API instead, using `SMTP_PASSWORD` as the API key. Other SMTP hosts still go
+over STARTTLS.
 
 Hosted mode adds:
 - **Accounts:** email + password register and login, email verification

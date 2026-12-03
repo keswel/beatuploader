@@ -71,12 +71,14 @@ The SMTP values you'll set on Render in step 4:
 | Variable        | Value                                      |
 |-----------------|--------------------------------------------|
 | `SMTP_HOST`     | `smtp.resend.com`                          |
-| `SMTP_PORT`     | `2587` (Render free blocks 25/465/587)     |
+| `SMTP_PORT`     | `2587` (unused with Resend, see below)     |
 | `SMTP_USER`     | `resend`                                   |
 | `SMTP_PASSWORD` | `re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx`          |
 | `SMTP_FROM`     | `Beatuploader <noreply@<yourdomain>>`      |
 
 The `noreply@` mailbox must be on the verified Resend domain — they reject mismatches.
+
+With `SMTP_HOST = smtp.resend.com` the backend doesn't actually use SMTP: it sends through Resend's HTTPS API with `SMTP_PASSWORD` as the API key, because Render's free tier blocks outbound SMTP. Any other host is used over SMTP + STARTTLS.
 
 ---
 

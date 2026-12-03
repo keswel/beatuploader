@@ -107,8 +107,9 @@ services:
       # SMTP_USER = resend, SMTP_PASSWORD = your Resend API key.
       - key: SMTP_HOST
         sync: false
-      # Not 587: Render's free tier blocks outbound 25/465/587. Resend also
-      # takes STARTTLS on 2587.
+      # With SMTP_HOST = smtp.resend.com the app uses Resend's HTTPS API (key =
+      # SMTP_PASSWORD): Render's free tier blocks outbound SMTP on every port
+      # we tried. The port only matters for other providers.
       - key: SMTP_PORT
         value: "2587"
       - key: SMTP_USER
