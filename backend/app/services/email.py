@@ -33,8 +33,9 @@ def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> Non
 
     with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
         smtp.ehlo()
-        # STARTTLS is the modern default for port 587. If you need implicit TLS
-        # (port 465), swap for smtplib.SMTP_SSL.
+        # STARTTLS (ports 587/2587). Prod uses Resend's 2587 because Render's
+        # free tier blocks outbound 25/465/587. Implicit TLS (465/2465) would
+        # need smtplib.SMTP_SSL.
         smtp.starttls()
         if s.smtp_user and s.smtp_password:
             smtp.login(s.smtp_user, s.smtp_password)

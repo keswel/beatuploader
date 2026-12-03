@@ -71,7 +71,7 @@ The SMTP values you'll set on Render in step 4:
 | Variable        | Value                                      |
 |-----------------|--------------------------------------------|
 | `SMTP_HOST`     | `smtp.resend.com`                          |
-| `SMTP_PORT`     | `587`                                      |
+| `SMTP_PORT`     | `2587` (Render free blocks 25/465/587)     |
 | `SMTP_USER`     | `resend`                                   |
 | `SMTP_PASSWORD` | `re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx`          |
 | `SMTP_FROM`     | `Beatuploader <noreply@<yourdomain>>`      |
