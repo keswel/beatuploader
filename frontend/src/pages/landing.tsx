@@ -133,7 +133,7 @@ function DownloadForm({
     window.location.href = DOWNLOAD_URL;
     onStarted({ email: address, status: "saving" });
     api.waitlist
-      .join(address)
+      .join(address, "download")
       .then(() => onAccessUpdate({ email: address, status: "saved" }))
       .catch(() => onAccessUpdate({ email: address, status: "failed" }));
   };

@@ -21,12 +21,14 @@ from app.config import get_settings
 log = logging.getLogger(__name__)
 
 
-def _send_sync(*, to: str, subject: str, body: str) -> None:
+def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> None:
     s = get_settings()
     msg = EmailMessage()
     msg["From"] = s.smtp_from
     msg["To"] = to
     msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(body)
 
     with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
@@ -39,7 +41,9 @@ def _send_sync(*, to: str, subject: str, body: str) -> None:
         smtp.send_message(msg)
 
 
-async def send_email(*, to: str, subject: str, body: str) -> None:
+async def send_email(
+    *, to: str, subject: str, body: str, reply_to: str | None = None
+) -> None:
     """Send a plaintext email. Never raises — failures are logged.
 
     Logged-not-raised because email is a side effect of user actions (password
@@ -59,7 +63,9 @@ async def send_email(*, to: str, subject: str, body: str) -> None:
         return
 
     try:
-        await asyncio.to_thread(_send_sync, to=to, subject=subject, body=body)
+        await asyncio.to_thread(
+            _send_sync, to=to, subject=subject, body=body, reply_to=reply_to
+        )
         log.info("Sent email to %s (%s)", to, subject)
     except Exception:
         log.exception("Failed to send email to %s (%s)", to, subject)

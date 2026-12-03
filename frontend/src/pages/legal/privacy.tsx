@@ -121,8 +121,9 @@ export function PrivacyPage() {
         totals. The site's typefaces load from Google Fonts, so Google
         sees your IP address when you visit. Emails left on the download or
         early-release forms are stored in our database (hosted by Render and
-        Neon) and are never shared or sold. To give a beta tester YouTube
-        access, we add their email to our Google Cloud project's tester list.
+        Neon), emailed through Resend, and never shared or sold. To give a
+        beta tester YouTube access, we add their email to our Google Cloud
+        project's tester list.
       </p>
 
       <h2>Donations</h2>

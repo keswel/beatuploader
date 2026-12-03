@@ -581,8 +581,14 @@ JWT auth on Postgres. It's still deployed, but **the website no longer links
 to it, and new features shouldn't be built on hosted-only paths** (accounts,
 email, Google sign-in). The one hosted feature in active use is the
 waitlist (`POST /api/waitlist`, `GET /api/waitlist/count`). The website's
-download form and the `/early-access` signup both post to it. During the
-beta it doubles as the list of emails waiting for YouTube tester access.
+download form and the `/early-access` signup both post to it, with
+`source: "download" | "early_access"`. During the beta it doubles as the
+list of emails waiting for YouTube tester access. A new address (never a
+repeat, so the endpoint can't be used to spam anyone) emails the owner at
+`WAITLIST_NOTIFY_TO` (unset = no notice), and a new download signup also
+gets a short note, Reply-To hello@beatuploader.app, explaining that YouTube
+access is added by hand. Both go out as background tasks through
+`services/email.py`, so SMTP never delays the response.
 
 Hosted mode adds:
 - **Accounts:** email + password register and login, email verification

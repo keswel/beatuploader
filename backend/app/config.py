@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "Beatuploader <noreply@example.com>"
+    # Where new waitlist/download signups are announced. Empty = no notice.
+    waitlist_notify_to: str = ""
 
     # Sentry error tracking. Empty DSN = disabled (no-op). Don't fail-soft on
     # the DSN format — sentry-sdk raises a clean error on init if it's bad.
