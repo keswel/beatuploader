@@ -97,10 +97,10 @@ export const api = {
   /** Landing-page early-release signup (hosted backend only). */
   waitlist: {
     count: () => request<{ count: number }>("/waitlist/count", { auth: false }),
-    join: (email: string) =>
+    join: (email: string, source: "download" | "early_access" = "early_access") =>
       request<void>("/waitlist", {
         method: "POST",
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, source }),
         auth: false,
       }),
   },

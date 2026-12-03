@@ -115,6 +115,9 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false                # e.g. "Beatuploader <noreply@beatuploader.com>"
+      # Where new waitlist/download signups are announced. Unset = no notice.
+      - key: WAITLIST_NOTIFY_TO
+        value: "hello@beatuploader.app"
 
       # --- Error tracking (optional but recommended) ---
       - key: SENTRY_DSN
