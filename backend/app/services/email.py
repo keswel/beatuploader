@@ -4,6 +4,11 @@ In dev (no SMTP_HOST configured) emails are written to the log so you can grab
 the password-reset link from the terminal without standing up a real provider.
 In prod, set SMTP_HOST/PORT/USER/PASSWORD/FROM and we'll send over STARTTLS.
 
+Exception: when SMTP_HOST is Resend's, we send through Resend's HTTPS API
+instead, with SMTP_PASSWORD (which is the Resend API key). Render's free tier
+blocks outbound SMTP entirely (even Resend's alternate ports time out), but
+HTTPS on 443 gets through.
+
 Stdlib `smtplib` (sync) wrapped in `asyncio.to_thread` — keeps the dep list
 small and avoids pinning a specific transactional provider. Swap for
 `aiosmtplib` or a provider SDK later if you outgrow it.
@@ -16,9 +21,33 @@ import logging
 import smtplib
 from email.message import EmailMessage
 
+import httpx
+
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
+
+RESEND_SMTP_HOST = "smtp.resend.com"
+RESEND_API_URL = "https://api.resend.com/emails"
+# Tests swap in an httpx.MockTransport; None means the real network.
+_resend_transport: httpx.AsyncBaseTransport | None = None
+
+
+async def _send_resend(*, to: str, subject: str, body: str, reply_to: str | None) -> None:
+    s = get_settings()
+    payload: dict = {"from": s.smtp_from, "to": [to], "subject": subject, "text": body}
+    if reply_to:
+        payload["reply_to"] = reply_to
+    async with httpx.AsyncClient(transport=_resend_transport, timeout=15) as client:
+        res = await client.post(
+            RESEND_API_URL,
+            json=payload,
+            headers={"Authorization": f"Bearer {s.smtp_password}"},
+        )
+    if res.status_code >= 400:
+        # Resend's error body names the problem (bad key, unverified domain…)
+        # and never echoes the key, so it's safe to log.
+        raise RuntimeError(f"Resend API {res.status_code}: {res.text[:500]}")
 
 
 def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> None:
@@ -33,9 +62,8 @@ def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> Non
 
     with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
         smtp.ehlo()
-        # STARTTLS (ports 587/2587). Prod uses Resend's 2587 because Render's
-        # free tier blocks outbound 25/465/587. Implicit TLS (465/2465) would
-        # need smtplib.SMTP_SSL.
+        # STARTTLS (ports 587/2587). Implicit TLS (465/2465) would need
+        # smtplib.SMTP_SSL.
         smtp.starttls()
         if s.smtp_user and s.smtp_password:
             smtp.login(s.smtp_user, s.smtp_password)
@@ -64,9 +92,12 @@ async def send_email(
         return
 
     try:
-        await asyncio.to_thread(
-            _send_sync, to=to, subject=subject, body=body, reply_to=reply_to
-        )
+        if s.smtp_host == RESEND_SMTP_HOST:
+            await _send_resend(to=to, subject=subject, body=body, reply_to=reply_to)
+        else:
+            await asyncio.to_thread(
+                _send_sync, to=to, subject=subject, body=body, reply_to=reply_to
+            )
         log.info("Sent email to %s (%s)", to, subject)
     except Exception:
         log.exception("Failed to send email to %s (%s)", to, subject)
