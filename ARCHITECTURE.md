@@ -213,7 +213,7 @@ frontend never hides a working platform.
 ### BeatStars over HTTP (`_beatstars_http.py`, the default)
 
 Reverse-engineered from the studio.beatstars.com web client. It's plain
-`httpx` with no browser: standard OAuth2, GraphQL, and S3 presigned POST.
+`httpx` with no browser: standard OAuth2, GraphQL, and S3 presigned PUT.
 
 **Auth:**
 - Login is `POST core.prod.beatstars.net/auth/oauth/token` with
@@ -253,10 +253,15 @@ Reverse-engineered from the studio.beatstars.com web client. It's plain
 
 **Upload:**
 1. `AddTrack`.
-2. Per file: `createAssetFile` → `GET uppy-v4/s3/params` → multipart `POST`
-   to `bts-content.s3-accelerate.amazonaws.com`.
-3. **Wait for processing** (`_wait_until_processed`): poll the asset listings
-   until `size > 0`, all files in parallel, 300 s cap. Attaching earlier
+2. Per file: `createAssetFile` returns the asset id and `file.url`, a
+   presigned S3 `PUT` into `prod-bts-asset`. Stream the bytes there with
+   `Content-Type` equal to the registered type (it's signed). **Don't use the
+   old `uppy-v4/s3/params` presigned POST into `bts-content`.** Since about
+   Dec 2026, S3 still accepts it but BeatStars never processes the file.
+3. **Wait for processing** (`_wait_until_processed`): poll each asset by id
+   (`uploaderGetAudio` / `uploaderGetBinary` / `uploaderGetImage`, the web
+   uploader's own queries) until `file.size > 0`, all files in parallel,
+   300 s cap. The asset is `null` until processed. Attaching earlier
    records a 0-byte asset and the publish fails with "There are errors in
    your request".
 4. `attachStream` / `attachMainAudio` / `attachStems` / `attachArtwork`. One
