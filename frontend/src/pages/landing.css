@@ -153,24 +153,13 @@
 .landing .titlebar { display: flex; justify-content: space-between; align-items: center; height: 34px; padding-left: 12px; font-size: 12px; color: #a1a1aa; border-bottom: 1px solid #27272a; }
 .landing .titlebar .wc { display: flex; height: 100%; }
 .landing .titlebar .wc span { width: 44px; display: grid; place-items: center; }
-.landing .pane { padding: 22px 22px 22px 64px; display: grid; gap: 16px; align-content: start; min-width: 0; min-height: 400px; }
-.landing .pane h3 { margin: 0; font-size: 18px; font-weight: 700; }
-.landing .files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.landing .file { border: 1px solid #27272a; border-radius: 8px; padding: 9px 11px; font-size: 13px; min-width: 0; }
-.landing .file b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.landing .file small { color: #a1a1aa; font-size: 12px; }
-.landing .fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
-.landing .field { background: #09090b; border: 1px solid #27272a; border-radius: 8px; padding: 7px 10px; font-size: 13px; min-width: 0; }
-.landing .field small { display: block; color: #a1a1aa; font-size: 11px; }
-.landing .chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
-.landing .chip { border: 1px solid #27272a; border-radius: 99px; padding: 3px 10px; color: #a1a1aa; }
-.landing .chip.on { color: #fafafa; border-color: #3f3f46; background: #1f1f23; }
-.landing .targets { display: grid; gap: 9px; }
-.landing .trow { display: grid; grid-template-columns: 90px minmax(0, 1fr) 76px; align-items: center; gap: 12px; font-size: 13px; }
-.landing .bar { height: 4px; border-radius: 2px; background: #27272a; overflow: hidden; }
-.landing .bar i { display: block; height: 100%; background: var(--lilac); }
-.landing .trow .st { text-align: right; color: #a1a1aa; font-variant-numeric: tabular-nums; }
-.landing .trow .st.live { color: #fafafa; }
+.landing .window video { display: block; width: 100%; height: auto; background: #09090b; }
+
+/* Download form (hero): email + button, then the beta note. */
+.landing .dl-form { display: grid; gap: 12px; }
+.landing .dl-note { font-size: 14px !important; color: var(--ink-soft); line-height: 1.55; }
+.landing .dl-note b { color: var(--ink); }
+.landing .dl-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- how it works ---------- */
 .landing .how .wrap { padding-block: clamp(72px, 10vw, 140px); }
@@ -185,25 +174,8 @@
 .landing .steps b { font-size: 18px; font-weight: 700; }
 .landing .steps span { color: var(--ink-soft); }
 
-/* ---------- local ---------- */
-.landing .local { border-block: 1px solid var(--ink); }
-.landing .local .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 20px; row-gap: 32px; padding-block: clamp(64px, 9vw, 120px); }
-.landing .local h2 { grid-column: 1 / span 6; font-size: clamp(2.2rem, 4.6vw, 4rem); }
-.landing .local .cols { grid-column: 7 / span 6; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-self: end; }
-.landing .local .cols div { border-top: 1px solid var(--ink); padding-top: 12px; font-size: 14px; }
-.landing .local .cols b { display: block; margin-bottom: 4px; }
-.landing .local .cols p { margin: 0; color: var(--ink-soft); }
+.landing .how-cta { margin: clamp(40px, 6vw, 72px) 0 0; }
 
-/* ---------- final ---------- */
-.landing .final .wrap { padding-block: clamp(80px, 12vw, 180px); }
-.landing .final .paper { max-width: 620px; padding: clamp(24px, 3vw, 40px); display: grid; gap: 22px; }
-.landing .final h2 { font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1; letter-spacing: -0.02em; }
-.landing details { font-size: 14.5px; color: var(--ink-soft); }
-.landing details summary { cursor: pointer; color: var(--ink); font-weight: 500; width: fit-content; }
-.landing details p { margin: 8px 0 0; }
-.landing details em { font-style: normal; color: var(--ink); font-weight: 700; }
-.landing .donate { margin: 0; font-size: 14.5px; color: var(--ink-soft); padding-top: 18px; border-top: 1px solid var(--ink); }
-.landing .donate a { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--lilac); text-decoration-thickness: 2px; }
 
 /* Early-release signup: a second sheet pasted below and offset from the first. */
 .landing .early { max-width: 520px; margin: 28px 0 0 clamp(0px, 8vw, 120px); padding: clamp(22px, 2.6vw, 32px); display: grid; gap: 14px; }
@@ -266,23 +238,15 @@
   .landing .fine { grid-column: 1 / -1; grid-row: 3; margin: 32px 0 0; max-width: 30em; }
   .landing .app-note { grid-column: 1 / -1; margin: 0 24px -20px 0; }
   .landing .window { grid-column: 1 / -1; grid-row: 2; }
-  .landing .pane { padding-left: 22px; }
   .landing .steps li:nth-child(n) { grid-column: 1 / -1; margin-top: 0; }
   .landing .steps li:nth-child(2) { margin-left: 8%; }
   .landing .steps li:nth-child(3) { margin-left: 16%; }
-  .landing .local h2,
-  .landing .local .cols { grid-column: 1 / -1; }
   .landing .early { margin-left: 0; }
   .landing .ea-intro { margin-left: 0; }
 }
 @media (max-width: 560px) {
   .landing .top nav a:not(:last-child) { display: none; }
   .landing h1 .row + .row { margin-left: 0; }
-  .landing .files { grid-template-columns: minmax(0, 1fr); }
-  .landing .fields { grid-template-columns: 1fr 1fr; }
-  .landing .fields .field:first-child { grid-column: 1 / -1; }
-  .landing .local .cols { grid-template-columns: minmax(0, 1fr); }
-  .landing .trow { grid-template-columns: 76px minmax(0, 1fr) 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .sky { animation: none; }
