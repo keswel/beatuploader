@@ -70,20 +70,25 @@
 /* ---------- hero ---------- */
 .landing .hero .wrap {
   display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: 20px; padding-block: clamp(56px, 9vw, 120px) clamp(80px, 12vw, 168px);
+  column-gap: clamp(20px, 3vw, 48px); row-gap: 36px; padding-block: clamp(40px, 6vw, 88px) clamp(56px, 8vw, 112px);
 }
-.landing .intro { grid-column: 1 / span 6; grid-row: 1; padding: clamp(20px, 2.4vw, 32px); display: grid; gap: 22px; align-self: start; }
-.landing .intro p { margin: 0; font-size: clamp(16px, 1.35vw, 18px); max-width: 30em; }
-.landing .fine { grid-column: 8 / span 5; grid-row: 1; align-self: end; margin-bottom: -36px; position: relative; z-index: 1; }
+/* Pitch + download on the left, the demo on the right: both above the fold. */
+.landing .hero-copy { grid-column: 1 / span 5; align-self: center; display: grid; gap: clamp(20px, 2.6vw, 32px); }
+.landing .intro { padding: clamp(20px, 2.2vw, 28px); display: grid; gap: 18px; }
+.landing .intro p { margin: 0; font-size: clamp(16px, 1.3vw, 18px); max-width: 30em; }
+.landing .trust { justify-self: start; margin: 0; padding: 6px 12px; font-size: 14px; background: var(--cloud); border: 1px solid var(--ink); }
 .landing h1 {
-  grid-column: 1 / -1; grid-row: 2;
-  margin-top: clamp(28px, 4vw, 52px);
   font-size: clamp(2.3rem, 7vw, 6.4rem);
   line-height: 1.12;
   letter-spacing: -0.02em;
 }
+.landing .hero h1 { font-size: clamp(2.4rem, 3.5vw, 3.4rem); }
 .landing h1 .row { display: block; }
 .landing h1 .row + .row { margin-top: 0.16em; margin-left: clamp(0px, 10vw, 150px); font-style: italic; }
+.landing .hero h1 .row + .row { margin-left: 0; }
+.landing .demo { grid-column: 6 / span 7; align-self: center; margin: 0; display: grid; gap: 14px; min-width: 0; scroll-margin-top: 24px; }
+.landing .demo figcaption { padding: 12px 16px; font-size: 14.5px; color: var(--ink-soft); }
+.landing .demo figcaption b { color: var(--ink); }
 .landing h1 .strip { display: inline-block; line-height: 1.08; padding: 0.04em 0.2em 0.16em; }
 
 .landing .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
@@ -100,56 +105,45 @@
 .landing .btn svg { width: 18px; height: 18px; }
 .landing .meta { font-size: 14px; color: var(--ink-soft); }
 
-/* ---------- Windows 98-era dialog, drawn in CSS (no system assets) ---------- */
-.w98 {
-  --face: #c0c0c0; --hi: #ffffff; --lo: #808080; --dk: #0a0a0a;
-  background: var(--face); color: #000; padding: 3px;
-  font: 13px/1.5 Tahoma, Verdana, "Segoe UI", sans-serif;
-  letter-spacing: normal;
-  box-shadow: inset -1px -1px var(--dk), inset 1px 1px #dfdfdf, inset -2px -2px var(--lo), inset 2px 2px var(--hi), 6px 6px 0 rgba(22, 26, 36, 0.25);
+/* ---------- download-started dialog (portalled inside .landing) ---------- */
+.landing .dl-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(22, 26, 36, 0.32); backdrop-filter: blur(3px);
+  animation: dl-fade 200ms ease-out;
 }
-.w98-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 3px 3px 6px; background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: 700; }
-.w98-btns { display: flex; gap: 2px; }
-.w98-bevel {
-  background: var(--face); color: #000;
-  box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi), inset -2px -2px var(--lo), inset 2px 2px #dfdfdf;
-}
-.w98-btns .w98-bevel { width: 16px; height: 14px; display: grid; place-items: center; font: 700 10px/1 Tahoma, Verdana, sans-serif; }
-.w98-btns button.w98-bevel { border: 0; padding: 0; cursor: pointer; }
-.w98-body { display: flex; gap: 14px; padding: 16px 14px 8px; }
-.w98-body p { margin: 0; }
-.w98-body p + p { margin-top: 8px; }
-.w98-icon {
-  flex: none; width: 32px; height: 32px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff 0 35%, #cfe0ff 70%, #9db8f0);
-  border: 1px solid #1a3c9a; color: #1a3c9a;
-  display: grid; place-items: center; font: 700 italic 20px/1 Georgia, "Times New Roman", serif;
-}
-.w98-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 8px 0 10px; }
-.w98-btn {
-  min-width: 76px; padding: 4px 12px; text-align: center; border: 0;
-  font: inherit; cursor: pointer; text-decoration: none;
-}
-.w98-btn:focus-visible,
-.w98-btn.w98-default { outline: 1px dotted #000; outline-offset: -5px; box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi), inset -2px -2px var(--lo), inset 2px 2px #dfdfdf, 0 0 0 1px #000; }
-.w98-btn:active { box-shadow: inset 1px 1px var(--dk), inset -1px -1px var(--hi), inset 2px 2px var(--lo), inset -2px -2px #dfdfdf; }
-.w98 a.w98-link { color: #0000ee; text-decoration: underline; }
-
-/* Download-started dialog */
-.dl-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(22, 26, 36, 0.28); }
-.dl-dialog {
+.landing .dl-dialog {
   position: fixed; z-index: 51; left: 50%; top: 50%;
-  width: min(420px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
   transform: translate(-50%, -50%);
+  padding: clamp(24px, 3vw, 32px); display: grid; gap: 16px;
+  box-shadow: 12px 12px 0 rgba(22, 26, 36, 0.2);
+  animation: dl-rise 320ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.dl-dialog:focus { outline: none; }
+.landing .dl-dialog:focus { outline: none; }
+.landing .dl-title { font-family: var(--display); font-variation-settings: "opsz" 18; font-weight: 600; font-size: clamp(1.7rem, 3vw, 2.1rem); line-height: 1.1; letter-spacing: -0.015em; margin: 0; padding-right: 36px; }
+.landing .dl-text { margin: 0; color: var(--ink-soft); }
+.landing .dl-text b { color: var(--ink); font-weight: 700; }
+.landing .dl-small { font-size: 14.5px; }
+.landing .dl-text a,
+.landing .dl-link { color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--lilac); text-decoration-thickness: 2px; }
+.landing .dl-close {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px;
+  display: grid; place-items: center; background: none; border: 1px solid transparent; color: var(--ink); cursor: pointer;
+}
+.landing .dl-close:hover { border-color: var(--ink); }
+.landing .dl-close svg { width: 16px; height: 16px; }
+.landing .dl-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px 22px; padding-top: 4px; }
+@keyframes dl-fade { from { opacity: 0; } }
+@keyframes dl-rise { from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)) scale(0.98); } }
 
-/* ---------- app section ---------- */
-.landing .app-sec .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 20px; padding-block: clamp(64px, 9vw, 128px); }
-.landing .app-note { grid-column: 1 / span 4; grid-row: 1; align-self: start; padding: 22px 24px; z-index: 1; margin-top: 48px; margin-right: -40px; }
-.landing .app-note h2 { font-size: clamp(1.9rem, 3.2vw, 2.8rem); }
-.landing .app-note p { margin: 12px 0 0; color: var(--ink-soft); }
-.landing .window { grid-column: 5 / span 8; grid-row: 1; border: 1px solid var(--ink); background: #0c0c0e; color: #f4f4f5; box-shadow: 14px 14px 0 rgba(22, 26, 36, 0.18); min-width: 0; }
+/* "Windows protected your PC" heads-up. */
+.landing .smartscreen { background: var(--haze); border: 1px solid var(--ink); padding: 14px 16px; font-size: 14.5px; }
+.landing .smartscreen b { display: block; color: var(--ink); margin-bottom: 4px; }
+.landing .smartscreen p { margin: 0; color: var(--ink-soft); }
+.landing .smartscreen em { font-style: normal; color: var(--ink); font-weight: 700; }
+
+/* ---------- demo window ---------- */
+.landing .window { border: 1px solid var(--ink); background: #0c0c0e; color: #f4f4f5; box-shadow: 14px 14px 0 rgba(22, 26, 36, 0.18); min-width: 0; }
 .landing .titlebar { display: flex; justify-content: space-between; align-items: center; height: 34px; padding-left: 12px; font-size: 12px; color: #a1a1aa; border-bottom: 1px solid #27272a; }
 .landing .titlebar .wc { display: flex; height: 100%; }
 .landing .titlebar .wc span { width: 44px; display: grid; place-items: center; }
@@ -163,6 +157,9 @@
 
 /* ---------- how it works ---------- */
 .landing .how .wrap { padding-block: clamp(72px, 10vw, 140px); }
+.landing section.how { border-top: 1px solid var(--ink); }
+.landing section.how h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
+.landing section.how .steps li:nth-child(n) { margin-top: 0; }
 .landing .how h2 { font-size: clamp(2.6rem, 6vw, 5.2rem); margin-bottom: clamp(28px, 4vw, 48px); }
 .landing .how h2 .strip { line-height: 1.25; }
 .landing .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 20px; row-gap: 20px; }
@@ -234,13 +231,12 @@
 
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {
-  .landing .intro { grid-column: 1 / -1; }
-  .landing .fine { grid-column: 1 / -1; grid-row: 3; margin: 32px 0 0; max-width: 30em; }
-  .landing .app-note { grid-column: 1 / -1; margin: 0 24px -20px 0; }
-  .landing .window { grid-column: 1 / -1; grid-row: 2; }
+  .landing .hero-copy,
+  .landing .demo { grid-column: 1 / -1; }
   .landing .steps li:nth-child(n) { grid-column: 1 / -1; margin-top: 0; }
   .landing .steps li:nth-child(2) { margin-left: 8%; }
   .landing .steps li:nth-child(3) { margin-left: 16%; }
+  .landing section.how .steps li:nth-child(n) { margin-left: 0; }
   .landing .early { margin-left: 0; }
   .landing .ea-intro { margin-left: 0; }
 }
@@ -251,4 +247,6 @@
 @media (prefers-reduced-motion: reduce) {
   .landing .sky { animation: none; }
   .landing .btn { transition: none; }
+  .landing .dl-overlay,
+  .landing .dl-dialog { animation: none; }
 }

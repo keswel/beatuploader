@@ -26,9 +26,10 @@ export function LandingPage() {
     access: null,
   });
   const started = (access: AccessRequest) => setDialog({ open: true, access });
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className="landing">
+    <div className="landing" ref={setRoot}>
       <SiteFonts />
       <SiteHeader>
         <a href="#demo">See it</a>
@@ -37,65 +38,43 @@ export function LandingPage() {
       </SiteHeader>
 
       <main>
+        {/* The demo sits in the hero, beside the download, so it's the first thing seen. */}
         <Collage preset="hero" className="hero">
           <div className="wrap">
-            <div className="paper intro" id="download">
-              <p>
-                Beatuploader is a free Windows app for producers. Add a beat's
-                files once and it uploads to BeatStars and YouTube at the same
-                time.
+            <div className="hero-copy">
+              <h1>
+                <span className="row"><span className="strip">Upload once.</span></span>
+                <span className="row"><span className="strip">Post everywhere.</span></span>
+              </h1>
+              <div className="paper intro" id="download">
+                <p>
+                  A free Windows app for producers. Add a beat's files once and
+                  it uploads to BeatStars and YouTube at the same time.
+                </p>
+                <DownloadForm onStarted={started} onAccessUpdate={(access) =>
+                  setDialog((d) => ({ ...d, access }))
+                } />
+              </div>
+              <p className="trust">
+                Runs on your PC. No account to make. Your logins never leave
+                your computer.
               </p>
-              <DownloadForm onStarted={started} onAccessUpdate={(access) =>
-                setDialog((d) => ({ ...d, access }))
-              } />
             </div>
 
-            <div className="fine w98" role="note" aria-label="About your data">
-              <div className="w98-title">
-                <span>Your data</span>
-                <span className="w98-btns" aria-hidden>
-                  <span className="w98-bevel">?</span>
-                  <span className="w98-bevel">✕</span>
-                </span>
-              </div>
-              <div className="w98-body">
-                <span className="w98-icon" aria-hidden>i</span>
-                <div>
-                  <p>Everything runs on your own computer. There's no account to make.</p>
-                  <p>
-                    Your BeatStars and YouTube logins are kept in Windows
-                    Credential Manager and are never sent to us.
-                  </p>
-                </div>
-              </div>
-              <div className="w98-actions" aria-hidden>
-                <span className="w98-btn w98-bevel w98-default">OK</span>
-              </div>
-            </div>
-
-            <h1>
-              <span className="row"><span className="strip">Upload once.</span></span>
-              <span className="row"><span className="strip">Post everywhere.</span></span>
-            </h1>
+            <figure className="demo" id="demo">
+              <DemoVideo />
+              <figcaption className="paper">
+                <b>This is the whole app.</b> Drop in the files, fill in the
+                details, press upload. Each platform shows what it's doing
+                until it's live.
+              </figcaption>
+            </figure>
           </div>
         </Collage>
 
-        <Collage preset="pale" className="app-sec" id="demo">
+        <section className="how" id="how">
           <div className="wrap">
-            <div className="paper app-note">
-              <h2>This is the whole app</h2>
-              <p>
-                Drop in the files, fill in the details, press upload. Each
-                platform shows what it's doing until it's live.
-              </p>
-            </div>
-            <DemoVideo />
-          </div>
-        </Collage>
-
-        <Collage preset="haze" className="how" id="how">
-          <div className="wrap">
-            <h2><span className="strip">How it works</span></h2>
+            <h2>How it works</h2>
             <ol className="steps">
               {STEPS.map((s, i) => (
                 <li key={s.title} className="paper">
@@ -112,7 +91,7 @@ export function LandingPage() {
               </a>
             </p>
           </div>
-        </Collage>
+        </section>
       </main>
 
       <SiteFooter />
@@ -121,6 +100,7 @@ export function LandingPage() {
         open={dialog.open}
         access={dialog.access}
         onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
+        container={root}
       />
     </div>
   );
@@ -181,12 +161,11 @@ function DownloadForm({
         </button>
       </form>
       <p id={noteId} className="dl-note">
-        <b>Free beta, for Windows 10 and 11.</b> BeatStars works right away.
-        YouTube access is added by hand while we're in beta, so enter the
-        Google account you use for YouTube. We'll email you within a day or
-        two once you're in.{" "}
+        <b>Free beta for Windows 10 and 11.</b> YouTube access is added by
+        hand during the beta, so use the Google account you post with. We'll
+        email you within a day or two. BeatStars works right away.{" "}
         <a href={DOWNLOAD_URL} onClick={() => onStarted(null)}>
-          Only using BeatStars? Download without an email
+          No YouTube? Download without an email
         </a>
         .
       </p>
@@ -227,51 +206,51 @@ function DownloadStartedDialog({
   open,
   access,
   onOpenChange,
+  container,
 }: {
   open: boolean;
   access: AccessRequest;
   onOpenChange: (open: boolean) => void;
+  container: HTMLElement | null;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
+      {/* Portal inside .landing so the page's scoped styles and fonts apply. */}
+      <Dialog.Portal container={container}>
         <Dialog.Overlay className="dl-overlay" />
-        <Dialog.Content className="dl-dialog w98">
-          <div className="w98-title">
-            <Dialog.Title asChild>
-              <span>Download started</span>
-            </Dialog.Title>
-            <span className="w98-btns">
-              <Dialog.Close className="w98-bevel" aria-label="Close">✕</Dialog.Close>
-            </span>
+        <Dialog.Content className="dl-dialog paper">
+          <Dialog.Close className="dl-close" aria-label="Close">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+              <path d="M5 5l10 10M15 5 5 15" />
+            </svg>
+          </Dialog.Close>
+          <Dialog.Title className="dl-title">Your download has started</Dialog.Title>
+          <Dialog.Description className="dl-text">
+            Open <b>Beatuploader-setup.exe</b> when it finishes to install. If
+            it didn't start, <a href={DOWNLOAD_URL}>download it again</a>.
+          </Dialog.Description>
+          {/* The installer isn't code-signed yet, so SmartScreen always warns.
+              Saying so up front keeps it from reading as malware. */}
+          <div className="smartscreen">
+            <b>Windows will show a warning. That's expected.</b>
+            <p>
+              Beatuploader is still in development and isn't code-signed yet,
+              so Windows shows a blue "Windows protected your PC" screen.
+              Click <em>More info</em>, then <em>Run anyway</em>. You only do
+              this once. Updates install without it.
+            </p>
           </div>
-          <div className="w98-body">
-            <span className="w98-icon" aria-hidden>i</span>
-            <Dialog.Description asChild>
-              <div>
-                <p>
-                  Beatuploader-setup.exe is downloading. Open it when it's done
-                  to install. If it didn't start,{" "}
-                  <a className="w98-link" href={DOWNLOAD_URL}>download it again</a>.
-                </p>
-                <p>
-                  If Windows says "Windows protected your PC", click More info,
-                  then Run anyway.
-                </p>
-                {access && <AccessStatus access={access} />}
-                {DONATE_URL && (
-                  <p>
-                    Beatuploader is free and has no ads. If it saves you time,
-                    a small donation helps keep it going.
-                  </p>
-                )}
-              </div>
-            </Dialog.Description>
-          </div>
-          <div className="w98-actions">
+          {access && <AccessStatus access={access} />}
+          {DONATE_URL && (
+            <p className="dl-text dl-small">
+              Beatuploader is free and has no ads. If it saves you time, a
+              small donation helps keep it going.
+            </p>
+          )}
+          <div className="dl-actions">
             {DONATE_URL && (
               <a
-                className="w98-btn w98-bevel"
+                className="dl-link"
                 href={DONATE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -281,9 +260,7 @@ function DownloadStartedDialog({
               </a>
             )}
             {/* Closing is the default action, so the ask never gets in the way. */}
-            <Dialog.Close className="w98-btn w98-bevel w98-default">
-              {DONATE_URL ? "Maybe later" : "OK"}
-            </Dialog.Close>
+            <Dialog.Close className="btn">Got it</Dialog.Close>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -294,16 +271,16 @@ function DownloadStartedDialog({
 function AccessStatus({ access }: { access: NonNullable<AccessRequest> }) {
   if (access.status === "failed") {
     return (
-      <p role="alert">
+      <p role="alert" className="dl-text dl-small">
         We couldn't save your email for YouTube access. Send the Google account
         you use for YouTube to{" "}
-        <a className="w98-link" href="mailto:hello@beatuploader.app">hello@beatuploader.app</a>{" "}
+        <a href="mailto:hello@beatuploader.app">hello@beatuploader.app</a>{" "}
         and we'll add you.
       </p>
     );
   }
   return (
-    <p role="status">
+    <p role="status" className="dl-text dl-small">
       <b>YouTube access:</b>{" "}
       {access.status === "saving"
         ? "saving your email…"
