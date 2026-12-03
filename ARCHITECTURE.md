@@ -206,7 +206,7 @@ frontend never hides a working platform.
 | Platform | Status | Notes |
 |---|---|---|
 | YouTube | Working | Google Data API v3. Uploads are created **private**. Uses a user-supplied video if present, else the audio (YouTube renders it as a black-frame video). The refreshed access token is written back to the DB. Progress per chunk. |
-| BeatStars | Working, verified live from the desktop app | HTTP connector by default. Playwright fallback behind `BEATSTARS_USE_HTTP=false`. |
+| BeatStars | Working, verified live from the desktop app (2026-12-02) | HTTP connector by default. Playwright fallback behind `BEATSTARS_USE_HTTP=false`. |
 | SoundCloud | Built, not live | OAuth2 + PKCE, multipart `/tracks` upload. Blocked on getting app credentials, which needs an Artist Pro account. Auth-header scheme and field names aren't yet checked against the live API. |
 | Spotify / Audiomack / Bandcamp | Enum entries only | No connector files. |
 
@@ -285,6 +285,11 @@ Reverse-engineered from the studio.beatstars.com web client. It's plain
 - `PublishTrackForm` errors carry no field detail. To debug, query the draft
   with `GetTrack` and read `bundle.{progress,error,errorPart}`. Full GraphQL
   error payloads are logged at WARNING.
+
+**When BeatStars drifts:** their GraphQL blocks introspection, but Studio's
+public bundle (`studio.beatstars.com/main.<hash>.js`) holds every query and
+mutation the web client sends as plain text. Search it for the operation
+name. That's how the presigned-PUT upload was found.
 
 Tests: `tests/test_beatstars_http.py` runs against an httpx `MockTransport`
 that models asynchronous asset processing.
