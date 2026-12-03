@@ -4,10 +4,16 @@
       <stop offset="0" stop-color="#C3A2EE"/>
       <stop offset="1" stop-color="#F0A8E0"/>
     </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A1A1F"/>
+      <stop offset="1" stop-color="#050506"/>
+    </linearGradient>
   </defs>
-  <rect width="1024" height="1024" fill="#000"/>
+  <!-- Rounded tile, inset so the corners read at taskbar sizes; transparent outside. -->
+  <rect x="40" y="40" width="944" height="944" rx="216" fill="url(#tile)"/>
+  <rect x="44" y="44" width="936" height="936" rx="212" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="8"/>
   <!-- The wave from the brand mark, stroked heavier so it survives at 16-32px. -->
-  <g transform="translate(512 512) scale(1.887) translate(-210 -82)">
-    <path d="M15 90 C69 23 111 23 165 90 S261 157 315 90 C347 50 375 28 405 18" fill="none" stroke="url(#wave)" stroke-width="34" stroke-linecap="round"/>
+  <g transform="translate(512 512) scale(1.72) translate(-210 -82)">
+    <path d="M15 90 C69 23 111 23 165 90 S261 157 315 90 C347 50 375 28 405 18" fill="none" stroke="url(#wave)" stroke-width="36" stroke-linecap="round"/>
   </g>
 </svg>
