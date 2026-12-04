@@ -76,7 +76,7 @@ beatuploader.exe (Tauri shell)            window, tray, single-instance, updater
    YouTube OAuth client. The client ID and secret are compiled into the shell
    from `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` via `option_env!`.
 3. Show the bundled splash until `GET /health` answers, then navigate the
-   window to `http://127.0.0.1:<port>/dashboard`.
+   window to `http://127.0.0.1:<port>/upload`.
 4. Closing the window hides it to the tray. Tray → Quit exits.
 
 In debug builds the shell runs `python -m app.desktop` from the repo venv
@@ -388,8 +388,9 @@ YouTube description: the per-upload `description`, else the user's
   - **Website** routes: `/`, `/early-access`, `/privacy`, `/terms`, and
     everything else redirects to `/`. It runs Vercel Web Analytics
     (`<Analytics />` in `main.tsx`).
-  - **Desktop** routes: `/dashboard`, `/upload`, `/platforms`, `/library`,
-    `/settings`, and everything else redirects to `/dashboard`. It hides
+  - **Desktop** routes: `/upload` (the home page, first in the nav),
+    `/dashboard` (Overview), `/platforms`, `/library`, `/settings`, and
+    everything else redirects to `/upload`. It hides
     sign-out, the verify-email banner, and the account/security/danger-zone
     settings, and shows a Profile section with just the display name. In the banner's place it shows `components/dev-notice.tsx`, a
     dismissible "early development, email hello@beatuploader.app" note
@@ -413,7 +414,10 @@ YouTube description: the per-upload `description`, else the user's
   their query keys.
 - `<AuthedImage>` fetches auth-protected images (artwork thumbnails) as blob
   URLs. The upload page sorts dropped files into roles by extension
-  (`classify()` in `pages/upload.tsx`).
+  (`classify()` in `pages/upload.tsx`). It is laid out to fit the default
+  1280×820 window without scrolling, so it shows only the latest job; the
+  job list with retry and remove (`components/upload-job-row.tsx`) is
+  Overview's Recent activity.
 - Nav items are defined in both `components/sidebar.tsx` and
   `components/mobile-nav.tsx`.
 

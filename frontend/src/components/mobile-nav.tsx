@@ -25,8 +25,8 @@ import { Logo } from "@/components/logo";
  * hanging on top of the new page.
  */
 const navItems = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/upload", label: "Upload", icon: UploadCloud },
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/platforms", label: "Platforms", icon: Plug },
   { to: "/library", label: "Library", icon: Library },
 ];
@@ -79,7 +79,7 @@ export function MobileNav() {
                 </Dialog.Description>
 
                 <div className="flex h-14 items-center justify-between px-5 border-b border-zinc-800/60">
-                  <Link to="/dashboard" className="flex items-center gap-2">
+                  <Link to="/upload" className="flex items-center gap-2">
                     <Logo className="h-4" />
                     <span className="text-sm font-semibold tracking-tight">
                       Beatuploader

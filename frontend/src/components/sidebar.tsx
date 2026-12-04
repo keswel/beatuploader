@@ -14,8 +14,8 @@ import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import { Logo } from "@/components/logo";
 
 const navItems = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/upload", label: "Upload", icon: UploadCloud },
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/platforms", label: "Platforms", icon: Plug },
   { to: "/library", label: "Library", icon: Library },
 ];
