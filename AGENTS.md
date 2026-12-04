@@ -157,6 +157,9 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   **Never run the release workflow without a version bump.** It publishes
   into the existing release and replaces the installer the website links to.
 - Pushing a tag publishes an update to every install. Only do it when asked.
+- Every release gets an entry at the top of the website devlog
+  (`frontend/src/pages/devlog.tsx`): version, date, and what was added,
+  changed or fixed. Features, reworks and fixes only, no docs or infra.
 
 ### Dev environment
 - The backend dev port is **8001** (`start-backend.ps1`, `BACKEND_BASE_URL`,
