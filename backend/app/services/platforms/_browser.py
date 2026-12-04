@@ -22,7 +22,7 @@ except ImportError:  # desktop build ships without Playwright (BEATSTARS_USE_HTT
 # Cap concurrent browsers. Each Chromium uses ~300MB RAM.
 _browser_semaphore = threading.Semaphore(3)
 
-# Realistic UA — default 'HeadlessChrome' triggers bot detection.
+# Standard desktop Chrome User-Agent instead of the default 'HeadlessChrome'.
 _USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -38,7 +38,7 @@ def browser_session(
     storage_state: dict[str, Any] | None = None,
     headless: bool = True,
 ) -> Iterator[tuple[Browser, BrowserContext]]:
-    """Yield a Playwright Browser + Context with anti-detection basics applied.
+    """Yield a Playwright Browser + Context.
 
     Restore a saved session by passing storage_state (cookies + localStorage).
     Capture the current state after the operation with context.storage_state().
@@ -52,7 +52,7 @@ def browser_session(
                 "--disable-blink-features=AutomationControlled",
                 "--no-sandbox",
                 # Footprint-reduction flags for containerized Chromium. These
-                # are safe and standard for headless scrapes.
+                # are safe and standard for headless Chromium.
                 #   --disable-dev-shm-usage: Docker gives /dev/shm only 64MB;
                 #     this routes shared memory to /tmp instead so Chromium
                 #     doesn't crash/balloon when it fills. Most important one.
