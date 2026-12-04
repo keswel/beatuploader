@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -33,8 +33,7 @@ import { formatDate } from "@/lib/utils";
 import { IS_DESKTOP } from "@/lib/target";
 
 export function SettingsPage() {
-  const { user, logout } = useAuth();
-  const qc = useQueryClient();
+  const { user, logout, refresh } = useAuth();
   const { data: platforms = [] } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
@@ -59,18 +58,19 @@ export function SettingsPage() {
       ) : (
         <div className="space-y-4 max-w-2xl">
           {/* Desktop has no account: no email/plan, password, or deletion. */}
+          {IS_DESKTOP && <NameSection name={user.handle} onSaved={refresh} />}
           {!IS_DESKTOP && (
             <AccountSection
               handle={user.handle}
               email={user.email}
               plan={user.plan}
               createdAt={user.created_at}
-              onSaved={() => qc.invalidateQueries({ queryKey: ["auth", "me"] })}
+              onSaved={refresh}
             />
           )}
           <YouTubeSection
             template={user.youtube_description_template ?? ""}
-            onSaved={() => qc.invalidateQueries({ queryKey: ["auth", "me"] })}
+            onSaved={refresh}
           />
           {!IS_DESKTOP && <SecuritySection />}
           <IntegrationsSection
@@ -125,6 +125,69 @@ function Field({
       {children}
       {hint && <div className="text-[10px] text-zinc-600 pt-0.5">{hint}</div>}
     </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Desktop: the producer's display name (the sidebar shows it). */
+function NameSection({
+  name: initialName,
+  onSaved,
+}: {
+  name: string;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(initialName);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = name.trim() !== initialName;
+
+  const save = useMutation({
+    mutationFn: () => api.auth.updateMe({ handle: name.trim() }),
+    onSuccess: () => {
+      setError(null);
+      onSaved();
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.detail : "Couldn't save");
+    },
+  });
+
+  return (
+    <Section title="Profile" description="How Beatuploader shows you in the app.">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (dirty) save.mutate();
+        }}
+      >
+        <Field
+          label="Your name"
+          hint="Filled in from BeatStars when you connect it. Letters, numbers, spaces and _ . - only."
+        >
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            minLength={2}
+            maxLength={64}
+            pattern="\s*[a-zA-Z0-9_. \-]{2,64}\s*"
+            required
+          />
+        </Field>
+        {error && (
+          <div className="text-xs text-red-400 bg-red-950/30 border border-red-900/50 rounded-md px-3 py-2">
+            {error}
+          </div>
+        )}
+        <div className="flex justify-end">
+          <Button size="sm" type="submit" disabled={!dirty || save.isPending}>
+            {save.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Save
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 }
 
