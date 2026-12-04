@@ -385,7 +385,9 @@ YouTube description: the per-upload `description`, else the user's
   - **Desktop** routes: `/dashboard`, `/upload`, `/platforms`, `/library`,
     `/settings`, and everything else redirects to `/dashboard`. It hides
     sign-out, the verify-email banner, and the account/security/danger-zone
-    settings. **No analytics.**
+    settings. In the banner's place it shows `components/dev-notice.tsx`, a
+    dismissible "early development, email hello@beatuploader.app" note
+    (dismissal kept in `localStorage`). **No analytics.**
 - **Beta simple mode.** `lib/target.ts::SHOW_UNFINISHED` is `false`, which
   hides every control that isn't wired up yet: search, notifications, Export
   report/CSV, library filter and row menu, play counts, the FL Studio
