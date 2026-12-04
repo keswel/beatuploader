@@ -17,7 +17,7 @@ export function Topbar() {
             brand on >= md, so we render the wordmark only here on small. */}
         <MobileNav />
         <Link
-          to="/dashboard"
+          to="/upload"
           className="md:hidden flex items-center gap-2"
           aria-label="Beatuploader"
         >

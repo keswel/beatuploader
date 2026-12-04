@@ -48,7 +48,7 @@ function DesktopRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/upload" replace />} />
     </Routes>
   );
 }

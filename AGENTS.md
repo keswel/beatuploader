@@ -145,7 +145,8 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `components/site-chrome.tsx`. Don't mix it with the app's dark styles.
 - A new top-level app page needs a nav entry in both `components/sidebar.tsx`
   and `components/mobile-nav.tsx`.
-- Desktop dashboard links go to `/dashboard`, never `/`.
+- The desktop app's home page is `/upload`. Link there (or to `/dashboard`
+  for Overview), never to `/`.
 
 ### Desktop shell & release (`desktop/`)
 - The served UI gets **no Tauri IPC**; only the bundled splash does. Don't

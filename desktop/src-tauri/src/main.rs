@@ -155,7 +155,7 @@ fn start_backend(app: AppHandle) {
             stop_backend(&app);
             return show_startup_error(&app, &e);
         }
-        let url = Url::parse(&format!("http://127.0.0.1:{port}/dashboard")).unwrap();
+        let url = Url::parse(&format!("http://127.0.0.1:{port}/upload")).unwrap();
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
