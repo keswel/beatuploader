@@ -300,7 +300,7 @@ export function UploadPage() {
       <PageHeader
         title="Upload"
         description="Drop your files, fill in the details, send it everywhere."
-        className="sm:mb-5"
+        className="sm:mb-4"
         actions={
           fileCount > 0 ? (
             <div className="text-xs text-zinc-500 tabular-nums">
@@ -515,7 +515,15 @@ export function UploadPage() {
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field label={tagsRequired ? "Tags (required)" : "Tags"}>
+              <Field
+                label={
+                  tagsMissing
+                    ? "Tags (BeatStars needs one)"
+                    : tagsRequired
+                      ? "Tags (required)"
+                      : "Tags"
+                }
+              >
                 <Input
                   placeholder="trap, dark, 808"
                   value={meta.tags}
@@ -528,7 +536,7 @@ export function UploadPage() {
               <Field label="Genre">
                 <Input
                   list="bs-genres"
-                  placeholder="Your BeatStars default"
+                  placeholder="BeatStars default"
                   value={meta.genre}
                   onChange={(e) => setMeta({ ...meta, genre: e.target.value })}
                 />
@@ -539,11 +547,6 @@ export function UploadPage() {
                 </datalist>
               </Field>
             </div>
-            {tagsMissing && (
-              <div className="text-[10px] text-amber-300 -mt-1.5">
-                BeatStars needs at least one tag
-              </div>
-            )}
 
             <div className="grid grid-cols-[4.5rem_6rem_minmax(0,1fr)] gap-3">
               <Field label="BPM">
@@ -598,19 +601,12 @@ export function UploadPage() {
 
             <Field label="YouTube description">
               <textarea
-                placeholder="Leave blank to use your template from Settings"
+                placeholder={"Blank uses your template from Settings. Placeholders: {title} {bpm} {key} {tags} {beatstars_link}"}
                 value={meta.description}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
                 rows={3}
                 className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-zinc-600 focus:border-zinc-700 resize-y"
               />
-              <div className="text-[10px] text-zinc-500">
-                Placeholders: <span className="font-mono">{"{title}"}</span>{" "}
-                <span className="font-mono">{"{bpm}"}</span>{" "}
-                <span className="font-mono">{"{key}"}</span>{" "}
-                <span className="font-mono">{"{tags}"}</span>{" "}
-                <span className="font-mono">{"{beatstars_link}"}</span>
-              </div>
             </Field>
 
             {SHOW_UNFINISHED && (
