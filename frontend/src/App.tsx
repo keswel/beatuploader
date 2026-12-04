@@ -11,6 +11,7 @@ import { LibraryPage } from "@/pages/library";
 import { SettingsPage } from "@/pages/settings";
 import { PrivacyPage } from "@/pages/legal/privacy";
 import { TermsPage } from "@/pages/legal/terms";
+import { DevlogPage } from "@/pages/devlog";
 import { IS_DESKTOP } from "@/lib/target";
 
 // The hosted-account pages (login, forgot/reset password, verify email, Google
@@ -30,6 +31,7 @@ function WebsiteRoutes() {
         <Route path="/early-access" element={<EarlyAccessPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/devlog" element={<DevlogPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
