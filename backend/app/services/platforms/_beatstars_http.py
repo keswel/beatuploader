@@ -1,10 +1,9 @@
-"""BeatStars connector over their private HTTP/GraphQL API.
+"""BeatStars connector over HTTP/GraphQL.
 
-Reverse-engineered from the studio.beatstars.com web client (captured May 2026).
-No browser — pure httpx — so it runs in a tiny footprint on free-tier hosting
-(unlike the Playwright path in beatstars.py, which OOMs on 512MB containers).
+No browser — pure httpx — so it runs in a tiny footprint (unlike the
+Playwright path in beatstars.py, which OOMs on 512MB containers).
 
-Flow mirrors the web client exactly:
+Flow:
 
   Auth   : identifierAvailable (nice "no account" error) → oauth/token
            grant_type=password → {access_token, refresh_token}. Refresh via
@@ -15,8 +14,8 @@ Flow mirrors the web client exactly:
            URL → wait until processed → attach{Stream,MainAudio,Stems}File
            / attachArtwork → SaveTrackForm → PublishTrackForm.
 
-All selectors here are JSON shapes, not CSS — far more stable than the Angular
-DOM the Playwright path scrapes. If BeatStars changes a GraphQL field, the
+Everything here is JSON shapes, not CSS selectors, so it's far more stable
+than the Playwright path. If BeatStars changes a GraphQL field, the
 error surfaces as a clean `BeatStarsApiError` naming the operation.
 """
 
@@ -69,27 +68,23 @@ STUDIO_GRAPHQL = f"{API}/studio/graphql"
 STUDIO_ORIGIN = "https://studio.beatstars.com"
 OAUTH_ORIGIN = "https://oauth.beatstars.com"
 
-# Static OAuth client creds baked into BeatStars' own web frontend — these are
-# shipped to every browser, so they're effectively public (not user secrets).
+# BeatStars' OAuth client (identifies the app, not the user).
 CLIENT_ID = "5615656127.beatstars.com"
 CLIENT_SECRET = "2a$16$b376aMFTHFXoI1XXa$5xXWHjnyZUP61sGr$GKwZjT$ApolQQW"
 
 # Refresh the access token if it's within this many seconds of expiring.
 _TOKEN_SKEW_S = 60
 
-# Free-download config. The web client always sends a freeDownloadSettings key,
-# so we include it (matching the captured shape) rather than omitting it and
-# hoping the field is nullable. We default the feature OFF — a producer can't
-# opt into free downloads through our UI yet. If BeatStars rejects this minimal
-# shape (i.e. it requires the full `terms` block even when disabled), expand
-# this to the full object seen in the capture.
+# Free-download config. Always sent, rather than omitted and hoping the field
+# is nullable. Defaults OFF — a producer can't opt into free downloads through
+# our UI yet. If BeatStars rejects this minimal shape (i.e. it requires the full
+# `terms` block even when disabled), expand it.
 _FREE_DOWNLOAD_OFF = {"enabled": False}
 
 _HTTP_TIMEOUT = httpx.Timeout(600.0, connect=30.0)
 
-# Look like the real web client. A bare httpx UA can trip BeatStars' edge/WAF
-# (we saw GATEWAY_TIMEOUTs from the GraphQL gateway), and these headers match
-# what studio.beatstars.com actually sends.
+# Standard browser-style headers. Requests with httpx's default User-Agent got
+# GATEWAY_TIMEOUTs from the GraphQL gateway.
 _BROWSER_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) "
@@ -117,8 +112,8 @@ class BeatStarsApiError(RuntimeError):
 class _MfaRequired(Exception):
     """Internal signal: the password grant needs an SMS code to complete.
 
-    BeatStars triggers SMS 2FA for logins from unfamiliar devices/IPs (notably
-    our server's datacenter IP). The token endpoint returns an error carrying
+    BeatStars triggers SMS 2FA for logins from unfamiliar devices or networks.
+    The token endpoint returns an error carrying
     code ``MFA_VERIFICATION_ACTION`` and auto-sends the SMS; we then re-POST the
     same grant with an extra ``code`` field.
     """
@@ -128,8 +123,7 @@ class _MfaRequired(Exception):
         self.hint = hint
 
 
-# Substring that marks an MFA-required response (from the login bundle's auth
-# error-code enum).
+# Substring that marks an MFA-required response.
 _MFA_SIGNAL = "MFA_VERIFICATION_ACTION"
 
 
@@ -170,8 +164,8 @@ M_ATTACH_ARTWORK = (
     "mutation trackFormAttachArtwork($itemId: String!, $assetId: String!) {"
     " attachArtwork(itemId: $itemId, assetId: $assetId) }"
 )
-# Single-asset lookups, used to wait for upload processing. Same queries the
-# web client's uploader polls; the asset is null (or size 0) until processed.
+# Single-asset lookups, used to wait for upload processing; the asset is null
+# (or size 0) until processed.
 Q_AUDIO_ASSET = (
     "query uploaderGetAudio($assetId: String!) { member { assets {"
     " audio(assetId: $assetId) { file { assetId size } } } } }"
@@ -291,7 +285,7 @@ async def _password_grant(
 
     The same ``client`` (and its cookie jar) must be reused across the initial
     grant and the code-bearing retry — BeatStars ties the MFA session to cookies
-    set on the first attempt (the web client sends ``withCredentials: true``).
+    set on the first attempt.
 
     Raises ``_MfaRequired`` when BeatStars wants an SMS code.
     """
@@ -757,7 +751,7 @@ def _build_contracts(track_id: str, meta: BeatMetadata, menu: list[dict]) -> lis
     """Map our license selection onto BeatStars' per-account contract ids.
 
     Empty list = leave the account-default licenses (Basic etc.) untouched,
-    which is exactly what the web client sends for an MP3-only / AUTO upload.
+    which is what an MP3-only / AUTO upload needs.
     """
     has_master_wav = (
         meta.master_path is not None
