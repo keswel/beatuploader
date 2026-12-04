@@ -8,7 +8,7 @@ import {
   Settings,
   LogOut,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import { Logo } from "@/components/logo";
@@ -24,7 +24,7 @@ export function Sidebar() {
   const location = useLocation();
   const { user, logout } = useAuth();
 
-  const initials = user?.handle.slice(0, 2).toUpperCase() ?? "??";
+  const userInitials = initials(user?.handle);
 
   return (
     <aside className="hidden md:flex w-60 flex-col border-r border-zinc-800/60 bg-zinc-950/40 backdrop-blur-sm">
@@ -114,7 +114,7 @@ export function Sidebar() {
         >
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-900 ring-1 ring-zinc-700/50 flex items-center justify-center text-xs font-semibold">
-              {initials}
+              {userInitials}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-medium truncate">{user?.handle ?? "—"}</div>

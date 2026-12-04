@@ -69,9 +69,16 @@ class Token(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    handle: str | None = Field(default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_.-]+$")
+    # Spaces are allowed because on desktop this is just the producer's display
+    # name; hosted accounts still can't use them (checked in api/auth.update_me).
+    handle: str | None = Field(default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_. -]+$")
     # Omit the key to leave unchanged. Include the key with null or "" to clear.
     youtube_description_template: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("handle", mode="before")
+    @classmethod
+    def _strip_handle(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class PasswordChange(BaseModel):

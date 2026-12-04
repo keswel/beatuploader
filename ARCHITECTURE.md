@@ -99,6 +99,12 @@ break the updater.
 - **No accounts.** `deps.get_current_user` returns one implicit local user,
   auto-created. Only `GET/PATCH /api/auth/me` are mounted (`api/router.py`).
   Register, login, password, Google sign-in and waitlist routes don't exist.
+- The local user's `handle` is the producer's display name (sidebar, Settings
+  → Profile). It starts as `deps.LOCAL_USER_HANDLE` (`producer`); connecting
+  BeatStars replaces that placeholder with the BeatStars username
+  (`api/platforms._persist_beatstars_connection`), skipping emails, and never
+  overwrites a name the producer set. Spaces are allowed on desktop only;
+  hosted handles still reject them (`api/auth.update_me`).
 - CORS is off: the UI is served from the backend's own origin.
 - The request gate is `main.LocalSessionMiddleware` (see
   [Security model](#security-model)).
@@ -386,7 +392,7 @@ YouTube description: the per-upload `description`, else the user's
     `/dashboard` (Overview), `/platforms`, `/library`, `/settings`, and
     everything else redirects to `/upload`. It hides
     sign-out, the verify-email banner, and the account/security/danger-zone
-    settings. In the banner's place it shows `components/dev-notice.tsx`, a
+    settings, and shows a Profile section with just the display name. In the banner's place it shows `components/dev-notice.tsx`, a
     dismissible "early development, email hello@beatuploader.app" note
     (dismissal kept in `localStorage`). **No analytics.**
 - **Beta simple mode.** `lib/target.ts::SHOW_UNFINISHED` is `false`, which

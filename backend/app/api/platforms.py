@@ -2,6 +2,7 @@ import asyncio
 import html
 import logging
 import queue
+import re
 import webbrowser
 from datetime import UTC, datetime
 from urllib.parse import urlencode
@@ -13,8 +14,9 @@ from sqlalchemy import select
 log = logging.getLogger(__name__)
 
 from app.config import get_settings
-from app.deps import CurrentUser, DbSession
+from app.deps import LOCAL_USER_HANDLE, CurrentUser, DbSession
 from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
+from app.models.user import User
 from app.schemas.platform import (
     BeatStarsCredentials,
     BeatStarsSmsSubmit,
@@ -298,7 +300,22 @@ async def _persist_beatstars_connection(
     existing.status = PlatformStatus.connected
     existing.last_error = None
     existing.connected_at = datetime.now(UTC)
+    if get_settings().local_mode:
+        user = await db.get(User, user_id)
+        if user is not None and user.handle == LOCAL_USER_HANDLE and _usable_name(label):
+            # Their BeatStars name is almost always the producer name they'd
+            # pick; only replaces the placeholder, never a name they chose.
+            user.handle = label.strip()
     await db.commit()
+
+
+_NAME_RE = re.compile(r"^[a-zA-Z0-9_. -]{2,64}$")
+
+
+def _usable_name(label: str | None) -> bool:
+    # The label falls back to the login identifier when BeatStars doesn't
+    # return a username, which is often an email: never show that as a name.
+    return bool(label) and "@" not in label and bool(_NAME_RE.match(label.strip()))
 
 
 @router.post(

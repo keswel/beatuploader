@@ -5,10 +5,11 @@ import { MobileNav } from "./mobile-nav";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/logo";
 import { SHOW_UNFINISHED } from "@/lib/target";
+import { initials } from "@/lib/utils";
 
 export function Topbar() {
   const { user } = useAuth();
-  const initials = user?.handle.slice(0, 2).toUpperCase() ?? "??";
+  const userInitials = initials(user?.handle);
 
   return (
     <header className="sticky top-0 z-20 h-14 border-b border-zinc-800/60 glass">
@@ -55,7 +56,7 @@ export function Topbar() {
           )}
           <div className="flex items-center gap-2.5 pl-1 pr-2">
             <div className="h-7 w-7 rounded-full bg-gradient-to-br from-zinc-600 to-zinc-900 ring-1 ring-zinc-700/50 flex items-center justify-center text-[10px] font-semibold text-zinc-200">
-              {initials}
+              {userInitials}
             </div>
           </div>
         </div>
