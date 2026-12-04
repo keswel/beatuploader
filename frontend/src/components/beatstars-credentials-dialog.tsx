@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 interface Props {
   open: boolean;
@@ -23,6 +24,7 @@ type Stage =
 
 export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
   const qc = useQueryClient();
+  const { refresh } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -50,6 +52,7 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
         return;
       }
       qc.invalidateQueries({ queryKey: ["platforms"] });
+      void refresh(); // connecting can fill in the producer's name
       onOpenChange(false);
       resetAll();
     },
@@ -62,6 +65,7 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
     mutationFn: api.platforms.beatstarsSms,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["platforms"] });
+      void refresh(); // connecting can fill in the producer's name
       onOpenChange(false);
       resetAll();
     },

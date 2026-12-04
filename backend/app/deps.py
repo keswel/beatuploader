@@ -20,6 +20,9 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
 LOCAL_USER_EMAIL = "local@beatuploader.app"
+# Placeholder name until the producer sets one (or connecting BeatStars fills
+# it in, see api/platforms.py).
+LOCAL_USER_HANDLE = "producer"
 
 
 async def get_local_user(db: AsyncSession) -> User:
@@ -31,7 +34,7 @@ async def get_local_user(db: AsyncSession) -> User:
     """
     user = await db.scalar(select(User).order_by(User.id).limit(1))
     if user is None:
-        user = User(email=LOCAL_USER_EMAIL, handle="producer")
+        user = User(email=LOCAL_USER_EMAIL, handle=LOCAL_USER_HANDLE)
         db.add(user)
         await db.commit()
         await db.refresh(user)

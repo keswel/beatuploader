@@ -173,6 +173,11 @@ async def update_me(
     payload: UserUpdate, user: CurrentUser, db: DbSession
 ) -> UserOut:
     if payload.handle is not None and payload.handle != user.handle:
+        if " " in payload.handle and not get_settings().local_mode:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Handle can't contain spaces",
+            )
         clash = await db.scalar(select(User).where(User.handle == payload.handle))
         if clash is not None and clash.id != user.id:
             raise HTTPException(
