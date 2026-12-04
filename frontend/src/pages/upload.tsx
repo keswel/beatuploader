@@ -129,9 +129,9 @@ const LICENSE_OPTIONS: { value: LicenseType; label: string; hint: string }[] = [
     hint: "Enables every license tier the uploaded files satisfy",
   },
   { value: "EXCLUSIVE", label: "Exclusive only", hint: "Needs WAV + MP3 + stems" },
-  { value: "PREMIUM_PLUS", label: "Premium Plus only", hint: "Needs WAV + stems" },
+  { value: "PREMIUM_PLUS", label: "Premium Plus only", hint: "Needs WAV" },
   { value: "PREMIUM", label: "Premium only", hint: "Needs WAV" },
-  { value: "UNLIMITED", label: "Unlimited only", hint: "Needs WAV + stems" },
+  { value: "UNLIMITED", label: "Unlimited only", hint: "Needs WAV" },
 ];
 
 export function UploadPage() {
@@ -251,9 +251,13 @@ export function UploadPage() {
             : undefined,
           bpm: meta.bpm ? Number(meta.bpm) : undefined,
           music_key: meta.music_key || undefined,
-          price_cents: meta.price
-            ? Math.round(Number(meta.price) * 100)
-            : undefined,
+          // Hidden in beta: one price box can't say which license it's for
+          // (the backend puts it on the top tier), so the producer's own
+          // BeatStars license prices apply instead.
+          price_cents:
+            SHOW_UNFINISHED && meta.price
+              ? Math.round(Number(meta.price) * 100)
+              : undefined,
           license_type: meta.license_type,
           genre: meta.genre || undefined,
           description: meta.description || undefined,
@@ -592,14 +596,16 @@ export function UploadPage() {
                     />
                   </Field>
                 </div>
-                <Field label="Price (USD)">
-                  <Input
-                    type="number"
-                    placeholder="29.99"
-                    value={meta.price}
-                    onChange={(e) => setMeta({ ...meta, price: e.target.value })}
-                  />
-                </Field>
+                {SHOW_UNFINISHED && (
+                  <Field label="Price (USD)">
+                    <Input
+                      type="number"
+                      placeholder="29.99"
+                      value={meta.price}
+                      onChange={(e) => setMeta({ ...meta, price: e.target.value })}
+                    />
+                  </Field>
+                )}
                 <Field label="License">
                   <select
                     value={meta.license_type}
@@ -621,6 +627,12 @@ export function UploadPage() {
                     {LICENSE_OPTIONS.find((o) => o.value === meta.license_type)
                       ?.hint}
                   </div>
+                  {!SHOW_UNFINISHED && (
+                    <div className="text-[10px] text-zinc-600">
+                      Prices come from your license settings on BeatStars.
+                      Change them there anytime.
+                    </div>
+                  )}
                 </Field>
                 <Field label="YouTube description (optional)">
                   <textarea

@@ -392,7 +392,9 @@ YouTube description: the per-upload `description`, else the user's
   hides every control that isn't wired up yet: search, notifications, Export
   report/CSV, library filter and row menu, play counts, the FL Studio
   watcher, bulk upload and scheduling quick actions, Request integration,
-  Configure, the connector "Method" row, and coming-soon platforms
+  Configure, the connector "Method" row, the Upload price field (BeatStars
+  then uses the account's own license prices; the backend would apply a
+  typed price to the top tier only), and coming-soon platforms
   (`configured === false`) on Overview, Upload and Platforms. The sidebar
   shows "Beta" instead of a plan. When a feature works, delete its gate.
   - The hosted account pages (login, reset, verify, Google callback) are
