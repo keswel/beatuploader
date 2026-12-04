@@ -33,6 +33,7 @@ export function SiteFooter() {
     <footer>
       <div className="wrap">
         <span>© {new Date().getFullYear()} Beatuploader</span>
+        <Link to="/devlog">Devlog</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
         <a href="mailto:hello@beatuploader.app">Contact</a>

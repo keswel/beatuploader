@@ -227,6 +227,11 @@
 .landing .legal-body li + li { margin-top: 0.45em; }
 .landing .legal-body strong { font-weight: 700; }
 .landing .legal-body a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--lilac); text-decoration-thickness: 2px; }
+.landing .devlog-entry h2 { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.landing .devlog-entry time { font-family: var(--text); font-size: 13px; font-weight: 400; color: var(--ink-soft); letter-spacing: 0.02em; }
+.landing .devlog-entry h3 { margin: 1.3em 0 0.2em; font-family: var(--text); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+.landing .devlog-entry ul { margin-top: 0.3em; }
+.landing .devlog-entry:first-child h2 { margin-top: 0; }
 .landing .legal-body code { font-size: 0.88em; background: var(--haze); border: 1px solid #c9d1e0; padding: 0.05em 0.35em; }
 
 /* ---------- responsive ---------- */

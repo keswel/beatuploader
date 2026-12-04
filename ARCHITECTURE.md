@@ -385,9 +385,12 @@ YouTube description: the per-upload `description`, else the user's
 
 - **Two builds from one codebase.** `lib/target.ts::IS_DESKTOP` is
   `import.meta.env.MODE === "desktop"`.
-  - **Website** routes: `/`, `/early-access`, `/privacy`, `/terms`, and
-    everything else redirects to `/`. It runs Vercel Web Analytics
-    (`<Analytics />` in `main.tsx`).
+  - **Website** routes: `/`, `/early-access`, `/privacy`, `/terms`,
+    `/devlog`, and everything else redirects to `/`. It runs Vercel Web
+    Analytics (`<Analytics />` in `main.tsx`). The devlog
+    (`pages/devlog.tsx`, linked from the footer) is a hand-written list of
+    desktop releases: add an entry with every release, features, reworks
+    and fixes only.
   - **Desktop** routes: `/upload` (the home page, first in the nav),
     `/dashboard` (Overview), `/platforms`, `/library`, `/settings`, and
     everything else redirects to `/upload`. It hides

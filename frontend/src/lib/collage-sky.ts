@@ -8,14 +8,13 @@ export type SkyPreset = {
   top: string; // sky colour at the top edge
   bot: string; // sky colour at the bottom edge
   cover: number; // 0..1 noise threshold for white clouds; lower = cloudier
-  grass: "left" | "right" | null; // grassy wedge in a bottom corner
 };
 
 export const SKY_PRESETS = {
-  hero: { seed: 3, top: "#4877b6", bot: "#b9cde6", cover: 0.56, grass: "left" },
-  pale: { seed: 8, top: "#8fb2dc", bot: "#e3eaf4", cover: 0.5, grass: null },
-  haze: { seed: 21, top: "#a7c1e2", bot: "#f2f5fa", cover: 0.46, grass: null },
-  grass: { seed: 13, top: "#5383bf", bot: "#c6d6ea", cover: 0.58, grass: "right" },
+  hero: { seed: 3, top: "#4877b6", bot: "#b9cde6", cover: 0.56 },
+  pale: { seed: 8, top: "#8fb2dc", bot: "#e3eaf4", cover: 0.5 },
+  haze: { seed: 21, top: "#a7c1e2", bot: "#f2f5fa", cover: 0.46 },
+  deep: { seed: 13, top: "#5383bf", bot: "#c6d6ea", cover: 0.58 },
 } satisfies Record<string, SkyPreset>;
 
 type RGB = [number, number, number];
@@ -63,8 +62,6 @@ const ss = (e0: number, e1: number, x: number) => {
 const WHITE: RGB = [252, 253, 255];
 const HAZE = hex("#dfe5f0");
 const EDGE = hex("#4a5268");
-const GRASS_DARK = hex("#4e6b27");
-const GRASS_LITE = hex("#a3b86a");
 const FRINGE_PINK: RGB = [235, 120, 170];
 const FRINGE_CYAN: RGB = [110, 200, 235];
 
@@ -80,30 +77,21 @@ export function paintSky(canvas: HTMLCanvasElement, cssW: number, cssH: number, 
 
   const img = ctx.createImageData(w, hgt);
   const d = img.data;
-  const n = makeNoise(p.seed), g = makeNoise(p.seed + 99), r = rng(p.seed * 31 + 7);
+  const n = makeNoise(p.seed), r = rng(p.seed * 31 + 7);
   const top = hex(p.top), bot = hex(p.bot);
   const sc = 1 / 70;
-  // 0 = sky, 1 = haze, 2 = white cloud, 3 = grass
+  // 0 = sky, 1 = haze, 2 = white cloud
   const band = new Uint8Array(w * hgt);
   const base = new Float32Array(w * hgt * 3);
 
   for (let y = 0; y < hgt; y++) {
     for (let x = 0; x < w; x++) {
-      const i = y * w + x, yy = y / hgt, xx = x / w;
+      const i = y * w + x;
       const wx = x * sc + n(x * sc * 0.5, y * sc * 0.5, 3) * 2.2;
       const v = n(wx * 0.7, y * sc * 1.6);
-      let c = mix(top, bot, Math.pow(yy, 0.85));
+      let c = mix(top, bot, Math.pow(y / hgt, 0.85));
       c = mix(c, WHITE, ss(p.cover - 0.14, p.cover + 0.2, v) * 0.75);
-      let b = v > p.cover + 0.06 ? 2 : v > p.cover ? 1 : 0;
-      if (p.grass) {
-        const gx = p.grass === "left" ? xx : 1 - xx;
-        if (yy > 0.7 + gx * 0.55 + (g(x * 0.05, y * 0.05, 2) - 0.5) * 0.12) {
-          const gv = g(x * 0.35, y * 0.12, 4);
-          c = mix(GRASS_DARK, GRASS_LITE, gv);
-          b = gv > 0.66 ? 2 : 3;
-          if (r() > 0.985) b = 2;
-        }
-      }
+      const b = v > p.cover + 0.06 ? 2 : v > p.cover ? 1 : 0;
       band[i] = b;
       base.set(b === 2 ? WHITE : b === 1 ? mix(c, HAZE, 0.75) : c, i * 3);
     }
