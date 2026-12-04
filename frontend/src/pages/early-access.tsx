@@ -81,7 +81,7 @@ export function EarlyAccessPage() {
           </div>
         </section>
 
-        <Collage preset="grass" className="final" id="signup">
+        <Collage preset="deep" className="final" id="signup">
           <div className="wrap">
             <EarlyReleaseSignup title="Join the list" />
           </div>
