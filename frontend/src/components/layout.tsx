@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { VerifyEmailBanner } from "./verify-email-banner";
+import { DevNotice } from "./dev-notice";
 import { IS_DESKTOP } from "@/lib/target";
 
 export function Layout() {
@@ -15,7 +16,7 @@ export function Layout() {
         <Topbar />
         <main className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8">
-            {!IS_DESKTOP && <VerifyEmailBanner />}
+            {IS_DESKTOP ? <DevNotice /> : <VerifyEmailBanner />}
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
