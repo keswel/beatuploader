@@ -20,14 +20,21 @@ const navItems = [
   { to: "/library", label: "Library", icon: Library },
 ];
 
+// Lucide draws on a 24px grid, so at 16px (h-4) its default stroke of 2 is
+// ~1.33px and lands between pixels. 2.25 on that grid is 1.5px, which reads
+// crisper. (absoluteStrokeWidth would key off the size prop, not the class.)
+const ICON_STROKE = { strokeWidth: 2.25 } as const;
+
 export function Sidebar() {
   const location = useLocation();
   const { user, logout } = useAuth();
 
   const userInitials = initials(user?.handle);
 
+  // No backdrop-blur on the sidebar: nothing scrolls behind it, and the blur
+  // layer turns off ClearType for its text on Windows, which looked soft.
   return (
-    <aside className="hidden md:flex w-60 flex-col border-r border-zinc-800/60 bg-zinc-950/40 backdrop-blur-sm">
+    <aside className="hidden md:flex w-60 flex-col border-r border-zinc-800/60 bg-zinc-950/40">
       <div className="flex h-14 items-center gap-2 px-5 border-b border-zinc-800/60">
         <Logo className="h-4" />
         <div className="flex flex-col leading-tight">
@@ -60,6 +67,7 @@ export function Sidebar() {
                 />
               )}
               <Icon
+                {...ICON_STROKE}
                 className={cn(
                   "relative h-4 w-4 transition-colors duration-200",
                   isActive
@@ -92,7 +100,7 @@ export function Sidebar() {
             )
           }
         >
-          <Settings className="h-4 w-4 text-zinc-500" />
+          <Settings {...ICON_STROKE} className="h-4 w-4 text-zinc-500" />
           Settings
         </NavLink>
         {!IS_DESKTOP && (
@@ -101,7 +109,7 @@ export function Sidebar() {
             onClick={logout}
             className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50 transition-colors duration-200"
           >
-            <LogOut className="h-4 w-4 text-zinc-500" />
+            <LogOut {...ICON_STROKE} className="h-4 w-4 text-zinc-500" />
             Sign out
           </button>
         )}
