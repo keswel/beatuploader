@@ -11,6 +11,21 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.1.4",
+    date: "2026-12-04",
+    added: [
+      "Render from FL Studio on the Upload page. It renders the MP3, WAV and stems of a beat and adds them to the upload. If FL Studio is open, the open project is rendered; otherwise the app opens a chosen project.",
+      "Rendered files are named after the beat, BPM and key, for example \"tascam [129bpm, E min]\". The stems and a copy of the WAV are zipped together.",
+    ],
+    changed: [
+      "The app uses the lilac from the logo as an accent for focus, progress and the current page.",
+    ],
+    fixed: [
+      "The YouTube description was also published as the BeatStars track description.",
+      "Uploaded files reached BeatStars renamed, with a number and file type prefix and without brackets or commas. They now keep their original names.",
+    ],
+  },
+  {
     version: "0.1.3",
     date: "2026-12-03",
     added: [
