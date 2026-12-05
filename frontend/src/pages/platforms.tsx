@@ -37,7 +37,8 @@ interface PresentationMeta {
 const presentation: Record<PlatformProvider, PresentationMeta> = {
   youtube: {
     displayName: "YouTube",
-    description: "Uploads your beat to your channel as a private video",
+    description:
+      "Uploads your beat to your channel as a private video. While Google reviews Beatuploader, YouTube keeps uploads private; publish them in YouTube Studio.",
     icon: Youtube,
     accent: "from-red-600/20 to-red-600/0",
     method: "OAuth",

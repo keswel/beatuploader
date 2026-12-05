@@ -34,7 +34,9 @@ function TargetLines({ targets }: { targets: UploadOut["targets"] }) {
         } else if (t.status === "failed") {
           text = t.error ?? "Failed";
         } else if (t.status === "done") {
-          text = "Done";
+          // Google keeps uploads from its unaudited API apps private, and
+          // Beatuploader's is still in review; say where to publish it.
+          text = provider === "youtube" ? "Done · private, publish it in YouTube Studio" : "Done";
         } else {
           text = "Waiting for its turn";
         }
