@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import aiofiles
@@ -44,11 +45,24 @@ def _validate(file: UploadFile, role: str) -> None:
         )
 
 
+# Characters Windows refuses in a file name, plus control characters.
+_FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
 def upload_path(user_id: int, job_id: int, filename: str, role: str = "master") -> Path:
-    safe = "".join(c for c in filename if c.isalnum() or c in "._- ").strip() or "upload.bin"
-    user_dir = storage_root() / str(user_id)
-    user_dir.mkdir(parents=True, exist_ok=True)
-    return user_dir / f"{job_id}_{role}_{safe}"
+    """Where a job's file is stored: ``<user>/<job>/<role>/<the producer's name>``.
+
+    The name is kept as the producer gave it ("tascam [129bpm, E min].mp3"):
+    connectors upload under the stored file's name, and BeatStars shows it to
+    buyers. The role folder keeps one job's files from colliding.
+    """
+    # Last path segment by either slash (not Path.name: on Windows "a:b" reads
+    # as a drive), then only the characters Windows refuses are dropped.
+    base = re.split(r"[\\/]", filename)[-1]
+    name = _FORBIDDEN.sub("", base).strip().rstrip(". ") or "upload.bin"
+    role_dir = storage_root() / str(user_id) / str(job_id) / role
+    role_dir.mkdir(parents=True, exist_ok=True)
+    return role_dir / name
 
 
 async def save_upload(
@@ -98,3 +112,11 @@ def remove_upload(path: str | None) -> None:
     p = Path(path)
     if p.exists():
         p.unlink()
+    # Drop the now-empty <role>/ and <job>/ folders (files stored before the
+    # folder layout sit directly in the user's folder; leave that alone).
+    if p.parent.name in ROLE_LIMITS:
+        for folder in (p.parent, p.parent.parent):
+            try:
+                folder.rmdir()
+            except OSError:
+                break
