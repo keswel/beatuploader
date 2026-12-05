@@ -11,6 +11,13 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.1.5",
+    date: "2026-12-04",
+    fixed: [
+      "YouTube uploads failed when no video was attached, because YouTube only accepts video. The app now makes the video from the cover art and the WAV.",
+    ],
+  },
+  {
     version: "0.1.4",
     date: "2026-12-04",
     added: [
