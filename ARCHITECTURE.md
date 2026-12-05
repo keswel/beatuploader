@@ -175,8 +175,10 @@ five files (tagged MP3, master, stems, artwork, video); per-role extensions
 and size limits are in `services/storage.py::ROLE_LIMITS`. The UI requires
 the tagged MP3.
 
-1. `POST /api/uploads` stores the files under `storage/{user_id}/` and the
-   request as `payload_json` (used by retry).
+1. `POST /api/uploads` stores the files as
+   `storage/{user_id}/{job_id}/{role}/<original name>` and the request as
+   `payload_json` (used by retry). **Keep the producer's file names**:
+   connectors upload under the stored name, and BeatStars shows it.
 2. `start_job` runs the job as an `asyncio` task. **There is no worker queue:
    quitting the app loses in-flight uploads.**
 3. Each connector reports `progress_cb(pct, detail)`. The callback hops back
