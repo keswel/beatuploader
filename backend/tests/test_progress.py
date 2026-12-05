@@ -47,6 +47,7 @@ class _ReportingConnector(PlatformConnector):
     def __init__(self, provider, sm, job_id):
         self.provider, self.sm, self.job_id = provider, sm, job_id
         self.seen: dict | None = None
+        self.description: str | None = None
 
     async def start_authorize(self, *, user_id, redirect_uri):  # pragma: no cover
         raise NotImplementedError
@@ -61,6 +62,7 @@ class _ReportingConnector(PlatformConnector):
         raise NotImplementedError
 
     async def upload(self, connection, *, file_path, meta, progress_cb=None):
+        self.description = meta.description
         progress_cb(10, "Uploading stems (3 MB)")
         progress_cb(40)  # no detail: the previous line stays
         await asyncio.sleep(0.05)  # let the scheduled commits land
@@ -118,3 +120,40 @@ async def test_progress_detail_reaches_the_job_row(db_engine, monkeypatch, tmp_p
         job = await db.get(UploadJob, job_id)
         assert job.status == UploadStatus.done and job.progress == 100
         assert "detail" not in job.targets["beatstars"]  # cleared once finished
+
+
+async def test_only_youtube_gets_the_youtube_description(db_engine, monkeypatch, tmp_path):
+    """The Upload page's description is for YouTube. BeatStars published it as
+    its own track description before."""
+    sm = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(jobs, "AsyncSessionLocal", sm)
+    tagged = tmp_path / "beat.mp3"
+    tagged.write_bytes(b"x")
+
+    async with sm() as db:
+        user = User(email="p@example.com", handle="producer", password_hash="x")
+        db.add(user)
+        await db.flush()
+        for provider in (PlatformProvider.beatstars, PlatformProvider.youtube):
+            db.add(PlatformConnection(
+                user_id=user.id, provider=provider, status=PlatformStatus.connected,
+            ))
+        job = UploadJob(
+            user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
+            status=UploadStatus.queued, description="nothing too crazy for today",
+            targets={p: {"status": "queued", "progress": 0} for p in ("beatstars", "youtube")},
+        )
+        db.add(job)
+        await db.commit()
+        job_id, user_id = job.id, user.id
+
+    connectors = {
+        p: _ReportingConnector(p, sm, job_id)
+        for p in (PlatformProvider.beatstars, PlatformProvider.youtube)
+    }
+    monkeypatch.setattr(jobs, "get_connector", lambda provider: connectors[provider])
+    payload = UploadCreate(filename="beat.mp3", size_bytes=1, targets=["beatstars", "youtube"])
+    await jobs._process(job_id, user_id, payload)
+
+    assert connectors[PlatformProvider.beatstars].description is None
+    assert connectors[PlatformProvider.youtube].description == "nothing too crazy for today"
