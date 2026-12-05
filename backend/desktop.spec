@@ -9,7 +9,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH)
 FRONTEND_DIST = ROOT.parent / "frontend" / "dist-desktop"
@@ -26,11 +26,14 @@ datas = [
     (str(ROOT / "alembic"), "alembic"),
     # Only the YouTube discovery doc — the full cache is ~70MB of other APIs.
     (str(GOOGLEAPI_DOCS / "youtube.v3.json"), "googleapiclient/discovery_cache/documents"),
+    # The ffmpeg exe that makes YouTube videos (app/services/video.py).
+    *collect_data_files("imageio_ffmpeg", subdir="binaries"),
 ]
 
 hiddenimports = [
     *collect_submodules("app"),
     "aiosqlite",
+    "imageio_ffmpeg.binaries",
     "sqlalchemy.dialects.sqlite.aiosqlite",
     "alembic.op",
     "alembic.context",

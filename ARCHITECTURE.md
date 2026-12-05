@@ -82,8 +82,11 @@ Platform → Audience → Test users, in the project that owns the client ID the
 release was built with.
 
 **Bundle.** Playwright is excluded from the PyInstaller build (its imports
-are optional), so the desktop app uses only the BeatStars HTTP connector. The
-installer is NSIS, per-user, no admin, about 26 MiB.
+are optional), so the desktop app uses only the BeatStars HTTP connector.
+ffmpeg comes from the pinned `imageio-ffmpeg` package (its binary, collected
+in `desktop.spec`, is a GPL build run as a separate process) and makes the
+YouTube video. The installer is NSIS, per-user, no admin, about 53 MiB
+(ffmpeg is about 27 MiB of that).
 
 **Auto-update and releases.** `tauri-plugin-updater` checks
 `https://github.com/keswel/beatuploader/releases/latest/download/latest.json`
@@ -139,7 +142,7 @@ platform.
 
 | Platform | Status |
 |---|---|
-| YouTube | Working. Uploads are created **private**, from a supplied video or else the audio. Refreshed access tokens are written back. |
+| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. |
 | BeatStars | Working, verified live from the desktop app. HTTP connector (`_beatstars_http.py`) by default; a legacy Playwright connector (`beatstars.py`) sits behind `BEATSTARS_USE_HTTP=false`. |
 | SoundCloud | Built, not live: needs app credentials, which need an Artist Pro account. Not yet checked against the live API. |
 | Spotify / Audiomack / Bandcamp | Enum entries only. |
@@ -332,7 +335,7 @@ Roughly by impact.
 
 - **Google OAuth verification.** Until it's done, YouTube works only for test
   users and needs reconnecting weekly (review takes 4–6 weeks).
-- **Real YouTube upload from the desktop app** not yet confirmed live.
+- **Real YouTube upload from the desktop app** not yet confirmed live (the made video is verified locally).
 - **Windows code signing.** The installer is unsigned, so SmartScreen warns.
 - **`VITE_DONATE_URL`** isn't set in Vercel, so donate links are hidden.
 - **No worker queue**: quitting loses in-flight uploads.
