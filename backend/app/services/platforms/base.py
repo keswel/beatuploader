@@ -86,7 +86,8 @@ class BeatMetadata:
     # based on what the user uploaded. Connectors should use these to decide
     # which slots/licenses are eligible. `file_path` (positional arg on
     # PlatformConnector.upload) is the "primary" file chosen by the processor
-    # for connectors that only handle a single audio file (like YouTube).
+    # for connectors that only handle a single audio file. YouTube ignores it
+    # and makes a video from master/tagged and artwork (services/video.py).
     master_path: "Path | None" = None  # noqa: F821
     tagged_path: "Path | None" = None  # noqa: F821
     stems_path: "Path | None" = None  # noqa: F821

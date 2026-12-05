@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import secrets
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,9 @@ from app.services.platforms.base import (
     UploadProgress,
     human_size,
 )
+from app.services.video import make_still_video
+
+log = logging.getLogger(__name__)
 
 YOUTUBE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -184,18 +189,36 @@ class YouTubeConnector(PlatformConnector):
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None = None,
     ) -> UploadHandle:
+        if meta.video_path is not None:
+            return await self._upload_video(connection, meta.video_path, meta, progress_cb)
+
+        # YouTube only takes video files, so make one: the cover art (or black)
+        # over the WAV, falling back to the tagged MP3.
+        audio = meta.master_path or meta.tagged_path
+        if audio is None:
+            raise RuntimeError("YouTube needs the WAV or MP3 to make the video")
+        with tempfile.TemporaryDirectory(prefix="beatuploader-video-") as tmp:
+            if progress_cb is not None:
+                progress_cb(0, "Making the video")
+            video = await asyncio.to_thread(
+                make_still_video, meta.artwork_path, audio, Path(tmp) / f"{audio.stem}.mp4"
+            )
+            return await self._upload_video(connection, video, meta, progress_cb)
+
+    async def _upload_video(
+        self,
+        connection: PlatformConnection,
+        upload_file: Path,
+        meta: BeatMetadata,
+        progress_cb: ProgressCallback | None,
+    ) -> UploadHandle:
         creds = self._credentials(connection)
         original_access = creds.token
         original_refresh = creds.refresh_token
 
-        # Prefer a user-supplied video file. Falling back to audio works because
-        # YouTube accepts audio uploads (renders as a black-frame video), but the
-        # result is much better when the user provides a real video.
-        upload_file = meta.video_path or file_path
         mimetype = _mimetype_for(upload_file)
         if progress_cb is not None:
-            kind = "video" if meta.video_path else "audio"
-            progress_cb(0, f"Uploading {kind} ({human_size(upload_file.stat().st_size)})")
+            progress_cb(0, f"Uploading video ({human_size(upload_file.stat().st_size)})")
 
         def _do_upload() -> dict:
             # Build the YouTube client and perform a resumable upload.
@@ -245,7 +268,10 @@ class YouTubeConnector(PlatformConnector):
         try:
             response = await asyncio.to_thread(_do_upload)
         except HttpError as exc:
-            raise RuntimeError(f"YouTube upload failed: {exc}") from exc
+            log.exception("YouTube upload failed")
+            raise RuntimeError(
+                f"YouTube rejected the upload (HTTP {exc.status_code}): {exc.reason}"
+            ) from None
         finally:
             # Persist on failure too: the refresh itself may have succeeded
             # before the upload errored, and we don't want to lose that token.
@@ -314,12 +340,7 @@ def _mimetype_for(path: Path) -> str:
     ext = path.suffix.lower()
     if ext in _VIDEO_MIMETYPES:
         return _VIDEO_MIMETYPES[ext]
-    # Audio fallback. YouTube accepts these and renders a black-frame video.
-    if ext == ".wav":
-        return "audio/wav"
-    if ext == ".flac":
-        return "audio/flac"
-    return "audio/mpeg"
+    return "video/mp4"
 
 
 def _description(meta: BeatMetadata) -> str:

@@ -31,6 +31,9 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.18.0",
     # Desktop mode keeps the token-encryption key in the OS credential vault.
     "keyring>=25.0.0",
+    # Ships ffmpeg (bundled into the desktop app), which turns cover art and
+    # audio into the video YouTube requires.
+    "imageio-ffmpeg==0.8.2",
 ]
 
 [project.optional-dependencies]
