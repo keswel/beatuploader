@@ -1,0 +1,568 @@
+"""Render an FL Studio project to MP3, WAV and stems by driving FL's own export.
+
+FL's command line (``FL64.exe /R``) renders MP3 and WAV but ignores "Split
+mixer tracks", so stems need the export dialog. This does what a producer
+does: open the project, press Ctrl+R, name the file, tick MP3 and Split mixer
+tracks, press Start. Windows-only (ctypes + winreg); everything blocks, so
+callers run it in a thread.
+
+Before launching, FL's saved export settings are set to the producer profile
+(WAV 32-bit float, MP3 320 kbps, 64-point sinc). FL reads those when the
+dialog opens. Split mixer tracks and the MP3 format aren't taken from there,
+so those two are clicked. The originals are put back afterwards.
+
+FL is closed by ending its process, never through its save prompt, so the
+project file is never written.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+StatusCallback = Callable[[str], None]
+
+
+class FlRenderError(Exception):
+    """A render failure with a message that's safe to show the producer."""
+
+
+@dataclass(frozen=True)
+class FlInstall:
+    exe: Path
+    name: str  # e.g. "FL Studio 2025"
+    registry_key: str  # e.g. r"Software\Image-Line\FL Studio 25"
+
+
+# ---------------------------------------------------------------- install
+
+def _registry_name(folder_name: str) -> str | None:
+    """'FL Studio 2025' -> 'FL Studio 25'; 'FL Studio 21' -> 'FL Studio 21'."""
+    m = re.fullmatch(r"FL Studio (\d+)", folder_name)
+    if not m:
+        return None  # "FL Studio BETA", "FL Studio ASIO", ...
+    version = int(m.group(1))
+    if version >= 2000:
+        version -= 2000
+    return f"FL Studio {version}"
+
+
+def find_install(program_files: Path | None = None) -> FlInstall | None:
+    """The newest FL Studio under Program Files\\Image-Line, if any."""
+    root = (program_files or Path(os.environ.get("ProgramFiles", r"C:\Program Files"))) / "Image-Line"
+    best: tuple[int, FlInstall] | None = None
+    if not root.is_dir():
+        return None
+    for folder in root.iterdir():
+        reg = _registry_name(folder.name)
+        exe = folder / "FL64.exe"
+        if reg is None or not exe.is_file():
+            continue
+        version = int(reg.rsplit(" ", 1)[1])
+        install = FlInstall(exe=exe, name=folder.name, registry_key=rf"Software\Image-Line\{reg}")
+        if best is None or version > best[0]:
+            best = (version, install)
+    return best[1] if best else None
+
+
+def _fl_pids() -> list[int]:
+    out = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq FL64.exe", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ).stdout
+    # '"FL64.exe","1234","Console","1","812,000 K"'
+    return [int(m.group(1)) for m in re.finditer(r'^"FL64\.exe","(\d+)"', out, re.MULTILINE)]
+
+
+def is_fl_running() -> bool:
+    return bool(_fl_pids())
+
+
+@dataclass(frozen=True)
+class OpenProject:
+    pid: int
+    window: int
+    name: str | None  # None for a project that has never been saved
+
+
+def project_name_from_title(title: str) -> str | None:
+    """'my beat.flp - FL Studio 2025' -> 'my beat'; 'FL Studio 2025' -> None."""
+    m = re.match(r"^(.+)\.flp - FL Studio", title)
+    return m.group(1) if m else None
+
+
+def find_open_project() -> OpenProject | None:
+    """The project in the running FL Studio, from its main window's title."""
+    if sys.platform != "win32":
+        return None
+    for pid in _fl_pids():
+        for hwnd, title, _cls in _windows(pid):
+            if "FL Studio" in title and not title.startswith("Rendering to"):
+                return OpenProject(pid=pid, window=hwnd, name=project_name_from_title(title))
+    return None
+
+
+# ------------------------------------------------------- saved settings
+
+# (subkey, value name, value) FL reads when the export dialog opens.
+# Indices are FL's own: WFBox 2 = 32-bit float, MP3BitrateSlider 13 = 320 kbps,
+# IPBox 5 / Interpolation 6 = 64-point sinc.
+EXPORT_PROFILE: tuple[tuple[str, str, str], ...] = (
+    ("General\\WAVRenderForm", "WFBox", "2"),
+    ("General\\WAVRenderForm", "MP3BitrateSlider", "13"),
+    ("General\\WAVRenderForm", "IPBox", "5"),
+    ("General\\Render (master)", "Interpolation", "6"),
+)
+
+
+class SavedSettings:
+    """Set FL's export profile for one render and put the originals back."""
+
+    def __init__(self, registry_key: str) -> None:
+        self._key = registry_key
+        self._original: list[tuple[str, str, object | None, int | None]] = []
+
+    def __enter__(self) -> SavedSettings:
+        import winreg
+
+        for sub, name, value in EXPORT_PROFILE:
+            path = f"{self._key}\\{sub}"
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+                try:
+                    old, kind = winreg.QueryValueEx(k, name)
+                except FileNotFoundError:
+                    old, kind = None, None
+                self._original.append((path, name, old, kind))
+                winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        import winreg
+
+        for path, name, old, kind in reversed(self._original):
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_WRITE) as k:
+                    if old is None:
+                        winreg.DeleteValue(k, name)
+                    else:
+                        winreg.SetValueEx(k, name, 0, kind, old)
+            except OSError:
+                log.exception("Couldn't restore FL setting %s\\%s", path, name)
+
+
+# ------------------------------------------------------------- win32
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _gdi32 = ctypes.WinDLL("gdi32")
+    _kernel32 = ctypes.WinDLL("kernel32")
+    _dwmapi = ctypes.WinDLL("dwmapi")
+
+    _WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetDC.restype = wintypes.HDC
+    _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    _gdi32.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    _gdi32.GetPixel.restype = wintypes.DWORD
+
+    class _KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class _MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class _INPUTUNION(ctypes.Union):
+        _fields_ = [("ki", _KEYBDINPUT), ("mi", _MOUSEINPUT)]
+
+    class _INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
+
+
+_KEYUP = 0x0002
+_UNICODE = 0x0004
+_VK_CONTROL, _VK_RETURN, _VK_F24 = 0x11, 0x0D, 0x87
+
+
+def _send(*inputs: object) -> None:
+    arr = (_INPUT * len(inputs))(*inputs)
+    _user32.SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
+
+
+def _key(vk: int, up: bool = False) -> object:
+    return _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=_KEYUP if up else 0)))
+
+
+def _press(vk: int, *, ctrl: bool = False) -> None:
+    keys = [_key(vk), _key(vk, up=True)]
+    if ctrl:
+        keys = [_key(_VK_CONTROL), *keys, _key(_VK_CONTROL, up=True)]
+    _send(*keys)
+
+
+def _type(text: str) -> None:
+    units = text.encode("utf-16-le")
+    for i in range(0, len(units), 2):
+        code = int.from_bytes(units[i : i + 2], "little")
+        _send(
+            _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wScan=code, dwFlags=_UNICODE))),
+            _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wScan=code, dwFlags=_UNICODE | _KEYUP))),
+        )
+
+
+def _click(x: int, y: int) -> None:
+    _user32.SetCursorPos(x, y)
+    time.sleep(0.1)
+    down = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=0x0002)))
+    up = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=0x0004)))
+    _send(down)
+    time.sleep(0.05)
+    _send(up)
+
+
+def _windows(pid: int) -> list[tuple[int, str, str]]:
+    """Visible top-level windows of ``pid``: (hwnd, title, class name)."""
+    found: list[tuple[int, str, str]] = []
+
+    def visit(hwnd: int, _: int) -> bool:
+        if _user32.IsWindowVisible(hwnd):
+            owner = wintypes.DWORD()
+            _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                title = ctypes.create_unicode_buffer(512)
+                _user32.GetWindowTextW(hwnd, title, 512)
+                cls = ctypes.create_unicode_buffer(256)
+                _user32.GetClassNameW(hwnd, cls, 256)
+                found.append((hwnd, title.value, cls.value))
+        return True
+
+    _user32.EnumWindows(_WNDENUMPROC(visit), 0)
+    return found
+
+
+def _wait_window(pid: int, match: Callable[[str, str], bool], timeout: float) -> int | None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for hwnd, title, cls in _windows(pid):
+            if match(title, cls):
+                return hwnd
+        time.sleep(0.5)
+    return None
+
+
+def _focus(hwnd: int) -> None:
+    """Bring ``hwnd`` to the front. Windows only lets the process that had the
+    last input do that, so join the foreground thread's input first."""
+    if _user32.IsIconic(hwnd):
+        _user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    for _ in range(6):
+        fg = _user32.GetForegroundWindow()
+        fg_thread = _user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        me = _kernel32.GetCurrentThreadId()
+        attached = bool(fg_thread) and fg_thread != me and _user32.AttachThreadInput(me, fg_thread, True)
+        _user32.SetForegroundWindow(hwnd)
+        _user32.BringWindowToTop(hwnd)
+        if attached:
+            _user32.AttachThreadInput(me, fg_thread, False)
+        time.sleep(0.3)
+        if _user32.GetForegroundWindow() == hwnd:
+            return
+        # An unused key press counts as our input, which unlocks SetForegroundWindow.
+        _press(_VK_F24)
+    raise FlRenderError("Couldn't bring FL Studio to the front. Click its window and try again.")
+
+
+def _frame(hwnd: int) -> tuple[int, int, int, int]:
+    """The window's visible bounds (without the invisible resize border)."""
+    rect = wintypes.RECT()
+    if _dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect)) != 0:
+        _user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+def _is_lit(x: int, y: int) -> bool:
+    """FL's option LEDs are pink when on and grey when off."""
+    hdc = _user32.GetDC(0)
+    try:
+        for dy in range(-4, 5, 2):
+            for dx in range(-4, 5, 2):
+                c = _gdi32.GetPixel(hdc, x + dx, y + dy)
+                r, g = c & 0xFF, (c >> 8) & 0xFF
+                if r > 170 and r - g > 40:
+                    return True
+        return False
+    finally:
+        _user32.ReleaseDC(0, hdc)
+
+
+def _dpi_aware() -> None:
+    # Pixel reads and clicks must use the same physical coordinates as the
+    # window bounds; per-monitor-v2 awareness gives that.
+    try:
+        _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):
+        pass
+
+
+# ------------------------------------------------------------- render
+
+# Positions in FL's render dialog, measured from its visible top-left corner
+# on a 433 px wide dialog (FL Studio 2025, 100% scale). Scaled to the real size.
+_DIALOG_WIDTH = 433
+_WAV_LED = (17, 134)
+_MP3_LED = (71, 134)
+_SPLIT_LED = (196, 423)
+_START_BUTTON = (391, 587)
+
+
+def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, int]:
+    left, top, right, _ = frame
+    scale = (right - left) / _DIALOG_WIDTH
+    return left + round(point[0] * scale), top + round(point[1] * scale)
+
+
+def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
+    frame = _frame(dialog)
+    x, y = _at(frame, point)
+    if _is_lit(x, y):
+        return
+    _focus(dialog)
+    _click(x, y)
+    time.sleep(0.6)
+    if not _is_lit(x, y):
+        raise FlRenderError(
+            f"Couldn't turn on \"{label}\" in FL Studio's render window. "
+            "This FL version's layout may differ."
+        )
+
+
+def _wait_for_render(
+    out_dir: Path, stem: str, alive: Callable[[], bool], timeout: float
+) -> None:
+    """FL creates every output file empty first and fills them at the end, then
+    deletes the ones with no audio. Done = the master and MP3 have data, no
+    empty files are left, and nothing has changed for a few seconds."""
+    master = out_dir / f"{stem}_Master.wav"
+    mp3 = out_dir / f"{stem}.mp3"
+    deadline = time.monotonic() + timeout
+    last: tuple | None = None
+    stable_since = time.monotonic()
+    while time.monotonic() < deadline:
+        if not alive():
+            raise FlRenderError("FL Studio closed before the render finished.")
+        files = sorted((p.name, p.stat().st_size) for p in out_dir.iterdir() if p.is_file())
+        sizes = dict(files)
+        ready = (
+            sizes.get(master.name, 0) > 0
+            and sizes.get(mp3.name, 0) > 0
+            and all(size > 0 for _, size in files)
+        )
+        snapshot = tuple(files)
+        if snapshot != last:
+            last, stable_since = snapshot, time.monotonic()
+        elif ready and time.monotonic() - stable_since >= 6:
+            return
+        time.sleep(1)
+    raise FlRenderError("FL Studio took too long to render. Check its window.")
+
+
+def render_project(
+    install: FlInstall,
+    project: Path,
+    out_dir: Path,
+    on_status: StatusCallback = lambda _: None,
+    *,
+    load_timeout: float = 300,
+    render_timeout: float = 1800,
+) -> str:
+    """Render ``project`` into the empty ``out_dir``. Returns the file stem FL
+    used (the project's name); see ``fl_package`` for the files it makes."""
+    if sys.platform != "win32":
+        raise FlRenderError("Rendering from FL Studio works on Windows only.")
+    if is_fl_running():
+        raise FlRenderError("Close FL Studio first. Beatuploader opens your project itself.")
+    _dpi_aware()
+    stem = project.stem
+
+    with SavedSettings(install.registry_key):
+        on_status("Opening your project in FL Studio")
+        proc = subprocess.Popen([str(install.exe), str(project)])
+        try:
+            main = _open_project(proc, project, on_status, load_timeout)
+            _export(proc.pid, main, out_dir, stem, on_status)
+            on_status("Rendering in FL Studio")
+            _wait_for_render(out_dir, stem, lambda: proc.poll() is None, render_timeout)
+        finally:
+            # End FL without its save prompt, so the project file is never written.
+            proc.kill()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                log.warning("FL Studio didn't exit after kill")
+    return stem
+
+
+def render_open_project(
+    out_dir: Path,
+    fallback_name: str,
+    on_status: StatusCallback = lambda _: None,
+    *,
+    render_timeout: float = 1800,
+) -> str:
+    """Render the project open in FL Studio, as it is now (unsaved changes
+    included), into the empty ``out_dir``. FL stays open and its export
+    settings are the producer's own; only WAV, MP3 and Split mixer tracks are
+    ticked. Returns the file stem: the project's name, or ``fallback_name``
+    for a project that was never saved."""
+    if sys.platform != "win32":
+        raise FlRenderError("Rendering from FL Studio works on Windows only.")
+    open_project = find_open_project()
+    if open_project is None:
+        raise FlRenderError("FL Studio isn't open anymore.")
+    _dpi_aware()
+    stem = open_project.name or fallback_name
+    pid = open_project.pid
+    _export(pid, open_project.window, out_dir, stem, on_status)
+    on_status("Rendering in FL Studio")
+    _wait_for_render(out_dir, stem, lambda: pid in _fl_pids(), render_timeout)
+    # Leave the producer's FL as it was: close the render window if it lingers.
+    for hwnd, title, _cls in _windows(pid):
+        if title.startswith("Rendering to"):
+            _user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+    return stem
+
+
+def _open_project(
+    proc: subprocess.Popen,
+    project: Path,
+    on_status: StatusCallback,
+    load_timeout: float,
+) -> int:
+    """Wait for FL (started by us) to load ``project``; return its main window."""
+    pid = proc.pid
+    loaded_title = f"{project.name} - "
+    deadline = time.monotonic() + load_timeout
+    main = None
+    # The main window's title gains the project name once it has loaded. A
+    # "Problems loading the project" box (missing plugins or samples) holds
+    # that up; it's informational, so dismiss it the way a producer would.
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise FlRenderError("FL Studio closed while opening the project.")
+        for hwnd, title, _cls in _windows(pid):
+            if title.startswith("Problems loading"):
+                on_status("FL Studio reported missing plugins or samples; continuing")
+                _focus(hwnd)
+                _press(_VK_RETURN)
+            elif title.startswith(loaded_title):
+                main = hwnd
+        if main:
+            break
+        time.sleep(1)
+    if not main:
+        raise FlRenderError("FL Studio didn't finish opening the project. Check its window.")
+    time.sleep(2)  # let plugin windows settle before taking keyboard focus
+    return main
+
+
+def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCallback) -> None:
+    """From FL's main window: Ctrl+R, name the file, tick the options, Start."""
+    on_status("Starting the export")
+    _focus(main)
+    _press(ord("R"), ctrl=True)
+    # Windows' own Save As (class #32770), whose title depends on the language.
+    save_as = _wait_window(pid, lambda _t, cls: cls == "#32770", 20)
+    if not save_as:
+        raise FlRenderError("FL Studio's export window didn't open. Check its window.")
+    _focus(save_as)
+    _press(ord("A"), ctrl=True)
+    _type(str(out_dir / f"{stem}.wav"))
+    _press(_VK_RETURN)
+
+    dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
+    if not dialog:
+        raise FlRenderError("FL Studio's render window didn't open. Check its window.")
+    time.sleep(1)  # the dialog paints its options after it appears
+    _ensure_on(dialog, _WAV_LED, "WAV")
+    _ensure_on(dialog, _MP3_LED, "MP3")
+    _ensure_on(dialog, _SPLIT_LED, "Split mixer tracks")
+    _focus(dialog)
+    _click(*_at(_frame(dialog), _START_BUTTON))
+
+
+# ---------------------------------------------------------- file picker
+
+def pick_project() -> Path | None:
+    """Show Windows' Open dialog for an .flp; None if cancelled."""
+    if sys.platform != "win32":
+        return None
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", ctypes.c_void_p),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", ctypes.c_void_p),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    buf = ctypes.create_unicode_buffer(1024)
+    ofn = OPENFILENAMEW()
+    ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+    # Own it by whatever is in front (the app window the producer just clicked
+    # in) so the dialog opens on top of it instead of behind.
+    ofn.hwndOwner = _user32.GetForegroundWindow()
+    ofn.lpstrFilter = "FL Studio projects (*.flp)\0*.flp\0"
+    ofn.lpstrFile = ctypes.cast(buf, wintypes.LPWSTR)
+    ofn.nMaxFile = len(buf)
+    ofn.lpstrTitle = "Choose the beat to render"
+    # OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER
+    ofn.Flags = 0x1000 | 0x0800 | 0x0008 | 0x00080000
+    if not ctypes.WinDLL("comdlg32").GetOpenFileNameW(ctypes.byref(ofn)):
+        return None
+    return Path(buf.value)

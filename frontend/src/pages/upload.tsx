@@ -12,6 +12,7 @@ import {
   FileArchive,
   FileVideo,
   ImageIcon,
+  AudioLines,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,7 +23,7 @@ import { PageHeader } from "@/components/page-header";
 import { PROVIDER_LABEL, UploadJobRow } from "@/components/upload-job-row";
 import { cn, formatBytes } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
-import { SHOW_UNFINISHED } from "@/lib/target";
+import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import type { LicenseType, PlatformProvider, UploadOut } from "@/lib/types";
 
 type FileRole = "master" | "tagged" | "stems" | "artwork" | "video";
@@ -139,6 +140,20 @@ export function UploadPage() {
   const [meta, setMeta] = useState<Metadata>(emptyMeta);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [unsorted, setUnsorted] = useState<string[]>([]);
+  const [flRender, setFlRender] = useState<{
+    state: "rendering" | "done" | "failed";
+    message: string;
+  } | null>(null);
+
+  // Set while asking whether to render the project open in FL Studio.
+  const [flConfirm, setFlConfirm] = useState<{ project: string | null } | null>(null);
+
+  const { data: flStudio } = useQuery({
+    queryKey: ["fl-studio"],
+    queryFn: api.flStudio.get,
+    enabled: IS_DESKTOP,
+    staleTime: Infinity,
+  });
 
   const { data: serverJobs = [] } = useQuery({
     queryKey: ["uploads"],
@@ -210,6 +225,77 @@ export function UploadPage() {
       return next;
     });
   }, []);
+
+  // Renders a project in FL Studio (MP3, WAV and stems) and fills those three
+  // slots. Title, BPM and key name the files, so they come first. If FL is
+  // open, its current project is the one to render (after asking); otherwise
+  // the producer picks an .flp and Beatuploader opens it.
+  const renderFromFl = async () => {
+    setFlConfirm(null);
+    const bpm = Number(meta.bpm);
+    if (!meta.title.trim() || !meta.bpm || !meta.music_key.trim()) {
+      setFlRender({
+        state: "failed",
+        message: "Fill in Title, BPM and Key first. They name the rendered files.",
+      });
+      return;
+    }
+    if (!Number.isInteger(bpm) || bpm < 20 || bpm > 400) {
+      setFlRender({ state: "failed", message: "BPM must be a whole number from 20 to 400." });
+      return;
+    }
+    try {
+      const open = await api.flStudio.open();
+      if (open.running) {
+        setFlRender(null);
+        setFlConfirm({ project: open.project });
+        return;
+      }
+      const { path } = await api.flStudio.pick();
+      if (!path) return;
+      await runFlRender(path);
+    } catch (err) {
+      setFlRender({
+        state: "failed",
+        message: err instanceof ApiError ? err.detail : "The FL Studio render failed.",
+      });
+    }
+  };
+
+  const runFlRender = async (projectPath: string | null) => {
+    setFlConfirm(null);
+    try {
+      let render = await api.flStudio.render({
+        project_path: projectPath,
+        title: meta.title.trim(),
+        bpm: Number(meta.bpm),
+        music_key: meta.music_key.trim(),
+      });
+      while (render.status === "rendering") {
+        setFlRender({ state: "rendering", message: render.message });
+        await new Promise((r) => setTimeout(r, 1500));
+        render = await api.flStudio.getRender(render.id);
+      }
+      if (render.status === "failed") {
+        setFlRender({ state: "failed", message: render.message });
+        return;
+      }
+      setFlRender({ state: "rendering", message: "Adding the files" });
+      const byRole = Object.fromEntries(render.files.map((f) => [f.role, f.name]));
+      const [tagged, master, stems] = await Promise.all([
+        api.flStudio.file(render.id, "tagged", byRole.tagged),
+        api.flStudio.file(render.id, "master", byRole.master),
+        api.flStudio.file(render.id, "stems", byRole.stems),
+      ]);
+      setFiles((prev) => ({ ...prev, tagged, master, stems }));
+      setFlRender({ state: "done", message: "Rendered from FL Studio: MP3, WAV and stems added." });
+    } catch (err) {
+      setFlRender({
+        state: "failed",
+        message: err instanceof ApiError ? err.detail : "The FL Studio render failed.",
+      });
+    }
+  };
 
   const togglePlatform = (id: PlatformProvider) => {
     setSelectedTargets((prev) =>
@@ -302,11 +388,29 @@ export function UploadPage() {
         description="Drop your files, fill in the details, send it everywhere."
         className="sm:mb-4"
         actions={
-          fileCount > 0 ? (
-            <div className="text-xs text-zinc-500 tabular-nums">
-              {fileCount} of 5 files · {formatBytes(totalBytes)}
-            </div>
-          ) : undefined
+          <>
+            {fileCount > 0 && (
+              <div className="text-xs text-zinc-500 tabular-nums">
+                {fileCount} of 5 files · {formatBytes(totalBytes)}
+              </div>
+            )}
+            {flStudio?.installed && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={renderFromFl}
+                disabled={flRender?.state === "rendering"}
+                title={`Render MP3, WAV and stems from a project in ${flStudio.name ?? "FL Studio"}`}
+              >
+                {flRender?.state === "rendering" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <AudioLines className="h-3.5 w-3.5" />
+                )}
+                Render from FL Studio
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -371,6 +475,53 @@ export function UploadPage() {
           {unsorted.length > 0 && (
             <div className="text-xs text-amber-300 bg-amber-950/30 border border-amber-900/50 rounded-md px-3 py-2">
               Couldn't categorize: {unsorted.join(", ")} — unsupported extension.
+            </div>
+          )}
+
+          {flConfirm && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs rounded-md px-3 py-2 border text-zinc-300 bg-zinc-900/50 border-zinc-800">
+              <span className="flex-1 min-w-0">
+                Render{" "}
+                <span className="font-medium text-zinc-100">
+                  {flConfirm.project ?? "the unsaved project"}
+                </span>
+                , open in FL Studio? Beatuploader uses FL's window for a minute or two.
+              </span>
+              <div className="flex gap-2">
+                <Button size="sm" className="h-7" onClick={() => runFlRender(null)}>
+                  Render
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7"
+                  onClick={() => setFlConfirm(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {flRender && (
+            <div
+              className={cn(
+                "flex items-center gap-2 text-xs rounded-md px-3 py-2 border",
+                flRender.state === "failed"
+                  ? "text-red-400 bg-red-950/30 border-red-900/50"
+                  : flRender.state === "done"
+                    ? "text-emerald-300 bg-emerald-950/30 border-emerald-900/50"
+                    : "text-zinc-300 bg-zinc-900/50 border-zinc-800",
+              )}
+            >
+              {flRender.state === "rendering" && (
+                <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+              )}
+              <span>
+                {flRender.message}
+                {flRender.state === "rendering" &&
+                  " · Leave FL Studio alone until it's done."}
+              </span>
             </div>
           )}
 
