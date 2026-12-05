@@ -200,8 +200,8 @@ the tagged MP3.
 - On desktop, `lib/api.ts` sends `X-Beatuploader-Session`, read from the
   `<meta name="beatuploader-session">` tag injected into `index.html`.
 - The Upload page fits the default 1280×820 window without scrolling.
-- **Looks:** the app is dark and monochrome (see `AGENTS.md`). The website is
-  a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
+- **Looks:** the app is dark and monochrome with a lilac accent (see
+  `AGENTS.md`). The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
   `components/site-chrome.tsx`, skies generated in `lib/collage-sky.ts`). The
   brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave
   on a rounded dark tile (`desktop/src-tauri/app-icon.svg`, see

@@ -111,12 +111,12 @@ export function MobileNav() {
                           cn(
                             "flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm font-medium transition-colors",
                             isActive
-                              ? "bg-zinc-900 text-zinc-50 border border-zinc-800/80"
+                              ? "group is-active bg-zinc-900 text-zinc-50 border border-lilac/20"
                               : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50",
                           )
                         }
                       >
-                        <Icon className="h-4 w-4 text-zinc-500" />
+                        <Icon className="h-4 w-4 text-zinc-500 group-[.is-active]:text-lilac" />
                         {item.label}
                       </NavLink>
                     );
@@ -130,12 +130,12 @@ export function MobileNav() {
                       cn(
                         "flex items-center gap-3 rounded-md px-2.5 py-2.5 text-sm font-medium transition-colors",
                         isActive
-                          ? "bg-zinc-900 text-zinc-50 border border-zinc-800/80"
+                          ? "group is-active bg-zinc-900 text-zinc-50 border border-lilac/20"
                           : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50",
                       )
                     }
                   >
-                    <Settings className="h-4 w-4 text-zinc-500" />
+                    <Settings className="h-4 w-4 text-zinc-500 group-[.is-active]:text-lilac" />
                     Settings
                   </NavLink>
                   {!IS_DESKTOP && (

@@ -62,7 +62,7 @@ export function Sidebar() {
               {isActive && (
                 <motion.div
                   layoutId="sidebar-pill"
-                  className="absolute inset-0 rounded-md bg-zinc-900 shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset] border border-zinc-800/80"
+                  className="absolute inset-0 rounded-md bg-zinc-900 shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset] border border-lilac/20"
                   transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 />
               )}
@@ -71,7 +71,7 @@ export function Sidebar() {
                 className={cn(
                   "relative h-4 w-4 transition-colors duration-200",
                   isActive
-                    ? "text-zinc-100"
+                    ? "text-lilac"
                     : "text-zinc-500 group-hover:text-zinc-300",
                 )}
               />
@@ -95,12 +95,15 @@ export function Sidebar() {
             cn(
               "w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-200",
               isActive
-                ? "bg-zinc-900 text-zinc-50 border border-zinc-800/80"
+                ? "group is-active bg-zinc-900 text-zinc-50 border border-lilac/20"
                 : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50",
             )
           }
         >
-          <Settings {...ICON_STROKE} className="h-4 w-4 text-zinc-500" />
+          <Settings
+            {...ICON_STROKE}
+            className="h-4 w-4 text-zinc-500 group-[.is-active]:text-lilac"
+          />
           Settings
         </NavLink>
         {!IS_DESKTOP && (

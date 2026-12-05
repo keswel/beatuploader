@@ -140,8 +140,10 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `<AuthedImage>` for images behind auth.
 - Import animation from `motion/react` (not framer-motion). Keep the
   sidebar's `layoutId="sidebar-pill"`.
-- **App look:** dark and monochrome (zinc-950), colour only for state, iOS
-  spring easing, `.lift` / `.glass`. Don't add colour for decoration.
+- **App look:** dark and monochrome (zinc-950), iOS spring easing, `.lift` /
+  `.glass`. The one accent is the logo lilac (`lilac` in `index.css`), used
+  subtly for focus, selection, progress and the active nav item. Other colour
+  only means state (done, working, error). Don't add colour for decoration.
 - **Website look:** the light cut-paper collage, styled in
   `pages/landing.css` under `.landing`, with chrome from
   `components/site-chrome.tsx`. Don't mix it with the app's dark styles.
