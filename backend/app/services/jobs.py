@@ -187,12 +187,14 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             job.targets = dict(targets)
             await db.commit()
 
-            # Render the description for this target. We re-render per-target
-            # because {beatstars_link} only becomes available after BeatStars
-            # succeeds — earlier targets see an empty link, YouTube (run last)
-            # sees the real one.
-            meta.description = _render_description(
-                description_template, meta=meta, beatstars_url=beatstars_url
+            # The description is the producer's *YouTube* description, so only
+            # YouTube gets it; other platforms would publish it as their own.
+            # Rendered here because {beatstars_link} only exists once BeatStars
+            # (run first) has succeeded.
+            meta.description = (
+                _render_description(description_template, meta=meta, beatstars_url=beatstars_url)
+                if provider == PlatformProvider.youtube
+                else None
             )
 
             # Per-target progress callback. The connector calls this from a

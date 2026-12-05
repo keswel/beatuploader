@@ -184,6 +184,9 @@ the tagged MP3.
    or the detail line changes. `job.progress` averages all targets.
 4. Any success creates a `Beat`; returned session data is re-encrypted onto
    the connection.
+   The upload's description (or the Settings template) is the **YouTube**
+   description: `meta.description` is set for YouTube only, rendered after
+   BeatStars so `{beatstars_link}` can resolve.
 5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
 
 ## FL Studio render (desktop)

@@ -97,7 +97,7 @@ class BeatMetadata:
     # User-picked genre label (e.g. "Hip Hop", "Trap"). Must match BeatStars's enum.
     genre: str | None = None
     # Pre-rendered YouTube description. Job processor handles template substitution
-    # (including {beatstars_link}) before passing here.
+    # (including {beatstars_link}) and sets it for YouTube only; None elsewhere.
     description: str | None = None
 
 
