@@ -1,5 +1,10 @@
 import type {
   BeatOut,
+  FlFileRole,
+  FlOpenOut,
+  FlRenderCreate,
+  FlRenderOut,
+  FlStudioOut,
   PlatformOut,
   PlatformProvider,
   Token,
@@ -223,6 +228,25 @@ export const api = {
     delete: (id: number) => request<void>(`/uploads/${id}`, { method: "DELETE" }),
     retry: (id: number) =>
       request<UploadOut>(`/uploads/${id}/retry`, { method: "POST" }),
+  },
+  flStudio: {
+    get: () => request<FlStudioOut>("/fl-studio"),
+    open: () => request<FlOpenOut>("/fl-studio/open"),
+    pick: () => request<{ path: string | null }>("/fl-studio/pick", { method: "POST" }),
+    render: (body: FlRenderCreate) =>
+      request<FlRenderOut>("/fl-studio/renders", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    getRender: (id: string) => request<FlRenderOut>(`/fl-studio/renders/${id}`),
+    /** A finished render's file, as a File the Upload page can put in a slot. */
+    file: async (id: string, role: FlFileRole, name: string): Promise<File> => {
+      const res = await fetch(`${API_BASE}/fl-studio/renders/${id}/files/${role}`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) throw new ApiError(res.status, "Couldn't load the rendered file");
+      return new File([await res.blob()], name);
+    },
   },
   library: {
     list: (params: { q?: string; limit?: number; offset?: number } = {}) => {

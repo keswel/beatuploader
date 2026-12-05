@@ -186,6 +186,47 @@ the tagged MP3.
    the connection.
 5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
 
+## FL Studio render (desktop)
+
+`api/fl_studio.py` (local mode only) + `services/fl_render.py` +
+`services/fl_package.py`. Upload → "Render from FL Studio" takes the Title,
+BPM and Key fields and fills the MP3, Master and Stems slots. **If FL is
+open, its current project is the one rendered** (after the page asks,
+naming it from FL's title bar), as it is now, unsaved changes included.
+Otherwise Windows' file picker chooses an `.flp` and Beatuploader opens it. Renders run one at a time as an `asyncio` task;
+the page polls `GET /fl-studio/renders/{id}` and then downloads the files
+into the browser (so a large stems zip passes through the webview once).
+
+**FL's command line can't do this**: `FL64.exe /R` renders MP3/WAV but
+ignores "Split mixer tracks". So the render drives FL's own export, the way
+a producer would. Opening a project (FL closed):
+1. Refuse if FL is already running.
+2. Set FL's saved export settings (`HKCU\Software\Image-Line\FL Studio <NN>\General`)
+   to the profile: WAV 32-bit float, MP3 320 kbps, 64-point sinc. FL reads
+   these when its dialog opens; they're put back afterwards.
+3. Launch FL with the project. Dismiss "Problems loading the project"
+   (missing plugins) with Enter. The main window title gains the project
+   name once it has loaded.
+4. Ctrl+R → Windows' Save As (matched by class `#32770`, not its localized
+   title) → type `<out>\<project>.wav`.
+5. In "Rendering to…", MP3 and Split mixer tracks **don't** follow the saved
+   settings, so they're clicked. Positions are measured on FL 2025's dialog
+   and scaled to its real size; each LED is checked by pixel colour (pink =
+   on) after the click, and the render stops if one didn't take.
+6. Start. FL creates every output empty, fills them, then deletes the ones
+   with no audio; done = master and MP3 non-empty, no empty files, no
+   change for 6 s.
+7. **End FL's process, never through its save prompt**, so the project file
+   is never written.
+
+The open project (FL already running) uses steps 4–6 only: the producer's
+own export settings apply (only WAV, MP3 and Split mixer tracks are ticked),
+and **FL is left open**; a lingering render window gets `WM_CLOSE`.
+
+Packaging (the producer's convention): MP3 and the `_Master.wav` mix become
+`<name> [<bpm>bpm, <key>]`; stems keep FL's names; a copy of the WAV and the
+stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
+
 ## Frontend
 
 - **Two builds.** `lib/target.ts::IS_DESKTOP`; website and desktop routes are
@@ -292,7 +333,11 @@ Roughly by impact.
 - **No worker queue**: quitting loses in-flight uploads.
 - **More platforms**: SoundCloud needs credentials; the rest aren't started.
 - **macOS build**: possible, but the shell's dev path assumes `.venv/Scripts`.
-- **FL Studio export-folder watcher.**
+- **FL Studio render:** it reuses the project's own Mode and Tail, and the
+  open-project path the producer's own bit depth and resampling; dialog positions are measured on FL 2025 (other versions
+  may need re-measuring); FL's own window titles are matched in English.
+  A one-click "upload current beat" (FL already open, video, upload) is the
+  next step.
 - **Hosted only:** Redis-backed rate limiter before multiple workers; object
   storage instead of local disk; HttpOnly cookies if user HTML ever ships;
   billing (`User.plan` isn't enforced).

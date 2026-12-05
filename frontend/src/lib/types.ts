@@ -113,3 +113,30 @@ export interface ApiError {
   detail: string;
   status: number;
 }
+
+// FL Studio render (desktop only) — app/schemas/fl_studio.py
+export type FlFileRole = "tagged" | "master" | "stems";
+
+export interface FlStudioOut {
+  installed: boolean;
+  name: string | null;
+}
+
+export interface FlOpenOut {
+  running: boolean;
+  project: string | null; // null: FL closed, or the project was never saved
+}
+
+export interface FlRenderCreate {
+  project_path: string | null; // null renders the project open in FL Studio
+  title: string;
+  bpm: number;
+  music_key: string;
+}
+
+export interface FlRenderOut {
+  id: string;
+  status: "rendering" | "done" | "failed";
+  message: string;
+  files: { role: FlFileRole; name: string; size_bytes: number }[];
+}

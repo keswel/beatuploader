@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api import auth, library, platforms, uploads, waitlist
+from app.api import auth, fl_studio, library, platforms, uploads, waitlist
 from app.config import get_settings
 
 api_router = APIRouter(prefix="/api")
@@ -14,6 +14,8 @@ if get_settings().local_mode:
         "/me", auth.update_me, methods=["PATCH"], response_model=auth.UserOut
     )
     api_router.include_router(local_auth)
+    # Drives FL Studio on the producer's PC, so it only makes sense on desktop.
+    api_router.include_router(fl_studio.router)
 else:
     api_router.include_router(auth.router)
     # Landing-page early-release signup; meaningless inside the desktop app.
