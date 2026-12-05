@@ -326,7 +326,7 @@ export function UploadPage() {
             onClick={() => inputRef.current?.click()}
             animate={{
               scale: dragOver ? 1.01 : 1,
-              borderColor: dragOver ? "rgb(113 113 122)" : "rgb(63 63 70)",
+              borderColor: dragOver ? "rgb(195 162 238 / 0.6)" : "rgb(63 63 70)",
             }}
             transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
             className={cn(
@@ -479,7 +479,7 @@ export function UploadPage() {
                       className={cn(
                         "flex items-center gap-2.5 h-9 rounded-md border px-3 cursor-pointer transition-colors",
                         checked
-                          ? "border-zinc-700 bg-zinc-900/60"
+                          ? "border-lilac/30 bg-zinc-900/60"
                           : "border-zinc-800/60 bg-zinc-900/20 hover:bg-zinc-900/40",
                       )}
                     >
@@ -487,7 +487,7 @@ export function UploadPage() {
                         className={cn(
                           "h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-colors",
                           checked
-                            ? "border-zinc-300 bg-zinc-100"
+                            ? "border-lilac bg-lilac"
                             : "border-zinc-700 bg-transparent",
                         )}
                       >
@@ -573,7 +573,7 @@ export function UploadPage() {
                       license_type: e.target.value as LicenseType,
                     })
                   }
-                  className="flex h-9 w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-1 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-zinc-600 focus:border-zinc-700"
+                  className="flex h-9 w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-1 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40"
                 >
                   {LICENSE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -605,7 +605,7 @@ export function UploadPage() {
                 value={meta.description}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
                 rows={3}
-                className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-zinc-600 focus:border-zinc-700 resize-y"
+                className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40 resize-y"
               />
             </Field>
 

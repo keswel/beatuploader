@@ -311,7 +311,7 @@ function YouTubeSection({
               setSuccess(false);
             }}
             rows={6}
-            className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-zinc-600 focus:border-zinc-700 resize-y font-mono"
+            className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40 resize-y font-mono"
           />
         </Field>
         {error && (
