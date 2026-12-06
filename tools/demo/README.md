@@ -25,5 +25,8 @@ real desktop UI, not screen-recorded, so they stay sharp and smooth:
 4. In the same folder: `python encode.py` (needs `imageio-ffmpeg`), then copy
    `demo.webm`, `demo.mp4` and `demo-poster.jpg` into `frontend/public/`.
 
-The story (about 7 s): four files dropped in, Upload pressed, the queue opened,
-both platforms going to done as a 4x time-lapse, then back to the full window.
+The story (about 7.5 s): "Render from FL Studio" clicked and confirmed, the
+MP3, WAV and stems landing in their slots (the render as a time-lapse), Upload
+pressed, the queue opened, both platforms going to done, then back to the full
+window. The beat is OSAKA, with TOKYO as an earlier upload; `cover.png` (the
+logo's wave) is its cover art and the queue thumbnail.

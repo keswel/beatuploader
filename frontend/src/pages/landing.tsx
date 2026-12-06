@@ -304,7 +304,7 @@ function DemoVideo() {
         autoPlay={!reduceMotion}
         controls={reduceMotion}
         preload="auto"
-        aria-label="Demo: dropping a beat's files in, pressing Upload, and watching BeatStars and YouTube both finish"
+        aria-label="Demo: rendering a beat from FL Studio, pressing Upload, and watching BeatStars and YouTube both finish"
       >
         <source src="/demo.webm" type='video/webm; codecs="av01.0.08M.08"' />
         <source src="/demo.mp4" type="video/mp4" />

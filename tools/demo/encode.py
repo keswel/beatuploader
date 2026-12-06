@@ -7,7 +7,10 @@ import sys
 import imageio_ffmpeg
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
-LEN, FADE = 7.0, 0.3
+from pathlib import Path
+
+FADE = 0.3
+LEN = len(list(Path("frames").glob("f*.jpg"))) / 60  # seconds rendered
 SC = "scale=1920:1080:flags=lanczos,format=yuv444p,setsar=1,fps=60,settb=AVTB"
 FC = (f"[0:v]{SC}[a];[1:v]{SC},trim=duration={FADE},setpts=PTS-STARTPTS[b];"
       f"[a][b]xfade=transition=fade:duration={FADE}:offset={LEN - FADE},"

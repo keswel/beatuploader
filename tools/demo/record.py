@@ -24,21 +24,24 @@ W, H, FPS = 1280, 720, 60
 BASE = "http://127.0.0.1:8765"
 MB = 1024 * 1024
 
-FILES = [
-    ("Midnight Drive [142bpm, F# min].mp3", int(6.1 * MB), "audio/mpeg"),
-    ("Midnight Drive [142bpm, F# min].wav", int(48.2 * MB), "audio/wav"),
-    ("Midnight Drive [stems].zip", int(212 * MB), "application/zip"),
-    ("cover.png", int(1.4 * MB), "image/png"),
+# What FL Studio renders, named the way Beatuploader packages them.
+RENDERED = [
+    ("tagged", "OSAKA [142bpm, F# min].mp3", int(6.1 * MB)),
+    ("master", "OSAKA [142bpm, F# min].wav", int(48.2 * MB)),
+    ("stems", "OSAKA [stems].zip", int(212 * MB)),
 ]
+COVER_NAME = "OSAKA cover.png"
+COVER_PNG = (Path(__file__).parent / "cover.png").read_bytes()
+SIZES = {name: size for _, name, size in RENDERED}
 EARLIER = {
-    "id": 7, "filename": "Lowkey [160bpm, C# min].wav", "title": "Lowkey", "size_bytes": 58_000_000,
+    "id": 7, "filename": "TOKYO [160bpm, C# min].wav", "title": "TOKYO", "size_bytes": 58_000_000,
     "progress": 100, "status": "done", "error": None, "has_artwork": False,
     "created_at": "2026-12-04T19:20:00Z", "updated_at": "2026-12-04T19:24:00Z",
     "targets": {"beatstars": {"status": "done", "progress": 100},
                 "youtube": {"status": "done", "progress": 100}},
 }
 
-state = {"vt": 0.0, "posted_at": None}
+state = {"vt": 0.0, "posted_at": None, "render_at": None}
 
 
 # ------------------------------------------------------------------ mocks
@@ -69,11 +72,34 @@ def job_now():
     targets = {"beatstars": bs, "youtube": yt}
     overall = sum(100 if x["status"] == "done" else x["progress"] for x in targets.values()) // 2
     return {
-        "id": 8, "filename": FILES[1][0], "title": "Midnight Drive", "size_bytes": FILES[1][1],
+        "id": 8, "filename": RENDERED[1][1], "title": "OSAKA", "size_bytes": RENDERED[1][2],
         "progress": overall, "status": status, "error": None, "has_artwork": True,
         "created_at": "2026-12-05T20:31:00Z", "updated_at": "2026-12-05T20:31:00Z",
         "targets": targets,
     }
+
+
+def render_now():
+    """The FL Studio render as the backend reports it while the page polls."""
+    t = (state["vt"] - state["render_at"]) / 1000
+    if t < 4.5:
+        message = ("Rendering the MP3" if t < 1.5 else
+                   "Rendering the WAV" if t < 3 else "Rendering stems")
+        return {"id": "r1", "status": "rendering", "message": message, "files": []}
+    return {"id": "r1", "status": "done", "message": "Done",
+            "files": [{"role": r, "name": n, "size_bytes": z} for r, n, z in RENDERED]}
+
+
+def renders(route):
+    req = route.request
+    if req.method == "POST":
+        state["render_at"] = state["vt"]
+        fulfil(route, render_now(), 202)
+    elif "/files/" in req.url:
+        # Tiny bodies; the page's File reports the real size (see SIZE_JS).
+        route.fulfill(status=200, content_type="application/octet-stream", body=b"\0" * 64)
+    else:
+        fulfil(route, render_now())
 
 
 def fulfil(route, body, status=200):
@@ -114,10 +140,6 @@ OVERLAY_JS = """
   style.textContent = `
     #root { transform-origin: 0 0; }
     #__cur { position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none; transform-origin: 0 0; }
-    #__ghost { position: absolute; left: 22px; top: 26px; display: flex; align-items: center; gap: 7px;
-      padding: 6px 10px 6px 8px; border-radius: 9px; background: #c3a2ee; color: #1b1424;
-      font: 600 12.5px Inter, system-ui, sans-serif; white-space: nowrap;
-      box-shadow: 0 6px 18px -6px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.45); opacity: 0; }
   `;
   document.head.appendChild(style);
   const cur = document.createElement('div');
@@ -125,8 +147,7 @@ OVERLAY_JS = """
   cur.innerHTML = `
     <svg width="26" height="26" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))">
       <path d="M3 2.5 3.2 19l4.3-4.1 2.8 6.4 3-1.3-2.8-6.3 6-.2z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>
-    </svg>
-    <div id="__ghost"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>4 files</div>`;
+    </svg>`;
   document.body.appendChild(cur);
 
   const seen = new Map();
@@ -136,7 +157,6 @@ OVERLAY_JS = """
     const c = document.getElementById('__cur');
     c.style.transform = `translate(${cursor.x}px, ${cursor.y}px) scale(${cursor.scale})`;
     c.style.opacity = cursor.visible ? 1 : 0;
-    document.getElementById('__ghost').style.opacity = cursor.ghost;
     // CSS transitions and WAAPI animations follow the virtual clock too.
     for (const a of document.getAnimations()) {
       if (!seen.has(a)) seen.set(a, vt);
@@ -152,7 +172,8 @@ OVERLAY_JS = """
   // Page-space rect of an element, undoing the current camera.
   window.__rect = (sel, text) => {
     let el = document.querySelector(sel);
-    if (text) el = [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(text));
+    if (text) el = [...document.querySelectorAll(sel)].find((e) =>
+      text.startsWith('=') ? e.textContent.trim() === text.slice(1) : e.textContent.includes(text));
     if (!el) return null;
     const r = el.getBoundingClientRect();
     const m = new DOMMatrix(getComputedStyle(document.getElementById('root')).transform);
@@ -162,26 +183,31 @@ OVERLAY_JS = """
 }
 """
 
-DROP_JS = """
-([specs, phase]) => {
-  const dz = document.querySelector('[aria-label="Choose files"]');
-  if (!window.__dt) {
-    const dt = new DataTransfer();
-    // Small files that report realistic sizes: the slots and totals read
-    // .size, and nothing heavy has to pass through the mocked requests.
-    for (const [name, size, type] of specs) {
-      const f = new File([new Uint8Array(64)], name, { type });
-      Object.defineProperty(f, 'size', { value: size });
-      dt.items.add(f);
+# Files fetched from the render mock are tiny; give them the sizes a real render has.
+SIZE_JS = """
+(sizes) => {
+  const Real = window.File;
+  window.File = class extends Real {
+    constructor(bits, name, opts) {
+      super(bits, name, opts);
+      if (name in sizes) Object.defineProperty(this, 'size', { value: sizes[name] });
     }
-    window.__dt = dt;
-  }
-  const opts = { bubbles: true, cancelable: true, dataTransfer: window.__dt };
-  if (phase === 'over') { dz.dispatchEvent(new DragEvent('dragenter', opts)); dz.dispatchEvent(new DragEvent('dragover', opts)); }
-  else dz.dispatchEvent(new DragEvent('drop', opts));
+  };
 }
 """
 
+# The cover art, added before the demo starts (it isn't part of FL's render).
+COVER_JS = """
+([name, b64]) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const f = new File([bytes], name, { type: 'image/png' });
+  Object.defineProperty(f, 'size', { value: 1.4 * 1024 * 1024 });
+  const dt = new DataTransfer();
+  dt.items.add(f);
+  document.querySelector('[aria-label="Choose files"]')
+    .dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+}
+"""
 
 def ease(t):  # easeInOutCubic
     return 4 * t * t * t if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
@@ -192,7 +218,7 @@ class Director:
         self.page = page
         self.f = 0
         self.cam = {"s": 1.0, "tx": 0.0, "ty": 0.0}
-        self.cursor = {"x": W + 40, "y": H * 0.62, "scale": 1.0, "visible": True, "ghost": 0}
+        self.cursor = {"x": W + 40, "y": H * 0.62, "scale": 1.0, "visible": True}
         self.tweens = []
         self._anchor = None  # page point the cursor rests on, once it has moved
         self.speed = 1  # virtual ms per real ms; >1 is a time-lapse
@@ -315,9 +341,13 @@ def main():
         page.route("**/api/platforms", lambda r: fulfil(r, PLATFORMS))
         page.route("**/api/uploads", uploads)
         page.route("**/api/uploads/*", lambda r: fulfil(r, job_now()))
+        page.route("**/api/uploads/*/artwork",
+                   lambda r: r.fulfill(status=200, content_type="image/png", body=COVER_PNG))
         page.route("**/api/fl-studio", lambda r: fulfil(r, {"installed": True, "name": "FL Studio 2025"}))
-        page.route("**/api/fl-studio/open", lambda r: fulfil(r, {"running": True, "project": "midnight_drive"}))
+        page.route("**/api/fl-studio/open", lambda r: fulfil(r, {"running": True, "project": "OSAKA"}))
+        page.route(lambda url: "/api/fl-studio/renders" in url, renders)
         page.route("**/api/draft**", draft)
+        page.add_init_script(f"({SIZE_JS})({json.dumps(SIZES)})")
         page.clock.install(time=datetime(2026, 12, 5, 20, 30))
         page.goto(BASE + "/upload")
         page.wait_for_selector('[aria-label="Choose files"]')
@@ -328,38 +358,49 @@ def main():
 
         files_card = d.rect("section, div.rounded-2xl", "Add files")
         details_card = d.rect("div.rounded-2xl", "Details")
-        drop = d.rect('[aria-label="Choose files"]')
 
-        # Details are already typed: the demo is about the one-click part.
-        page.fill("#up-title", "Midnight Drive")
+        # Details and cover art are already in: the demo is about the one-click part.
+        page.fill("#up-title", "OSAKA")
         page.fill("#up-bpm", "142")
         page.fill("#up-key", "F# min")
         page.click("#up-tags")
         page.keyboard.type("trap, dark, 808, ")
+        import base64
+        page.evaluate(COVER_JS, [COVER_NAME, base64.b64encode(COVER_PNG).decode()])
         page.mouse.move(W + 40, H * 0.6)
         page.clock.run_for(1000)
         page.wait_for_timeout(300)
+        fl_tile = d.rect("button", "Render from FL Studio")
 
-        # 1. A drag of four files comes in and drops.  (~1.6 s)
-        d.cursor["ghost"] = 1
-        d.camera(files_card, 1.22, 1.0)
-        d.move(d.center(drop, 0.45, 0.55), 1.0)
+        # 1. Render from FL Studio: click, confirm, watch the three files land.  (~2.9 s)
+        d.camera(files_card, 1.22, 0.75)
+        d.move(d.center(fl_tile, 0.4, 0.5), 0.75)
         d.run()
-        page.evaluate(DROP_JS, [FILES, "over"])
+        d.click()
         d.wait(0.25)
-        page.evaluate(DROP_JS, [FILES, "drop"])
-        d.cursor["ghost"] = 0
-        d.wait(0.45)
+        d.move(d.center(d.rect("button", "=Render")), 0.4)
+        d.run()
+        d.click()
+        d.move(d.center(fl_tile, 0.75, 1.6), 0.5)
+        d.speed = 4  # the render itself, as a time-lapse
+        for _ in range(FPS * 8):
+            if state["render_at"] is not None and page.evaluate(
+                    "() => document.body.textContent.includes('MP3, WAV and stems added')"):
+                break
+            d.frame()
+        else:
+            raise RuntimeError("the FL render never finished")
+        d.speed = 1
+        d.wait(0.35)
 
         # 2. Press Upload.  (~1.4 s)
         bar = d.rect("main > div.sticky")
         upload_btn = d.rect("button", "Upload to")
         d.camera({"x": W - 700, "y": H - 260, "w": 700, "h": 260}, 1.55, 0.8)
-        d.move(d.center(upload_btn, 0.55), 0.8)
+        d.move(d.center(upload_btn, 0.55), 0.7)
         d.run()
-        d.wait(0.1)
         d.click()
-        d.wait(0.3)
+        d.wait(0.2)
 
         # 3. Open the queue and watch both platforms finish, as a 4x time-lapse.  (~3 s)
         queue_btn = d.rect("main > div.sticky button[aria-expanded]")
@@ -368,11 +409,11 @@ def main():
         d.run()
         d.click()
         d.move((queue_btn["x"] + 520, queue_btn["y"] - 160), 0.6)
-        d.speed = 4
+        d.speed = 6
         while job_now()["status"] != "done":
             d.frame()
         d.speed = 1
-        d.wait(0.5)
+        d.wait(0.4)
 
         # 4. Ease back out to the whole window, so the loop restarts on the same framing.
         d.camera({"x": 0, "y": 0, "w": W, "h": H}, 1.0, 0.6)
