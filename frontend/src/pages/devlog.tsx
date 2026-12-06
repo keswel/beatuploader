@@ -11,6 +11,28 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.2.0",
+    date: "2026-12-05",
+    added: [
+      "Light mode. The app follows the Windows setting until you choose one with the button at the bottom of the sidebar.",
+      "The Upload page keeps your draft. Files and details stay when you switch pages, close the app or restart, and restored files are marked as saved copies.",
+      "BeatStars and YouTube can be connected straight from the Upload page.",
+      "A warning before uploading a beat whose title is already up, since uploading again makes a new listing and video.",
+      "Render from FL Studio shows which project FL Studio has open.",
+    ],
+    changed: [
+      "A new look: a softer design, a slim icon sidebar, and an Upload page laid out in three steps, with the platforms and the Upload button in a bar at the bottom.",
+      "The Upload button is never greyed out. Pressed with something missing, it lists what's needed and marks those fields.",
+      "Tags are entered as separate tags instead of one comma-separated line.",
+      "Once every platform has an upload, the app deletes its stored copies of the audio, stems and video to free up disk space. The cover art is kept.",
+    ],
+    fixed: [
+      "Retrying an upload uploaded it again to platforms where it had already worked, publishing the beat twice. Retry now only re-runs the platforms that failed.",
+      "Retrying an upload added the beat to the Library a second time.",
+      "The early-development notice came back every time the app started.",
+    ],
+  },
+  {
     version: "0.1.5",
     date: "2026-12-04",
     fixed: [
