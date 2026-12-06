@@ -170,7 +170,6 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             previous = targets.get(provider_str) or {}
             if previous.get("status") == "done":
                 platform_statuses[provider_str] = BeatPlatformStatus.live
-                first_public_url = first_public_url or previous.get("public_url")
                 any_succeeded = True
                 if provider == PlatformProvider.beatstars and previous.get("public_url"):
                     beatstars_url = previous["public_url"]
@@ -333,12 +332,9 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
         # stored copies (stems and masters add up fast across re-exports).
         # The cover art stays; it's small and the upload list shows it.
         if any_succeeded and not any_failed:
-            for column in (
-                "storage_path",
-                "tagged_storage_path",
-                "stems_storage_path",
-                "video_storage_path",
-            ):
+            for role, column in UploadJob.FILE_COLUMNS.items():
+                if role == "artwork":
+                    continue
                 try:
                     remove_upload(getattr(job, column))
                 except OSError:

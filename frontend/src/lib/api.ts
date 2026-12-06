@@ -67,6 +67,13 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
+/** Downloads a backend file as a File named `name`, ready to put in a slot. */
+async function fetchFile(path: string, name: string, failure: string): Promise<File> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, failure);
+  return new File([await res.blob()], name);
+}
+
 async function request<T>(
   path: string,
   init: RequestInit & { auth?: boolean } = {},
@@ -245,13 +252,8 @@ export const api = {
       }),
     getRender: (id: string) => request<FlRenderOut>(`/fl-studio/renders/${id}`),
     /** A finished render's file, as a File the Upload page can put in a slot. */
-    file: async (id: string, role: FlFileRole, name: string): Promise<File> => {
-      const res = await fetch(`${API_BASE}/fl-studio/renders/${id}/files/${role}`, {
-        headers: authHeaders(),
-      });
-      if (!res.ok) throw new ApiError(res.status, "Couldn't load the rendered file");
-      return new File([await res.blob()], name);
-    },
+    file: (id: string, role: FlFileRole, name: string) =>
+      fetchFile(`/fl-studio/renders/${id}/files/${role}`, name, "Couldn't load the rendered file"),
   },
   /** Desktop: the Upload draft, kept in the data folder across restarts. */
   draft: {
@@ -267,11 +269,8 @@ export const api = {
       request<void>(`/draft/files/${role}`, { method: "DELETE" }),
     clear: () => request<void>("/draft", { method: "DELETE" }),
     /** A saved slot's file, as a File the upload request can send. */
-    file: async (role: DraftRole, name: string): Promise<File> => {
-      const res = await fetch(`${API_BASE}/draft/files/${role}`, { headers: authHeaders() });
-      if (!res.ok) throw new ApiError(res.status, `Couldn't load ${name} from the draft`);
-      return new File([await res.blob()], name);
-    },
+    file: (role: DraftRole, name: string) =>
+      fetchFile(`/draft/files/${role}`, name, `Couldn't load ${name} from the draft`),
   },
   /** Desktop: theme and dismissed notices, kept across restarts. */
   prefs: {

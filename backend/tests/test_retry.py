@@ -3,6 +3,7 @@
 Connectors are fakes that record calls; nothing touches a platform API.
 """
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -99,14 +100,19 @@ class _Recorder(PlatformConnector):
         return UploadHandle(external_id="yt-1", public_url="https://youtu.be/yt-1")
 
 
-async def test_worker_skips_done_platforms_and_keeps_one_library_entry(
-    db_engine, monkeypatch, tmp_path
-):
+@pytest.fixture
+def sm(db_engine, monkeypatch):
     sm = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr(jobs, "AsyncSessionLocal", sm)
-    tagged = tmp_path / "beat.mp3"
-    tagged.write_bytes(b"x")
+    return sm
 
+
+def _use(monkeypatch, connectors):
+    monkeypatch.setattr(jobs, "get_connector", lambda provider: connectors[provider])
+
+
+async def _seed(sm, targets, beat_statuses=None, **job_fields) -> tuple[int, int]:
+    """A producer with BeatStars and YouTube connected, and one upload job."""
     async with sm() as db:
         user = User(email="p@example.com", handle="producer", password_hash="x")
         db.add(user)
@@ -115,23 +121,35 @@ async def test_worker_skips_done_platforms_and_keeps_one_library_entry(
             db.add(PlatformConnection(
                 user_id=user.id, provider=provider, status=PlatformStatus.connected,
             ))
-        beat = Beat(user_id=user.id, title="beat", tags=[], plays=0,
-                    platform_statuses={"beatstars": "live", "youtube": "failed"})
-        db.add(beat)
-        await db.flush()
-        # The state retry leaves behind: BeatStars done, YouTube queued again.
-        job = UploadJob(
-            user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
-            status=UploadStatus.queued, beat_id=beat.id,
-            description="Buy it: {beatstars_link}",
-            targets={"beatstars": BS_DONE, "youtube": {"status": "queued", "progress": 0}},
-        )
+        if beat_statuses is not None:
+            beat = Beat(user_id=user.id, title="beat", tags=[], plays=0,
+                        platform_statuses=beat_statuses)
+            db.add(beat)
+            await db.flush()
+            job_fields["beat_id"] = beat.id
+        job = UploadJob(user_id=user.id, filename="beat.mp3", status=UploadStatus.queued,
+                        targets=targets, **job_fields)
         db.add(job)
         await db.commit()
-        job_id, user_id, beat_id = job.id, user.id, beat.id
+        return job.id, user.id
 
+
+async def test_worker_skips_done_platforms_and_keeps_one_library_entry(
+    sm, monkeypatch, tmp_path
+):
+    tagged = tmp_path / "beat.mp3"
+    tagged.write_bytes(b"x")
+    # The state retry leaves behind: BeatStars done, YouTube queued again.
+    job_id, user_id = await _seed(
+        sm,
+        {"beatstars": BS_DONE, "youtube": {"status": "queued", "progress": 0}},
+        beat_statuses={"beatstars": "live", "youtube": "failed"},
+        tagged_storage_path=str(tagged),
+        description="Buy it: {beatstars_link}",
+    )
     connectors = {PlatformProvider.beatstars: _Recorder(), PlatformProvider.youtube: _Recorder()}
-    monkeypatch.setattr(jobs, "get_connector", lambda provider: connectors[provider])
+    _use(monkeypatch, connectors)
+
     await jobs._process(job_id, user_id, UploadCreate.model_validate(PAYLOAD))
 
     assert connectors[PlatformProvider.beatstars].calls == []
@@ -147,7 +165,7 @@ async def test_worker_skips_done_platforms_and_keeps_one_library_entry(
         assert await db.scalar(select(func.count()).select_from(Beat)) == 1
         # Every platform has it now, so the stored copy is gone.
         assert job.tagged_storage_path is None
-        beat = await db.get(Beat, beat_id)
+        beat = await db.get(Beat, job.beat_id)
         assert beat.platform_statuses == {"beatstars": "live", "youtube": "live"}
     assert not tagged.exists()
 
@@ -157,35 +175,20 @@ class _Failing(_Recorder):
         raise RuntimeError("Daily upload limit reached")
 
 
-async def test_files_are_kept_while_a_platform_still_needs_them(
-    db_engine, monkeypatch, tmp_path
-):
-    sm = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(jobs, "AsyncSessionLocal", sm)
+async def test_files_are_kept_while_a_platform_still_needs_them(sm, monkeypatch, tmp_path):
     tagged = tmp_path / "beat.mp3"
     tagged.write_bytes(b"x")
     artwork = tmp_path / "cover.png"
     artwork.write_bytes(b"x")
+    job_id, user_id = await _seed(
+        sm,
+        {p: {"status": "queued", "progress": 0} for p in ("beatstars", "youtube")},
+        tagged_storage_path=str(tagged),
+        artwork_storage_path=str(artwork),
+    )
+    bs, yt = PlatformProvider.beatstars, PlatformProvider.youtube
+    _use(monkeypatch, {bs: _Recorder(), yt: _Failing()})
 
-    async with sm() as db:
-        user = User(email="p@example.com", handle="producer", password_hash="x")
-        db.add(user)
-        await db.flush()
-        for provider in (PlatformProvider.beatstars, PlatformProvider.youtube):
-            db.add(PlatformConnection(
-                user_id=user.id, provider=provider, status=PlatformStatus.connected,
-            ))
-        job = UploadJob(
-            user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
-            artwork_storage_path=str(artwork), status=UploadStatus.queued,
-            targets={p: {"status": "queued", "progress": 0} for p in ("beatstars", "youtube")},
-        )
-        db.add(job)
-        await db.commit()
-        job_id, user_id = job.id, user.id
-
-    connectors = {PlatformProvider.beatstars: _Recorder(), PlatformProvider.youtube: _Failing()}
-    monkeypatch.setattr(jobs, "get_connector", lambda provider: connectors[provider])
     await jobs._process(job_id, user_id, UploadCreate.model_validate(PAYLOAD))
 
     # YouTube failed, so a retry will need the MP3.
@@ -193,13 +196,11 @@ async def test_files_are_kept_while_a_platform_still_needs_them(
     async with sm() as db:
         job = await db.get(UploadJob, job_id)
         assert job.tagged_storage_path == str(tagged)
-
-    # The retry succeeds: the MP3 goes, the cover art (shown in the list) stays.
-    connectors[PlatformProvider.youtube] = _Recorder()
-    async with sm() as db:
-        job = await db.get(UploadJob, job_id)
         job.targets = {**job.targets, "youtube": {"status": "queued", "progress": 0}}
         await db.commit()
+
+    # The retry succeeds: the MP3 goes, the cover art (shown in the list) stays.
+    _use(monkeypatch, {bs: _Recorder(), yt: _Recorder()})
     await jobs._process(job_id, user_id, UploadCreate.model_validate(PAYLOAD))
     assert not tagged.exists()
     assert artwork.exists()

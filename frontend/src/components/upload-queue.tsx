@@ -3,13 +3,13 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PROVIDER_LABEL, UploadJobRow } from "@/components/upload-job-row";
+import { PROVIDER_LABEL, UploadJobRow, failedPlatforms } from "@/components/upload-job-row";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { UploadOut } from "@/lib/types";
 
 const needsAttention = (job: UploadOut) =>
-  job.status === "failed" || Object.values(job.targets).some((t) => t.status === "failed");
+  job.status === "failed" || failedPlatforms(job).length > 0;
 
 function summary(job: UploadOut): string {
   if (job.status === "queued") return "Waiting to start";

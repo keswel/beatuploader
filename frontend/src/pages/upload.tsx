@@ -24,17 +24,22 @@ import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { useConnectPlatform } from "@/components/connect-platform";
-import { cn, formatBytes } from "@/lib/utils";
+import { cn, formatBytes, formatWhen } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
-  type FileRole,
   isSaved,
   ROLES,
   useUploadDraft,
 } from "@/lib/upload-draft";
-import type { LicenseType, PlatformOut, PlatformProvider, UploadOut } from "@/lib/types";
+import type {
+  DraftRole,
+  LicenseType,
+  PlatformOut,
+  PlatformProvider,
+  UploadOut,
+} from "@/lib/types";
 
 // BeatStars's most common genres. Their input is autocomplete-only — typing
 // something not in their list silently fails to add a chip. Stay on the safe side.
@@ -61,7 +66,7 @@ const COMMON_GENRES = [
   "Jazz",
 ];
 
-function classify(file: File): FileRole | null {
+function classify(file: File): DraftRole | null {
   const name = file.name.toLowerCase();
   if (name.endsWith(".wav") || name.endsWith(".wave") || name.endsWith(".flac")) {
     return "master";
@@ -327,7 +332,7 @@ export function UploadPage() {
     });
   };
 
-  const clearRole = (role: FileRole) =>
+  const clearRole = (role: DraftRole) =>
     setFiles((prev) => ({ ...prev, [role]: null }));
 
   const totalBytes =
@@ -574,14 +579,7 @@ export function UploadPage() {
                 <span className="font-medium text-foreground">Your last draft is back.</span>{" "}
                 Re-exported since? Drop the new files to replace these saved copies.
               </span>
-              <button
-                type="button"
-                onClick={closeRestoreNotice}
-                aria-label="Dismiss"
-                className="shrink-0 text-zinc-500 hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <DismissButton onClick={closeRestoreNotice} />
             </Notice>
           )}
           {unsorted.length > 0 && (
@@ -611,14 +609,7 @@ export function UploadPage() {
           {flRender && flRender.state !== "rendering" && (
             <Notice tone={flRender.state === "failed" ? "error" : "ok"}>
               <span className="min-w-0 flex-1">{flRender.message}</span>
-              <button
-                type="button"
-                onClick={() => setFlRender(null)}
-                aria-label="Dismiss"
-                className="shrink-0 text-zinc-500 hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <DismissButton onClick={() => setFlRender(null)} />
             </Notice>
           )}
           {flRender?.state === "rendering" && (
@@ -871,14 +862,7 @@ export function UploadPage() {
                       <div className="flex items-start gap-2 px-1 text-[13px] text-red-400">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span className="min-w-0 flex-1">{submitError}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSubmitError(null)}
-                          aria-label="Dismiss"
-                          className="shrink-0 text-zinc-500 hover:text-foreground"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                        <DismissButton onClick={() => setSubmitError(null)} />
                       </div>
                     ) : (
                       <>
@@ -924,14 +908,6 @@ export function UploadPage() {
 /** The title an upload goes out under: the typed one, else the file's name. */
 function effectiveTitle(title: string, primary: DraftFile | null): string {
   return title.trim() || (primary?.name ?? "").replace(/\.[^.]+$/, "");
-}
-
-/** "2:14 PM" today, "Dec 3, 2:14 PM" before that. */
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (d.toDateString() === new Date().toDateString()) return time;
-  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }
 
 const INVALID = "outline-2 outline-offset-0 outline-red-500/70";
@@ -982,6 +958,19 @@ function Notice({
     >
       {children}
     </div>
+  );
+}
+
+function DismissButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Dismiss"
+      className="shrink-0 text-zinc-500 hover:text-foreground"
+    >
+      <X className="h-3.5 w-3.5" />
+    </button>
   );
 }
 
@@ -1130,7 +1119,7 @@ function UploadButton({
 }
 
 interface FileSlotProps {
-  role: FileRole;
+  role: DraftRole;
   label: string;
   hint: string;
   required?: boolean;

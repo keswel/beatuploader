@@ -86,22 +86,13 @@ async def delete_draft() -> None:
         local_state.clear_draft()
 
 
-def load_prefs() -> PrefsOut:
-    try:
-        return PrefsOut.model_validate(local_state.read_prefs())
-    except ValidationError:
-        log.warning("Ignoring unreadable prefs")
-        return PrefsOut()
-
-
 @router.get("/prefs", response_model=PrefsOut)
 async def get_prefs() -> PrefsOut:
-    return load_prefs()
+    return local_state.read_prefs()
 
 
 @router.patch("/prefs", response_model=PrefsOut)
 async def patch_prefs(update: PrefsUpdate) -> PrefsOut:
-    prefs = load_prefs()
-    merged = prefs.model_copy(update=update.model_dump(exclude_unset=True))
-    local_state.write_prefs(merged.model_dump(mode="json"))
+    merged = local_state.read_prefs().model_copy(update=update.model_dump(exclude_unset=True))
+    local_state.write_prefs(merged)
     return merged

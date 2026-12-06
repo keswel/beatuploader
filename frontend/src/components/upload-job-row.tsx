@@ -60,6 +60,13 @@ function TargetLines({ targets }: { targets: UploadOut["targets"] }) {
   );
 }
 
+/** Labels of the platforms that failed; a retry re-runs only these. */
+export function failedPlatforms(job: UploadOut): string[] {
+  return Object.entries(job.targets)
+    .filter(([, t]) => t.status === "failed")
+    .map(([provider]) => PROVIDER_LABEL[provider] ?? provider);
+}
+
 /** One upload job: per-platform progress or errors, plus retry and remove. */
 export function UploadJobRow({
   job,
@@ -72,10 +79,7 @@ export function UploadJobRow({
   onRetry: () => void;
   retrying: boolean;
 }) {
-  // Retry re-runs only these; platforms that already have the beat keep it.
-  const failed = Object.entries(job.targets)
-    .filter(([, t]) => t.status === "failed")
-    .map(([provider]) => PROVIDER_LABEL[provider] ?? provider);
+  const failed = failedPlatforms(job);
 
   const canRetry = failed.length > 0 && (job.status === "failed" || job.status === "done");
 

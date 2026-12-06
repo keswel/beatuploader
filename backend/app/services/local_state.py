@@ -22,8 +22,10 @@ import shutil
 from pathlib import Path
 
 from fastapi import UploadFile
+from pydantic import ValidationError
 
 from app.config import get_settings
+from app.schemas.local_state import PrefsOut
 from app.services.storage import ROLE_LIMITS, safe_filename, validate_upload, write_limited
 
 log = logging.getLogger(__name__)
@@ -110,9 +112,13 @@ def clear_draft() -> None:
 
 # ------------------------------------------------------------------ prefs
 
-def read_prefs() -> dict:
-    return _read_json(_data_dir() / "prefs.json") or {}
+def read_prefs() -> PrefsOut:
+    try:
+        return PrefsOut.model_validate(_read_json(_data_dir() / "prefs.json") or {})
+    except ValidationError:
+        log.warning("Ignoring unreadable prefs")
+        return PrefsOut()
 
 
-def write_prefs(prefs: dict) -> None:
-    _write_json(_data_dir() / "prefs.json", prefs)
+def write_prefs(prefs: PrefsOut) -> None:
+    _write_json(_data_dir() / "prefs.json", prefs.model_dump(mode="json"))

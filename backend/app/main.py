@@ -218,9 +218,9 @@ if settings.local_mode and settings.frontend_dist_dir:
     def _desktop_index() -> str:
         """index.html with the session token and the saved prefs, so the page
         starts in the producer's theme instead of flashing the default."""
-        from app.api.local_state import load_prefs
+        from app.services.local_state import read_prefs
 
-        prefs = load_prefs()
+        prefs = read_prefs()
         tags = f'<meta name="beatuploader-session" content="{settings.local_session_token}">'
         if prefs.theme:
             tags += f'<meta name="beatuploader-theme" content="{prefs.theme}">'

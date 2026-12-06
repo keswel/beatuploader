@@ -9,7 +9,7 @@ import {
 } from "react";
 import { api } from "@/lib/api";
 import { IS_DESKTOP } from "@/lib/target";
-import type { DraftRole, LicenseType, PlatformProvider } from "@/lib/types";
+import type { DraftMeta, DraftRole, PlatformProvider } from "@/lib/types";
 
 /**
  * The Upload form, owned above the routes so it survives switching pages, and
@@ -20,8 +20,6 @@ import type { DraftRole, LicenseType, PlatformProvider } from "@/lib/types";
  * Restored files stay on disk as `SavedFile`s (name and size only) and are
  * read back only when the upload is sent.
  */
-
-export type FileRole = DraftRole;
 
 /** A file kept in the draft from an earlier session. */
 export interface SavedFile {
@@ -34,20 +32,12 @@ export interface SavedFile {
 
 export type DraftFile = File | SavedFile;
 
-export type PendingFiles = Record<FileRole, DraftFile | null>;
+export type PendingFiles = Record<DraftRole, DraftFile | null>;
 
-export interface Metadata {
-  title: string;
-  tags: string;
-  bpm: string;
-  music_key: string;
-  price: string;
-  license_type: LicenseType;
-  genre: string;
-  description: string;
-}
+/** The form's fields; the draft adds the chosen platforms. */
+export type Metadata = Omit<DraftMeta, "targets">;
 
-export const ROLES: FileRole[] = ["tagged", "master", "stems", "artwork", "video"];
+export const ROLES: DraftRole[] = ["tagged", "master", "stems", "artwork", "video"];
 
 export const emptyFiles: PendingFiles = {
   master: null,
@@ -87,7 +77,7 @@ interface UploadDraft {
   restoreNoticeClosed: boolean;
   closeRestoreNotice: () => void;
   /** Every file as a real File, reading saved ones back from the draft. */
-  resolveFiles: () => Promise<Record<FileRole, File | null>>;
+  resolveFiles: () => Promise<Record<DraftRole, File | null>>;
   /** Empties the form and the saved draft, after the upload has started. */
   clear: () => void;
 }
@@ -97,9 +87,9 @@ const UploadDraftContext = createContext<UploadDraft | null>(null);
 export const isSaved = (f: DraftFile | null): f is SavedFile => !!f && "saved" in f;
 
 export function UploadDraftProvider({ children }: { children: ReactNode }) {
-  const [files, setFilesState] = useState<PendingFiles>(emptyFiles);
+  const [files, setFiles] = useState<PendingFiles>(emptyFiles);
   const [meta, setMeta] = useState<Metadata>(emptyMeta);
-  const [targets, setTargetsState] = useState<PlatformProvider[] | null>(null);
+  const [targets, setTargets] = useState<PlatformProvider[] | null>(null);
   const [seen, setSeen] = useState<PlatformProvider[] | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [restoreNoticeClosed, setRestoreNoticeClosed] = useState(false);
@@ -137,7 +127,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
         synced.current = restoredFiles;
         // Restoring only fills what's still empty, so a file dropped in the
         // moment before the draft loaded isn't replaced by an older one.
-        setFilesState((prev) => {
+        setFiles((prev) => {
           const merged = { ...prev };
           for (const role of ROLES) merged[role] = prev[role] ?? restoredFiles[role];
           return merged;
@@ -145,7 +135,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
         if (draft.meta) {
           const { targets: savedTargets, ...fields } = draft.meta;
           setMeta((prev) => (prev === emptyMeta ? { ...emptyMeta, ...fields } : prev));
-          setTargetsState((prev) => prev ?? savedTargets);
+          setTargets((prev) => prev ?? savedTargets);
         }
       })
       .catch(() => {
@@ -156,15 +146,6 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
-
-  const setFiles = useCallback((update: (prev: PendingFiles) => PendingFiles) => {
-    setFilesState(update);
-  }, []);
-
-  const setTargets = useCallback(
-    (update: (prev: PlatformProvider[] | null) => PlatformProvider[]) => setTargetsState(update),
-    [],
-  );
 
   // Mirror slot changes to disk: a new File is copied in, an emptied slot removed.
   useEffect(() => {
@@ -201,7 +182,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   }, [meta, targets, restored, enqueue]);
 
   const resolveFiles = useCallback(async () => {
-    const out = {} as Record<FileRole, File | null>;
+    const out = {} as Record<DraftRole, File | null>;
     await Promise.all(
       ROLES.map(async (role) => {
         const f = files[role];
@@ -213,7 +194,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => {
     synced.current = emptyFiles;
-    setFilesState(emptyFiles);
+    setFiles(emptyFiles);
     setMeta(emptyMeta);
     setSaveError(null);
     if (IS_DESKTOP) enqueue(() => api.draft.clear());

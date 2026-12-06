@@ -131,13 +131,7 @@ async def create_upload(
     except HTTPException:
         # save_upload already raised an HTTP-friendly error (size/extension etc.).
         # Roll back any files that did save before the failure, drop the job.
-        for path in (
-            job.storage_path,
-            job.tagged_storage_path,
-            job.stems_storage_path,
-            job.artwork_storage_path,
-            job.video_storage_path,
-        ):
+        for path in job.stored_paths():
             remove_upload(path)
         await db.delete(job)
         await db.commit()
@@ -258,13 +252,7 @@ async def delete_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Non
     if job is None or job.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     # Clean up every file the job owns — not just the master.
-    for path in (
-        job.storage_path,
-        job.tagged_storage_path,
-        job.stems_storage_path,
-        job.artwork_storage_path,
-        job.video_storage_path,
-    ):
+    for path in job.stored_paths():
         remove_upload(path)
     await db.delete(job)
     await db.commit()
