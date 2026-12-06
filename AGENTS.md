@@ -143,7 +143,9 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 - **App look:** soft material, light and dark. Surfaces are raised
   (`bg-raised shadow-raised`: cards, buttons) or sunken (`bg-sunken
   shadow-pressed`: inputs, wells, toggle groups), with crisp 1-2px shadows.
-  No gradients, blur or glow. The one accent is the logo lilac (`lilac`, and
+  No gradients, blur or glow. Reuse the shared pieces: `focus-ring` (keyboard
+  focus), `fieldClass` from `ui/input.tsx` (selects, textareas), `ICON_STROKE`
+  from `lib/utils.ts` and `<BarPopover>` from `page-bar.tsx`. The one accent is the logo lilac (`lilac`, and
   `lilac-ink` for lilac text), used for focus, selection, progress, the active
   nav item and a screen's one primary button. Other colour only means state
   (done, working, error). Don't add colour for decoration.

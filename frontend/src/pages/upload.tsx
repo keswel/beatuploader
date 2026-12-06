@@ -18,13 +18,13 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PageBar } from "@/components/page-bar";
+import { Input, fieldClass } from "@/components/ui/input";
+import { BarPopover, PageBar } from "@/components/page-bar";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { useConnectPlatform } from "@/components/connect-platform";
-import { cn, formatBytes } from "@/lib/utils";
+import { cn, formatBytes, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import type { LicenseType, PlatformOut, PlatformProvider, UploadOut } from "@/lib/types";
@@ -478,12 +478,12 @@ export function UploadPage() {
               if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
             }}
             className={cn(
-              "flex min-w-0 cursor-pointer items-center gap-3 rounded-xl bg-sunken p-3 shadow-pressed outline-offset-0 transition-[outline-color] duration-200 hover:outline-2 hover:outline-lilac/50 focus-visible:outline-2 focus-visible:outline-lilac/70",
+              "flex min-w-0 cursor-pointer items-center gap-3 rounded-xl bg-sunken p-3 shadow-pressed outline-offset-0 transition-[outline-color] duration-200 hover:outline-2 hover:outline-lilac/50 focus-ring",
               dragOver && "outline-2 outline-lilac/80",
             )}
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-raised shadow-raised">
-              <UploadCloud className="h-4 w-4" strokeWidth={2.25} />
+              <UploadCloud className="h-4 w-4" {...ICON_STROKE} />
             </span>
             <span className="min-w-0">
               <span className="block text-[13.5px] font-semibold leading-tight">
@@ -513,13 +513,13 @@ export function UploadPage() {
               onClick={renderFromFl}
               disabled={flRender?.state === "rendering"}
               title={`Render MP3, WAV and stems from a project in ${flStudio.name ?? "FL Studio"}`}
-              className="group flex min-w-0 items-center gap-3 rounded-xl bg-raised p-3 text-left shadow-raised-hi transition-[box-shadow,transform] duration-150 ease-out-spring hover:outline-2 hover:outline-lilac/45 active:translate-y-px active:shadow-pressed focus-visible:outline-2 focus-visible:outline-lilac/70 disabled:cursor-progress"
+              className="group flex min-w-0 items-center gap-3 rounded-xl bg-raised p-3 text-left shadow-raised-hi transition-[box-shadow,transform] duration-150 ease-out-spring hover:outline-2 hover:outline-lilac/45 active:translate-y-px active:shadow-pressed focus-ring disabled:cursor-progress"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lilac text-on-lilac shadow-lilac">
                 {flRender?.state === "rendering" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.25} />
+                  <Loader2 className="h-4 w-4 animate-spin" {...ICON_STROKE} />
                 ) : (
-                  <AudioLines className="h-4 w-4" strokeWidth={2.25} />
+                  <AudioLines className="h-4 w-4" {...ICON_STROKE} />
                 )}
               </span>
               <span className="min-w-0 flex-1">
@@ -541,7 +541,7 @@ export function UploadPage() {
               </span>
               <ArrowRight
                 className="h-4 w-4 shrink-0 text-zinc-600 transition-transform duration-200 group-hover:translate-x-0.5"
-                strokeWidth={2.25}
+                {...ICON_STROKE}
               />
             </button>
           )}
@@ -717,7 +717,7 @@ export function UploadPage() {
                     onChange={(e) =>
                       setMeta({ ...meta, license_type: e.target.value as LicenseType })
                     }
-                    className="flex h-9 w-full appearance-none rounded-[9px] bg-sunken pl-3 pr-8 text-sm text-foreground shadow-pressed outline-offset-0 focus-visible:outline-2 focus-visible:outline-lilac/70"
+                    className={cn("flex h-9 w-full appearance-none pl-3 pr-8", fieldClass)}
                   >
                     {LICENSE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -751,7 +751,7 @@ export function UploadPage() {
                 value={meta.description}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
                 rows={3}
-                className="flex w-full resize-y rounded-[9px] bg-sunken px-3 py-2 text-sm text-foreground shadow-pressed outline-offset-0 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-lilac/70"
+                className={cn("flex w-full resize-y px-3 py-2", fieldClass)}
               />
             </Field>
             {SHOW_UNFINISHED && (
@@ -799,54 +799,47 @@ export function UploadPage() {
               </div>
             </div>
             <div className="relative shrink-0">
-              <AnimatePresence>
-                {(showFlags || submitError) && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
-                    className="absolute bottom-[calc(100%+12px)] right-0 z-30 w-64 rounded-xl bg-raised p-2.5 shadow-pop"
-                  >
-                    {submitError ? (
-                      <div className="flex items-start gap-2 px-1 text-[13px] text-red-400">
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0 flex-1">{submitError}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSubmitError(null)}
-                          aria-label="Dismiss"
-                          className="shrink-0 text-zinc-500 hover:text-foreground"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="mx-1.5 mb-1 text-[11.5px] font-semibold text-zinc-500">
-                          Before you upload
-                        </div>
-                        <ul>
-                          {problems.map((p) => (
-                            <li key={p.go}>
-                              <button
-                                type="button"
-                                onClick={() => goTo(p.go)}
-                                className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] transition-colors hover:bg-sunken"
-                              >
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-                                {p.text}
-                                <ArrowRight className="ml-auto h-3 w-3 text-zinc-600" />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                    <span className="absolute -bottom-[5px] right-8 h-2.5 w-2.5 rotate-45 bg-raised" />
-                  </motion.div>
+              <BarPopover
+                open={showFlags || !!submitError}
+                className="bottom-[calc(100%+12px)] right-0 w-64 rounded-xl p-2.5"
+              >
+                {submitError ? (
+                  <div className="flex items-start gap-2 px-1 text-[13px] text-red-400">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1">{submitError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSubmitError(null)}
+                      aria-label="Dismiss"
+                      className="shrink-0 text-zinc-500 hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mx-1.5 mb-1 text-[11.5px] font-semibold text-zinc-500">
+                      Before you upload
+                    </div>
+                    <ul>
+                      {problems.map((p) => (
+                        <li key={p.go}>
+                          <button
+                            type="button"
+                            onClick={() => goTo(p.go)}
+                            className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] transition-colors hover:bg-sunken"
+                          >
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                            {p.text}
+                            <ArrowRight className="ml-auto h-3 w-3 text-zinc-600" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
-              </AnimatePresence>
+                <span className="absolute -bottom-[5px] right-8 h-2.5 w-2.5 rotate-45 bg-raised" />
+              </BarPopover>
               <UploadButton
                 count={targets.length}
                 pending={createUpload.isPending}
@@ -952,7 +945,7 @@ function TargetToggle({
           type="button"
           onClick={() => void connect()}
           disabled={connecting}
-          className="flex h-[34px] items-center gap-2 rounded-[9px] border border-dashed border-zinc-700 px-3 text-[13px] font-medium text-zinc-500 transition-colors hover:border-zinc-500 hover:text-foreground focus-visible:outline-2 focus-visible:outline-lilac/70"
+          className="flex h-[34px] items-center gap-2 rounded-[9px] border border-dashed border-zinc-700 px-3 text-[13px] font-medium text-zinc-500 transition-colors hover:border-zinc-500 hover:text-foreground focus-ring"
         >
           {connecting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -972,7 +965,7 @@ function TargetToggle({
       aria-pressed={selected}
       onClick={onToggle}
       className={cn(
-        "flex h-[34px] items-center gap-2.5 rounded-[9px] px-3 text-[13.5px] font-medium transition-[background-color,box-shadow,color] duration-200 ease-out-spring focus-visible:outline-2 focus-visible:outline-lilac/70",
+        "flex h-[34px] items-center gap-2.5 rounded-[9px] px-3 text-[13.5px] font-medium transition-[background-color,box-shadow,color] duration-200 ease-out-spring focus-ring",
         selected ? "bg-raised text-foreground shadow-raised" : "text-zinc-500 hover:text-foreground",
       )}
     >
@@ -1021,17 +1014,17 @@ function UploadButton({
       animate={shake ? { x: [0, -4, 4, -2, 0] } : undefined}
       key={shake}
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
-      className="group flex h-[42px] items-center gap-2.5 whitespace-nowrap rounded-[10px] bg-lilac pl-1.5 pr-4 text-sm font-semibold text-on-lilac shadow-lilac transition-[box-shadow,transform,filter] duration-150 ease-out-spring hover:brightness-105 active:translate-y-px active:shadow-lilac-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac/70"
+      className="group flex h-[42px] items-center gap-2.5 whitespace-nowrap rounded-[10px] bg-lilac pl-1.5 pr-4 text-sm font-semibold text-on-lilac shadow-lilac transition-[box-shadow,transform,filter] duration-150 ease-out-spring hover:brightness-105 active:translate-y-px active:shadow-lilac-pressed focus-ring focus-visible:outline-offset-2"
     >
       {/* Duotone: the icon sits in a deeper lilac well and the count in a
           pressed chip, so the face has layers instead of one flat fill. */}
       <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[7px] bg-lilac-deep text-on-lilac-deep shadow-[inset_0_1px_2px_rgb(30_10_60/0.35),0_1px_0_rgb(255_255_255/0.35)] transition-[filter] duration-150 group-hover:brightness-95">
         {pending ? (
-          <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.25} />
+          <Loader2 className="h-4 w-4 animate-spin" {...ICON_STROKE} />
         ) : sent ? (
           <Check className="h-4 w-4" strokeWidth={2.5} />
         ) : (
-          <UploadCloud className="h-4 w-4" strokeWidth={2.25} />
+          <UploadCloud className="h-4 w-4" {...ICON_STROKE} />
         )}
       </span>
       <span>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { BarPopover } from "@/components/page-bar";
 import { PROVIDER_LABEL, UploadJobRow } from "@/components/upload-job-row";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -74,7 +74,7 @@ export function UploadQueue({ jobs }: { jobs: UploadOut[] }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className={cn(
-          "flex h-10 max-w-full items-center gap-2.5 rounded-[10px] pl-2.5 pr-3 text-left transition-[background-color,box-shadow] duration-150 hover:bg-raised hover:shadow-raised focus-visible:outline-2 focus-visible:outline-lilac/70",
+          "flex h-10 max-w-full items-center gap-2.5 rounded-[10px] pl-2.5 pr-3 text-left transition-[background-color,box-shadow] duration-150 hover:bg-raised hover:shadow-raised focus-ring",
           open && "bg-raised shadow-raised",
         )}
       >
@@ -99,39 +99,32 @@ export function UploadQueue({ jobs }: { jobs: UploadOut[] }) {
         )}
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
-            className="absolute bottom-[calc(100%+10px)] left-0 z-30 w-[min(460px,calc(100vw-7rem))] overflow-hidden rounded-2xl bg-raised shadow-pop"
+      <BarPopover
+        open={open}
+        className="bottom-[calc(100%+10px)] left-0 w-[min(460px,calc(100vw-7rem))] overflow-hidden rounded-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-hair px-4 py-2.5">
+          <div className="text-sm font-medium">Recent uploads</div>
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1 text-xs text-zinc-500 transition-colors hover:text-foreground"
           >
-            <div className="flex items-center justify-between border-b border-hair px-4 py-2.5">
-              <div className="text-sm font-medium">Recent uploads</div>
-              <Link
-                to="/dashboard"
-                className="inline-flex items-center gap-1 text-xs text-zinc-500 transition-colors hover:text-foreground"
-              >
-                All uploads
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-            <div className="max-h-[50vh] divide-y divide-hair overflow-y-auto">
-              {recent.map((job) => (
-                <UploadJobRow
-                  key={job.id}
-                  job={job}
-                  onRemove={() => deleteUpload.mutate(job.id)}
-                  onRetry={() => retryUpload.mutate(job.id)}
-                  retrying={retryUpload.isPending && retryUpload.variables === job.id}
-                />
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            All uploads
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <div className="max-h-[50vh] divide-y divide-hair overflow-y-auto">
+          {recent.map((job) => (
+            <UploadJobRow
+              key={job.id}
+              job={job}
+              onRemove={() => deleteUpload.mutate(job.id)}
+              onRetry={() => retryUpload.mutate(job.id)}
+              retrying={retryUpload.isPending && retryUpload.variables === job.id}
+            />
+          ))}
+        </div>
+      </BarPopover>
     </div>
   );
 }

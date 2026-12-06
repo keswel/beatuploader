@@ -6,6 +6,11 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /** Avatar initials: "Lil Tecca" → "LT", "producer" → "PR". */
+// Lucide draws on a 24px grid, so at 16px (h-4) its default stroke of 2 is
+// ~1.33px and lands between pixels. 2.25 on that grid is 1.5px, which reads
+// crisper. (absoluteStrokeWidth would key off the size prop, not the class.)
+export const ICON_STROKE = { strokeWidth: 2.25 } as const;
+
 export function initials(name: string | undefined): string {
   if (!name) return "??";
   const words = name.trim().split(/\s+/);
