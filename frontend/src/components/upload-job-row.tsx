@@ -72,6 +72,13 @@ export function UploadJobRow({
   onRetry: () => void;
   retrying: boolean;
 }) {
+  // Retry re-runs only these; platforms that already have the beat keep it.
+  const failed = Object.entries(job.targets)
+    .filter(([, t]) => t.status === "failed")
+    .map(([provider]) => PROVIDER_LABEL[provider] ?? provider);
+
+  const canRetry = failed.length > 0 && (job.status === "failed" || job.status === "done");
+
   const statusBadge = {
     queued: <Badge variant="outline">Queued</Badge>,
     uploading: (
@@ -131,21 +138,23 @@ export function UploadJobRow({
       {/* On narrow screens the action cluster wraps to a new row under the filename
           instead of crushing against it. ml-auto pushes it right when wrapped. */}
       <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
-        {statusBadge}
-        {(job.status === "failed" || job.status === "done") && (
+        {/* A job with a failed platform shows what to do about it, not "Done". */}
+        {canRetry ? null : statusBadge}
+        {canRetry && (
           <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            variant="secondary"
+            size="sm"
+            className="h-7 gap-1.5 px-2.5"
             onClick={onRetry}
             disabled={retrying}
-            title="Retry with the same files and metadata"
+            title={`Upload to ${failed.join(" and ")} again. Platforms that worked aren't touched.`}
           >
             {retrying ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <RotateCcw className="h-3.5 w-3.5" />
             )}
+            Retry {failed.length === 1 ? failed[0] : "failed"}
           </Button>
         )}
         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRemove}>

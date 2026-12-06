@@ -60,7 +60,15 @@ updater.
 **Local mode** (`LOCAL_MODE=true`, set by `app/desktop.py`;
 `config._apply_local_mode`):
 - Data lives in `%APPDATA%\Beatuploader\`: `beatuploader.db` (SQLite),
-  `storage/`, `logs/backend.log`. Alembic migrates on every boot.
+  `storage/`, `logs/backend.log`, the Upload draft (`draft/`) and UI prefs
+  (`prefs.json`). Alembic migrates on every boot.
+- **The page's own storage doesn't survive a restart.** The shell picks a new
+  port every launch, so `localStorage`/IndexedDB start empty each time.
+  Anything the producer expects to persist goes through `api/local_state.py`
+  (`/api/draft`, `/api/prefs`; local mode only), which writes files in the
+  data folder via temp-file-and-rename. Saved prefs are injected into
+  `index.html` as `<meta>` tags, so the first paint is already in the right
+  theme.
 - The Fernet key for platform tokens is in **Windows Credential Manager**
   (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a file
   fallback only if the vault is unavailable.
@@ -187,12 +195,20 @@ the tagged MP3.
 3. Each connector reports `progress_cb(pct, detail)`. The callback hops back
    to the event loop and commits only when the percentage moves a whole point
    or the detail line changes. `job.progress` averages all targets.
-4. Any success creates a `Beat`; returned session data is re-encrypted onto
-   the connection.
+4. Any success creates a `Beat` (a retry updates the job's existing one);
+   returned session data is re-encrypted onto the connection. Once **every**
+   platform has the beat, the job's stored audio, stems and video are
+   deleted (nothing will retry them); the cover art stays for the upload
+   list. While any platform has failed, everything is kept.
    The upload's description (or the Settings template) is the **YouTube**
    description: `meta.description` is set for YouTube only, rendered after
    BeatStars so `{beatstars_link}` can resolve.
 5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
+6. **Retry re-runs only the platforms that failed.** `POST
+   /api/uploads/{id}/retry` resets failed targets to queued and leaves done
+   ones (with their `external_id`/`public_url`) alone; the worker skips done
+   targets, so a beat is never published twice, and a done BeatStars target
+   still fills `{beatstars_link}`. Nothing failed → 409.
 
 ## FL Studio render (desktop)
 
@@ -258,11 +274,23 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   (`components/connect-platform.tsx`). When FL Studio is installed, "Render
   from FL Studio" sits beside the drop zone and names the open project
   (polling `GET /fl-studio/open` every 4 s).
+- **The Upload form is a draft that can't be lost.** `lib/upload-draft.tsx`
+  owns it above the routes (switching pages keeps it) and mirrors every
+  change to `/api/draft` (closing the app, a reload or a crash keeps it):
+  each added file is copied into the data folder, fields save 400 ms after
+  typing stops. On launch the draft is restored; restored files stay on disk
+  and are read back only when Upload is pressed. Starting the upload clears
+  it. If a copy fails, the page says the file wouldn't survive a restart.
+  Restored files are marked "Saved copy · <time>", with a notice to drop
+  re-exported files in, so an old export isn't uploaded by mistake.
+- **Re-uploads are confirmed.** If the title matches an earlier upload that
+  reached any platform (`UploadOut.title`, from `payload_json`), Upload asks
+  first: it would make a second listing and video, not replace them.
 - **Navigation** is a 64px icon rail (`components/sidebar.tsx`) with the
   light/dark toggle at its foot.
 - **Looks:** the app is soft material, light or dark, with a lilac accent
   (see `AGENTS.md`). `lib/theme.ts` follows Windows' setting until the
-  producer picks one, then remembers it in `localStorage`. The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
+  producer picks one, then saves it through `/api/prefs`. The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
   `components/site-chrome.tsx`, skies generated in `lib/collage-sky.ts`). The
   brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave
   on a rounded dark tile (`desktop/src-tauri/app-icon.svg`, see

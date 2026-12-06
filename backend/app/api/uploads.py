@@ -14,7 +14,7 @@ from sqlalchemy import desc, select
 from app.deps import CurrentUser, DbSession
 from app.models.upload import UploadJob, UploadStatus
 from app.schemas.upload import UploadCreate, UploadOut
-from app.services.jobs import start_job
+from app.services.jobs import _overall_progress, start_job
 from app.services.storage import remove_upload, save_upload
 
 log = logging.getLogger(__name__)
@@ -25,6 +25,7 @@ def _serialize(job: UploadJob) -> UploadOut:
     """Convert UploadJob → UploadOut, deriving fields that aren't on the model."""
     out = UploadOut.model_validate(job)
     out.has_artwork = bool(job.artwork_storage_path)
+    out.title = (job.payload_json or {}).get("title")
     return out
 
 
@@ -200,11 +201,11 @@ async def get_artwork(upload_id: int, user: CurrentUser, db: DbSession):
 
 @router.post("/{upload_id}/retry", response_model=UploadOut)
 async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> UploadOut:
-    """Re-run a failed (or done) job with the same files and metadata.
+    """Re-run the platforms that failed, with the same files and metadata.
 
-    Resets status + per-target state, then spawns the worker again. The stored
-    `payload_json` provides title/tags/bpm/etc. so the client doesn't need to
-    resend anything.
+    Platforms that already succeeded keep their result and aren't uploaded
+    again (that would publish the beat twice). The stored `payload_json`
+    provides title/tags/bpm/etc. so the client doesn't need to resend anything.
     """
     job = await db.get(UploadJob, upload_id)
     if job is None or job.user_id != user.id:
@@ -219,15 +220,21 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No stored payload to retry from (job created before retry was supported)",
         )
+    targets = dict(job.targets or {})
+    failed = [p for p, t in targets.items() if (t or {}).get("status") != "done"]
+    if not failed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Every platform already has this upload",
+        )
 
-    # Reset state
+    # Reset only what's being retried; finished platforms keep their result.
+    for provider in failed:
+        targets[provider] = {"status": "queued", "progress": 0}
+    job.targets = targets
     job.status = UploadStatus.queued
     job.error = None
-    job.progress = 0
-    job.targets = {
-        provider: {"status": "queued", "progress": 0}
-        for provider in (job.targets or {}).keys()
-    }
+    job.progress = _overall_progress(targets)
     await db.commit()
     await db.refresh(job)
 

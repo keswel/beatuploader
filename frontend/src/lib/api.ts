@@ -1,5 +1,9 @@
 import type {
   BeatOut,
+  DraftFileOut,
+  DraftMeta,
+  DraftOut,
+  DraftRole,
   FlFileRole,
   FlOpenOut,
   FlRenderCreate,
@@ -7,6 +11,7 @@ import type {
   FlStudioOut,
   PlatformOut,
   PlatformProvider,
+  Prefs,
   Token,
   UploadCreate,
   UploadFiles,
@@ -247,6 +252,31 @@ export const api = {
       if (!res.ok) throw new ApiError(res.status, "Couldn't load the rendered file");
       return new File([await res.blob()], name);
     },
+  },
+  /** Desktop: the Upload draft, kept in the data folder across restarts. */
+  draft: {
+    get: () => request<DraftOut>("/draft"),
+    putMeta: (meta: DraftMeta) =>
+      request<void>("/draft/meta", { method: "PUT", body: JSON.stringify(meta) }),
+    putFile: (role: DraftRole, file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return request<DraftFileOut>(`/draft/files/${role}`, { method: "PUT", body: form });
+    },
+    deleteFile: (role: DraftRole) =>
+      request<void>(`/draft/files/${role}`, { method: "DELETE" }),
+    clear: () => request<void>("/draft", { method: "DELETE" }),
+    /** A saved slot's file, as a File the upload request can send. */
+    file: async (role: DraftRole, name: string): Promise<File> => {
+      const res = await fetch(`${API_BASE}/draft/files/${role}`, { headers: authHeaders() });
+      if (!res.ok) throw new ApiError(res.status, `Couldn't load ${name} from the draft`);
+      return new File([await res.blob()], name);
+    },
+  },
+  /** Desktop: theme and dismissed notices, kept across restarts. */
+  prefs: {
+    update: (prefs: Partial<Prefs>) =>
+      request<Prefs>("/prefs", { method: "PATCH", body: JSON.stringify(prefs) }),
   },
   library: {
     list: (params: { q?: string; limit?: number; offset?: number } = {}) => {

@@ -136,6 +136,10 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 - Don't show controls that don't work yet. Gate them on `SHOW_UNFINISHED`
   (also `lib/target.ts`, `false` during the beta). When a feature works,
   delete its gate.
+- **Desktop: never keep anything that must survive a restart in
+  `localStorage` or IndexedDB.** The app gets a new port, so a new empty
+  storage, every launch. Use `/api/draft` or `/api/prefs` (see
+  `ARCHITECTURE.md`, Local mode).
 - Use `useAuth()` for the user; don't pass the user through props. Use
   `<AuthedImage>` for images behind auth.
 - Import animation from `motion/react` (not framer-motion). Keep the
