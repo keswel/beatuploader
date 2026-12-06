@@ -1,5 +1,9 @@
 import type {
   BeatOut,
+  DraftFileOut,
+  DraftMeta,
+  DraftOut,
+  DraftRole,
   FlFileRole,
   FlOpenOut,
   FlRenderCreate,
@@ -7,6 +11,7 @@ import type {
   FlStudioOut,
   PlatformOut,
   PlatformProvider,
+  Prefs,
   Token,
   UploadCreate,
   UploadFiles,
@@ -60,6 +65,13 @@ export class ApiError extends Error {
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+}
+
+/** Downloads a backend file as a File named `name`, ready to put in a slot. */
+async function fetchFile(path: string, name: string, failure: string): Promise<File> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, failure);
+  return new File([await res.blob()], name);
 }
 
 async function request<T>(
@@ -240,13 +252,30 @@ export const api = {
       }),
     getRender: (id: string) => request<FlRenderOut>(`/fl-studio/renders/${id}`),
     /** A finished render's file, as a File the Upload page can put in a slot. */
-    file: async (id: string, role: FlFileRole, name: string): Promise<File> => {
-      const res = await fetch(`${API_BASE}/fl-studio/renders/${id}/files/${role}`, {
-        headers: authHeaders(),
-      });
-      if (!res.ok) throw new ApiError(res.status, "Couldn't load the rendered file");
-      return new File([await res.blob()], name);
+    file: (id: string, role: FlFileRole, name: string) =>
+      fetchFile(`/fl-studio/renders/${id}/files/${role}`, name, "Couldn't load the rendered file"),
+  },
+  /** Desktop: the Upload draft, kept in the data folder across restarts. */
+  draft: {
+    get: () => request<DraftOut>("/draft"),
+    putMeta: (meta: DraftMeta) =>
+      request<void>("/draft/meta", { method: "PUT", body: JSON.stringify(meta) }),
+    putFile: (role: DraftRole, file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return request<DraftFileOut>(`/draft/files/${role}`, { method: "PUT", body: form });
     },
+    deleteFile: (role: DraftRole) =>
+      request<void>(`/draft/files/${role}`, { method: "DELETE" }),
+    clear: () => request<void>("/draft", { method: "DELETE" }),
+    /** A saved slot's file, as a File the upload request can send. */
+    file: (role: DraftRole, name: string) =>
+      fetchFile(`/draft/files/${role}`, name, `Couldn't load ${name} from the draft`),
+  },
+  /** Desktop: theme and dismissed notices, kept across restarts. */
+  prefs: {
+    update: (prefs: Partial<Prefs>) =>
+      request<Prefs>("/prefs", { method: "PATCH", body: JSON.stringify(prefs) }),
   },
   library: {
     list: (params: { q?: string; limit?: number; offset?: number } = {}) => {

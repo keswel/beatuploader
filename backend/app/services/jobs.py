@@ -15,6 +15,7 @@ from app.models.user import User
 from app.schemas.upload import UploadCreate
 from app.services.platforms import get_connector
 from app.services.platforms.base import BeatMetadata, PlatformSessionExpired
+from app.services.storage import remove_upload
 
 log = logging.getLogger(__name__)
 
@@ -163,6 +164,17 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
         ordered_providers = sorted(targets.keys(), key=_target_sort_key)
         for provider_str in ordered_providers:
             provider = PlatformProvider(provider_str)
+            # A retry only re-runs what failed: a platform that already has the
+            # beat keeps its result (uploading again would publish it twice),
+            # and its link still fills {beatstars_link}.
+            previous = targets.get(provider_str) or {}
+            if previous.get("status") == "done":
+                platform_statuses[provider_str] = BeatPlatformStatus.live
+                any_succeeded = True
+                if provider == PlatformProvider.beatstars and previous.get("public_url"):
+                    beatstars_url = previous["public_url"]
+                continue
+
             connector = get_connector(provider)
 
             # Find the user's connection for this provider
@@ -316,8 +328,26 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             job.status = UploadStatus.failed
             job.error = "All targets failed"
 
-        # Create a Beat record so it shows in Library
-        if any_succeeded:
+        # Every platform has the beat, so nothing will retry it: drop the job's
+        # stored copies (stems and masters add up fast across re-exports).
+        # The cover art stays; it's small and the upload list shows it.
+        if any_succeeded and not any_failed:
+            for role, column in UploadJob.FILE_COLUMNS.items():
+                if role == "artwork":
+                    continue
+                try:
+                    remove_upload(getattr(job, column))
+                except OSError:
+                    log.warning("Couldn't remove a stored file for job %s", job_id)
+                    continue
+                setattr(job, column, None)
+
+        # Create a Beat record so it shows in Library. A retry updates the one
+        # the first run made instead of adding the beat to the Library twice.
+        existing_beat = await db.get(Beat, job.beat_id) if job.beat_id else None
+        if existing_beat is not None:
+            existing_beat.platform_statuses = dict(platform_statuses)
+        elif any_succeeded:
             beat = Beat(
                 user_id=user_id,
                 title=meta.title,

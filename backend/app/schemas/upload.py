@@ -38,3 +38,6 @@ class UploadOut(BaseModel):
     # Set by the API layer when the job has cover art on disk. Lets the client
     # construct the thumbnail URL: GET /api/uploads/{id}/artwork
     has_artwork: bool = False
+    # The title it was uploaded as (from the stored request), so the Upload
+    # page can warn before the same beat goes up twice.
+    title: str | None = None

@@ -25,7 +25,7 @@ def storage_root() -> Path:
     return root
 
 
-def _validate(file: UploadFile, role: str) -> None:
+def validate_upload(file: UploadFile, role: str) -> None:
     limit, allowed = ROLE_LIMITS.get(role, (0, frozenset()))
     name = (file.filename or "").lower()
     ext = "." + name.rsplit(".", 1)[-1] if "." in name else ""
@@ -49,6 +49,14 @@ def _validate(file: UploadFile, role: str) -> None:
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
+def safe_filename(filename: str) -> str:
+    """The producer's file name, minus any folders and what Windows refuses."""
+    # Last path segment by either slash (not Path.name: on Windows "a:b" reads
+    # as a drive), then only the characters Windows refuses are dropped.
+    base = re.split(r"[\\/]", filename)[-1]
+    return _FORBIDDEN.sub("", base).strip().rstrip(". ") or "upload.bin"
+
+
 def upload_path(user_id: int, job_id: int, filename: str, role: str = "master") -> Path:
     """Where a job's file is stored: ``<user>/<job>/<role>/<the producer's name>``.
 
@@ -56,10 +64,7 @@ def upload_path(user_id: int, job_id: int, filename: str, role: str = "master") 
     connectors upload under the stored file's name, and BeatStars shows it to
     buyers. The role folder keeps one job's files from colliding.
     """
-    # Last path segment by either slash (not Path.name: on Windows "a:b" reads
-    # as a drive), then only the characters Windows refuses are dropped.
-    base = re.split(r"[\\/]", filename)[-1]
-    name = _FORBIDDEN.sub("", base).strip().rstrip(". ") or "upload.bin"
+    name = safe_filename(filename)
     role_dir = storage_root() / str(user_id) / str(job_id) / role
     role_dir.mkdir(parents=True, exist_ok=True)
     return role_dir / name
@@ -77,10 +82,16 @@ async def save_upload(
     while streaming. If the stream exceeds the limit, the partial file is
     deleted before raising.
     """
-    _validate(file, role)
-    limit = ROLE_LIMITS[role][0]
-
+    validate_upload(file, role)
     target = upload_path(user_id, job_id, file.filename or "upload.bin", role=role)
+    written = await write_limited(file, target, role)
+    return target, written
+
+
+async def write_limited(file: UploadFile, target: Path, role: str) -> int:
+    """Stream ``file`` to ``target`` under the role's byte limit; returns bytes
+    written. A partial file is deleted before any error propagates."""
+    limit = ROLE_LIMITS[role][0]
     written = 0
     try:
         async with aiofiles.open(target, "wb") as out:
@@ -103,7 +114,7 @@ async def save_upload(
             except OSError:
                 pass
         raise
-    return target, written
+    return written
 
 
 def remove_upload(path: str | None) -> None:

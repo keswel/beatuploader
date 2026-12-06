@@ -213,11 +213,20 @@ async def health_ready() -> dict:
 
 if settings.local_mode and settings.frontend_dist_dir:
     _dist = Path(settings.frontend_dist_dir).resolve()
-    _index_html = (_dist / "index.html").read_text(encoding="utf-8").replace(
-        "</head>",
-        f'<meta name="beatuploader-session" content="{settings.local_session_token}"></head>',
-        1,
-    )
+    _index_html = (_dist / "index.html").read_text(encoding="utf-8")
+
+    def _desktop_index() -> str:
+        """index.html with the session token and the saved prefs, so the page
+        starts in the producer's theme instead of flashing the default."""
+        from app.services.local_state import read_prefs
+
+        prefs = read_prefs()
+        tags = f'<meta name="beatuploader-session" content="{settings.local_session_token}">'
+        if prefs.theme:
+            tags += f'<meta name="beatuploader-theme" content="{prefs.theme}">'
+        if prefs.dev_notice_dismissed:
+            tags += '<meta name="beatuploader-dev-notice" content="dismissed">'
+        return _index_html.replace("</head>", tags + "</head>", 1)
 
     @app.get("/{path:path}", include_in_schema=False)
     async def desktop_frontend(path: str):
@@ -229,4 +238,4 @@ if settings.local_mode and settings.frontend_dist_dir:
             candidate = (_dist / path).resolve()
             if candidate.is_file() and candidate.is_relative_to(_dist):
                 return FileResponse(candidate)
-        return HTMLResponse(_index_html, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(_desktop_index(), headers={"Cache-Control": "no-store"})

@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, Sparkles, X } from "lucide-react";
+import { api } from "@/lib/api";
 
 const CONTACT_EMAIL = "hello@beatuploader.app";
-const DISMISS_KEY = "beatuploader.dev-notice-dismissed";
+// Saved by the local backend (localStorage starts empty every launch, since
+// the app gets a new port) and injected into index.html.
+const DISMISSED_AT_LAUNCH =
+  document.querySelector<HTMLMetaElement>('meta[name="beatuploader-dev-notice"]')?.content ===
+  "dismissed";
 
 /**
  * Desktop: a friendly heads-up that the app is early, with where to report
@@ -11,9 +16,7 @@ const DISMISS_KEY = "beatuploader.dev-notice-dismissed";
  * reach a mail client from inside the app's webview.
  */
 export function DevNotice() {
-  const [dismissed, setDismissed] = useState<boolean>(
-    () => localStorage.getItem(DISMISS_KEY) === "1",
-  );
+  const [dismissed, setDismissed] = useState(DISMISSED_AT_LAUNCH);
   const [copied, setCopied] = useState(false);
 
   const copyAddress = async () => {
@@ -27,8 +30,10 @@ export function DevNotice() {
   };
 
   const dismiss = () => {
-    localStorage.setItem(DISMISS_KEY, "1");
     setDismissed(true);
+    api.prefs.update({ dev_notice_dismissed: true }).catch(() => {
+      // Not saved: it shows again next launch.
+    });
   };
 
   return (

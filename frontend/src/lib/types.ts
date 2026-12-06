@@ -63,6 +63,7 @@ export interface UploadOut {
   created_at: string;
   updated_at: string;
   has_artwork: boolean;
+  title: string | null;
 }
 
 export type LicenseType =
@@ -139,4 +140,36 @@ export interface FlRenderOut {
   status: "rendering" | "done" | "failed";
   message: string;
   files: { role: FlFileRole; name: string; size_bytes: number }[];
+}
+
+// Desktop Upload draft and prefs — app/schemas/local_state.py
+export type DraftRole = "tagged" | "master" | "stems" | "artwork" | "video";
+
+export interface DraftMeta {
+  title: string;
+  tags: string;
+  bpm: string;
+  music_key: string;
+  price: string;
+  license_type: LicenseType;
+  genre: string;
+  description: string;
+  targets: PlatformProvider[];
+}
+
+export interface DraftFileOut {
+  role: DraftRole;
+  name: string;
+  size_bytes: number;
+  saved_at: string;
+}
+
+export interface DraftOut {
+  meta: DraftMeta | null;
+  files: DraftFileOut[];
+}
+
+export interface Prefs {
+  theme: "light" | "dark" | null;
+  dev_notice_dismissed: boolean;
 }

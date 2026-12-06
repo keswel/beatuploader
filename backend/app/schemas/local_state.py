@@ -1,0 +1,46 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.models.platform import PlatformProvider
+
+DraftRole = Literal["tagged", "master", "stems", "artwork", "video"]
+
+
+class DraftMeta(BaseModel):
+    """The Upload form as typed, before validation: BPM is still text, tags
+    still the comma-separated string, so a half-filled form round-trips."""
+
+    title: str = Field(default="", max_length=200)
+    tags: str = Field(default="", max_length=2000)
+    bpm: str = Field(default="", max_length=8)
+    music_key: str = Field(default="", max_length=16)
+    price: str = Field(default="", max_length=16)
+    license_type: str = Field(default="AUTO", max_length=32)
+    genre: str = Field(default="", max_length=64)
+    description: str = Field(default="", max_length=5000)
+    targets: list[PlatformProvider] = Field(default_factory=list, max_length=10)
+
+
+class DraftFileOut(BaseModel):
+    role: DraftRole
+    name: str
+    size_bytes: int
+    # When the copy was made: a re-export after this isn't what's in the slot.
+    saved_at: datetime
+
+
+class DraftOut(BaseModel):
+    meta: DraftMeta | None
+    files: list[DraftFileOut]
+
+
+class PrefsOut(BaseModel):
+    theme: Literal["light", "dark"] | None = None
+    dev_notice_dismissed: bool = False
+
+
+class PrefsUpdate(BaseModel):
+    theme: Literal["light", "dark"] | None = None
+    dev_notice_dismissed: bool | None = None

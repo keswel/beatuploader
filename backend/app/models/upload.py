@@ -50,6 +50,18 @@ class UploadJob(Base):
     # falls back to the primary audio file (which YouTube renders as a black-frame video).
     video_storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
+    # Every column above that points at a stored file, by role.
+    FILE_COLUMNS = {
+        "master": "storage_path",
+        "tagged": "tagged_storage_path",
+        "stems": "stems_storage_path",
+        "artwork": "artwork_storage_path",
+        "video": "video_storage_path",
+    }
+
+    def stored_paths(self) -> list[str | None]:
+        return [getattr(self, column) for column in self.FILE_COLUMNS.values()]
+
     # Per-upload override for the YouTube description. If None, the user's
     # template (User.youtube_description_template) is used, falling back to a
     # built-in BPM/Key blurb.

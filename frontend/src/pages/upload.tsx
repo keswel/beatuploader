@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -24,49 +24,22 @@ import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { useConnectPlatform } from "@/components/connect-platform";
-import { cn, formatBytes, ICON_STROKE } from "@/lib/utils";
+import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
-import type { LicenseType, PlatformOut, PlatformProvider, UploadOut } from "@/lib/types";
-
-type FileRole = "master" | "tagged" | "stems" | "artwork" | "video";
-
-interface PendingFiles {
-  master: File | null;
-  tagged: File | null;
-  stems: File | null;
-  artwork: File | null;
-  video: File | null;
-}
-
-interface Metadata {
-  title: string;
-  tags: string;
-  bpm: string;
-  music_key: string;
-  price: string;
-  license_type: LicenseType;
-  genre: string;
-  description: string;
-}
-
-const emptyFiles: PendingFiles = {
-  master: null,
-  tagged: null,
-  stems: null,
-  artwork: null,
-  video: null,
-};
-const emptyMeta: Metadata = {
-  title: "",
-  tags: "",
-  bpm: "",
-  music_key: "",
-  price: "",
-  license_type: "AUTO",
-  genre: "",
-  description: "",
-};
+import {
+  type DraftFile,
+  isSaved,
+  ROLES,
+  useUploadDraft,
+} from "@/lib/upload-draft";
+import type {
+  DraftRole,
+  LicenseType,
+  PlatformOut,
+  PlatformProvider,
+  UploadOut,
+} from "@/lib/types";
 
 // BeatStars's most common genres. Their input is autocomplete-only — typing
 // something not in their list silently fails to add a chip. Stay on the safe side.
@@ -93,7 +66,7 @@ const COMMON_GENRES = [
   "Jazz",
 ];
 
-function classify(file: File): FileRole | null {
+function classify(file: File): DraftRole | null {
   const name = file.name.toLowerCase();
   if (name.endsWith(".wav") || name.endsWith(".wave") || name.endsWith(".flac")) {
     return "master";
@@ -143,9 +116,29 @@ export function UploadPage() {
   const tagsRef = useRef<HTMLDivElement>(null);
   const targetsRef = useRef<HTMLDivElement>(null);
 
-  const [files, setFiles] = useState<PendingFiles>(emptyFiles);
+  // The form lives in the draft (above the routes, mirrored to disk), so
+  // switching pages or closing the app never loses it.
+  const {
+    files,
+    setFiles,
+    meta,
+    setMeta,
+    restored,
+    targets: chosenTargets,
+    setTargets,
+    seen,
+    setSeen,
+    saveError,
+    restoreNoticeClosed,
+    closeRestoreNotice,
+    resolveFiles,
+    clear: clearDraft,
+  } = useUploadDraft();
+  // Set when the title matches a beat that's already up, until confirmed.
+  const [duplicate, setDuplicate] = useState<UploadOut | null>(null);
+  // A changed title is a different beat; ask again on the next press.
+  useEffect(() => setDuplicate(null), [meta.title]);
   const [dragOver, setDragOver] = useState(false);
-  const [meta, setMeta] = useState<Metadata>(emptyMeta);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [unsorted, setUnsorted] = useState<string[]>([]);
   const [flRender, setFlRender] = useState<{
@@ -201,17 +194,28 @@ export function UploadPage() {
     (p) => SHOW_UNFINISHED || p.configured !== false,
   );
 
-  const [selectedTargets, setSelectedTargets] = useState<PlatformProvider[]>([]);
   const connectedIds = platforms
     .filter((p) => p.status === "connected")
     .map((p) => p.provider);
-  // Connected platforms start selected, including one connected from this page.
-  const [seen, setSeen] = useState<PlatformProvider[]>([]);
-  const newlyConnected = connectedIds.filter((id) => !seen.includes(id));
-  if (newlyConnected.length > 0) {
-    setSeen([...seen, ...newlyConnected]);
-    setSelectedTargets((prev) => [...new Set([...prev, ...newlyConnected])]);
-  }
+  const connectedKey = connectedIds.join(",");
+  // Connected platforms start selected, including one connected from this
+  // page; one the producer deselected stays deselected.
+  useEffect(() => {
+    // Wait for the saved draft, which may already say which platforms to use.
+    if (!allPlatforms || !restored) return;
+    const connected = connectedKey ? (connectedKey.split(",") as PlatformProvider[]) : [];
+    if (seen === null) {
+      setSeen(connected);
+      setTargets((prev) => prev ?? connected);
+      return;
+    }
+    const newlyConnected = connected.filter((id) => !seen.includes(id));
+    if (newlyConnected.length > 0) {
+      setSeen([...seen, ...newlyConnected]);
+      setTargets((prev) => [...new Set([...(prev ?? []), ...newlyConnected])]);
+    }
+  }, [allPlatforms, restored, connectedKey, seen, setSeen, setTargets]);
+  const selectedTargets = chosenTargets ?? [];
 
   const createUpload = useMutation({
     mutationFn: ({
@@ -322,12 +326,13 @@ export function UploadPage() {
   };
 
   const togglePlatform = (id: PlatformProvider) => {
-    setSelectedTargets((prev) =>
-      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
-    );
+    setTargets((prev) => {
+      const current = prev ?? [];
+      return current.includes(id) ? current.filter((p) => p !== id) : [...current, id];
+    });
   };
 
-  const clearRole = (role: FileRole) =>
+  const clearRole = (role: DraftRole) =>
     setFiles((prev) => ({ ...prev, [role]: null }));
 
   const totalBytes =
@@ -382,30 +387,48 @@ export function UploadPage() {
     }
   };
 
-  const startUpload = async () => {
+  const startUpload = async (confirmedDuplicate = false) => {
     setSubmitError(null);
+    setDuplicate(null);
     if (createUpload.isPending) return;
     if (problems.length > 0 || !files.tagged) {
       setFlagged(true);
       setShake((n) => n + 1);
       return;
     }
-    // Primary file for filename/size hints: master if present, else tagged
-    const primary = files.master ?? files.tagged;
+    // Re-exporting and uploading the same beat again makes a second listing
+    // and a second video; make sure that's what the producer wants.
+    if (!confirmedDuplicate) {
+      const title = effectiveTitle(meta.title, files.master ?? files.tagged).toLowerCase();
+      const earlier = serverJobs.find(
+        (j) =>
+          j.title?.trim().toLowerCase() === title &&
+          Object.values(j.targets).some((t) => t.status === "done"),
+      );
+      if (earlier) {
+        setDuplicate(earlier);
+        return;
+      }
+    }
     try {
+      // Files restored from an earlier session are read back from the draft.
+      const ready = await resolveFiles();
+      if (!ready.tagged) return;
+      // Primary file for filename/size hints: master if present, else tagged
+      const primary = ready.master ?? ready.tagged;
       await createUpload.mutateAsync({
         files: {
-          master: files.master ?? undefined,
-          tagged: files.tagged,
-          stems: files.stems ?? undefined,
-          artwork: files.artwork ?? undefined,
-          video: files.video ?? undefined,
+          master: ready.master ?? undefined,
+          tagged: ready.tagged,
+          stems: ready.stems ?? undefined,
+          artwork: ready.artwork ?? undefined,
+          video: ready.video ?? undefined,
         },
         payload: {
           filename: primary.name,
           size_bytes: primary.size,
           targets,
-          title: meta.title || primary.name.replace(/\.[^.]+$/, ""),
+          title: effectiveTitle(meta.title, primary),
           tags: parseTags(meta.tags).length ? parseTags(meta.tags) : undefined,
           bpm: meta.bpm ? Number(meta.bpm) : undefined,
           music_key: meta.music_key || undefined,
@@ -421,8 +444,7 @@ export function UploadPage() {
           description: meta.description || undefined,
         },
       });
-      setFiles(emptyFiles);
-      setMeta(emptyMeta);
+      clearDraft();
       setFlRender(null);
       setSent(true);
       setTimeout(() => setSent(false), 1400);
@@ -430,6 +452,8 @@ export function UploadPage() {
       setSubmitError(err instanceof ApiError ? err.detail : "Upload failed");
     }
   };
+
+  const hasSavedFiles = ROLES.some((role) => isSaved(files[role]));
 
   const flSubline = !flOpen?.running
     ? "Pick an .flp and we open it"
@@ -548,6 +572,16 @@ export function UploadPage() {
         </div>
 
         <div className="space-y-1.5 px-3 empty:hidden">
+          {saveError && <Notice tone="warn">{saveError}</Notice>}
+          {hasSavedFiles && !restoreNoticeClosed && (
+            <Notice>
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-foreground">Your last draft is back.</span>{" "}
+                Re-exported since? Drop the new files to replace these saved copies.
+              </span>
+                <DismissButton onClick={closeRestoreNotice} />
+            </Notice>
+          )}
           {unsorted.length > 0 && (
             <Notice tone="warn">
               Couldn't sort {unsorted.join(", ")}: that file type isn't supported.
@@ -575,14 +609,7 @@ export function UploadPage() {
           {flRender && flRender.state !== "rendering" && (
             <Notice tone={flRender.state === "failed" ? "error" : "ok"}>
               <span className="min-w-0 flex-1">{flRender.message}</span>
-              <button
-                type="button"
-                onClick={() => setFlRender(null)}
-                aria-label="Dismiss"
-                className="shrink-0 text-zinc-500 hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <DismissButton onClick={() => setFlRender(null)} />
             </Notice>
           )}
           {flRender?.state === "rendering" && (
@@ -800,21 +827,37 @@ export function UploadPage() {
             </div>
             <div className="relative shrink-0">
               <BarPopover
-                open={showFlags || !!submitError}
+                open={showFlags || !!submitError || !!duplicate}
                 className="bottom-[calc(100%+12px)] right-0 w-64 rounded-xl p-2.5"
               >
-                {submitError ? (
+                {duplicate ? (
+                  <div className="px-1 text-[13px]">
+                    <div className="font-medium">
+                      {duplicate.title} is already up
+                    </div>
+                    <p className="mt-1 text-zinc-500">
+                      Uploaded {formatWhen(duplicate.created_at)}. Uploading again makes a
+                      new listing and video; it doesn't replace the old ones.
+                    </p>
+                    <div className="mt-2.5 flex gap-1.5">
+                      <Button size="sm" className="h-7" onClick={() => startUpload(true)}>
+                        Upload again
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7"
+                        onClick={() => setDuplicate(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : submitError ? (
                   <div className="flex items-start gap-2 px-1 text-[13px] text-red-400">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span className="min-w-0 flex-1">{submitError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setSubmitError(null)}
-                      aria-label="Dismiss"
-                      className="shrink-0 text-zinc-500 hover:text-foreground"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <DismissButton onClick={() => setSubmitError(null)} />
                   </div>
                 ) : (
                   <>
@@ -845,7 +888,7 @@ export function UploadPage() {
                 pending={createUpload.isPending}
                 sent={sent}
                 shake={shake}
-                onClick={startUpload}
+                onClick={() => startUpload()}
               />
             </div>
           </div>
@@ -853,6 +896,11 @@ export function UploadPage() {
       </PageBar>
     </div>
   );
+}
+
+/** The title an upload goes out under: the typed one, else the file's name. */
+function effectiveTitle(title: string, primary: DraftFile | null): string {
+  return title.trim() || (primary?.name ?? "").replace(/\.[^.]+$/, "");
 }
 
 const INVALID = "outline-2 outline-offset-0 outline-red-500/70";
@@ -903,6 +951,19 @@ function Notice({
     >
       {children}
     </div>
+  );
+}
+
+function DismissButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Dismiss"
+      className="shrink-0 text-zinc-500 hover:text-foreground"
+    >
+      <X className="h-3.5 w-3.5" />
+    </button>
   );
 }
 
@@ -1051,12 +1112,12 @@ function UploadButton({
 }
 
 interface FileSlotProps {
-  role: FileRole;
+  role: DraftRole;
   label: string;
   hint: string;
   required?: boolean;
   missing?: boolean;
-  file: File | null;
+  file: DraftFile | null;
   onClear: () => void;
 }
 
@@ -1092,6 +1153,14 @@ function FileSlot({ role, label, hint, required, missing, file, onClear }: FileS
       {file ? (
         <>
           <span className="min-w-0 flex-1 truncate text-[13.5px] text-zinc-300">{file.name}</span>
+          {isSaved(file) && (
+            <span
+              className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-[11px] text-zinc-500 shadow-pressed"
+              title="A copy kept from your last session. If you've re-exported this file since, drop the new one to replace it."
+            >
+              Saved copy · {formatWhen(file.savedAt)}
+            </span>
+          )}
           <span className="shrink-0 text-xs tabular-nums text-zinc-500">
             {formatBytes(file.size)}
           </span>
