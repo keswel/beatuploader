@@ -247,21 +247,28 @@ class YouTubeConnector(PlatformConnector):
                 media_body=media,
             )
             response = None
-            # next_chunk returns (MediaUploadProgress, response). status is None
-            # until the upload finishes the chunk; we surface progress to the
-            # caller-supplied callback (clamped to 0–99 until YouTube returns
-            # the final response, then 100 from the outer flow).
-            while response is None:
-                status, response = request.next_chunk()
-                if progress_cb is not None and status is not None:
-                    try:
-                        pct = int(status.progress() * 100)
-                    except Exception:
-                        pct = 0
-                    # Save room for the post-publish step in the caller's view
-                    # of "done"; the outer job processor flips to 100 once the
-                    # whole connector returns.
-                    progress_cb(min(pct, 99))
+            try:
+                # next_chunk returns (MediaUploadProgress, response). status is
+                # None until the upload finishes the chunk; we surface progress
+                # to the caller-supplied callback (clamped to 0–99 until YouTube
+                # returns the final response, then 100 from the outer flow).
+                while response is None:
+                    status, response = request.next_chunk()
+                    if progress_cb is not None and status is not None:
+                        try:
+                            pct = int(status.progress() * 100)
+                        except Exception:
+                            pct = 0
+                        # Save room for the post-publish step in the caller's
+                        # view of "done"; the outer job processor flips to 100
+                        # once the whole connector returns.
+                        progress_cb(min(pct, 99))
+            finally:
+                # MediaFileUpload keeps the file open until it's garbage
+                # collected, and a failed upload's traceback keeps it alive.
+                # Windows can't delete an open file, so the temp video's
+                # cleanup would fail and hide the real error.
+                media.stream().close()
             return response
 
         # google-api-python-client is sync, so offload to a thread
