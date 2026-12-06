@@ -248,9 +248,21 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   doesn't work yet. When a feature works, delete its gate.
 - On desktop, `lib/api.ts` sends `X-Beatuploader-Session`, read from the
   `<meta name="beatuploader-session">` tag injected into `index.html`.
-- The Upload page fits the default 1280×820 window without scrolling.
-- **Looks:** the app is dark and monochrome with a lilac accent (see
-  `AGENTS.md`). The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
+- **Upload page** reads in order: 1 Add files, 2 Details, then 3 Send to and
+  the Upload button in a bar pinned to the window's bottom (`<PageBar>`, a
+  slot the layout owns), beside the latest upload with the recent ones a click
+  away. It fits a short window without scrolling. Upload is never disabled:
+  pressed with something missing (MP3, a platform, a tag for BeatStars), it
+  lists what's missing and marks those fields. Platforms that aren't connected
+  show a Connect button that runs the same flow as the Platforms page
+  (`components/connect-platform.tsx`). When FL Studio is installed, "Render
+  from FL Studio" sits beside the drop zone and names the open project
+  (polling `GET /fl-studio/open` every 4 s).
+- **Navigation** is a 64px icon rail (`components/sidebar.tsx`) with the
+  light/dark toggle at its foot.
+- **Looks:** the app is soft material, light or dark, with a lilac accent
+  (see `AGENTS.md`). `lib/theme.ts` follows Windows' setting until the
+  producer picks one, then remembers it in `localStorage`. The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
   `components/site-chrome.tsx`, skies generated in `lib/collage-sky.ts`). The
   brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave
   on a rounded dark tile (`desktop/src-tauri/app-icon.svg`, see

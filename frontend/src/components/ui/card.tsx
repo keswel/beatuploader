@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Add hover-lift effect (transform + shadow). Default true for tactile feel. */
+  /** Firm up the edge on hover, for cards that are clickable. */
   interactive?: boolean;
 }
 
@@ -11,7 +11,7 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       className={cn(
-        "rounded-xl border border-zinc-800/80 bg-gradient-to-b from-zinc-900/40 to-zinc-900/20 text-zinc-100 shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]",
+        "rounded-2xl bg-raised text-foreground shadow-raised",
         interactive && "lift cursor-pointer",
         className,
       )}

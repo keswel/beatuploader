@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -5,12 +6,13 @@ import {
   UploadCloud,
   Plug,
   Library,
+  Moon,
   Settings,
-  LogOut,
+  Sun,
+  type LucideIcon,
 } from "lucide-react";
-import { cn, initials } from "@/lib/utils";
-import { useAuth } from "@/lib/auth";
-import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
+import { cn, ICON_STROKE } from "@/lib/utils";
+import { setTheme, useTheme } from "@/lib/theme";
 import { Logo } from "@/components/logo";
 
 const navItems = [
@@ -20,121 +22,119 @@ const navItems = [
   { to: "/library", label: "Library", icon: Library },
 ];
 
-// Lucide draws on a 24px grid, so at 16px (h-4) its default stroke of 2 is
-// ~1.33px and lands between pixels. 2.25 on that grid is 1.5px, which reads
-// crisper. (absoluteStrokeWidth would key off the size prop, not the class.)
-const ICON_STROKE = { strokeWidth: 2.25 } as const;
+/** Label that slides out to the right of a rail button on hover or focus. */
+function Tip({ children, hidden }: { children: string; hidden?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-30 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-[7px] bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-950 opacity-0 transition-[opacity,transform] duration-150 ease-out-spring group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100",
+        hidden && "invisible",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
+function RailLink({
+  to,
+  label,
+  icon: Icon,
+  active,
+  end,
+}: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  active: boolean;
+  end?: boolean;
+}) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      aria-label={label}
+      className="group relative flex h-10 w-10 items-center justify-center rounded-[10px] focus-ring"
+    >
+      {active && (
+        <motion.div
+          layoutId="sidebar-pill"
+          className="absolute inset-0 rounded-[10px] bg-raised shadow-raised"
+          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+        />
+      )}
+      <Icon
+        {...ICON_STROKE}
+        className={cn(
+          "relative h-4 w-4 transition-colors duration-200",
+          active ? "text-lilac-ink" : "text-zinc-500 group-hover:text-foreground",
+        )}
+      />
+      <Tip>{label}</Tip>
+    </NavLink>
+  );
+}
+
+/**
+ * The app's navigation: a 64px icon rail, so the pages get the width. Labels
+ * show on hover. The window's minimum width (900px) always leaves room for it.
+ */
 export function Sidebar() {
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const theme = useTheme();
+  const nextTheme = theme === "dark" ? "light" : "dark";
+  const [justToggled, setJustToggled] = useState(false);
 
-  const userInitials = initials(user?.handle);
-
-  // No backdrop-blur on the sidebar: nothing scrolls behind it, and the blur
-  // layer turns off ClearType for its text on Windows, which looked soft.
   return (
-    <aside className="hidden md:flex w-60 flex-col border-r border-zinc-800/60 bg-zinc-950/40">
-      <div className="flex h-14 items-center gap-2 px-5 border-b border-zinc-800/60">
-        <Logo className="h-4" />
-        <div className="flex flex-col leading-tight">
-          <span className="text-sm font-semibold tracking-tight">Beatuploader</span>
-          <span className="text-[10px] text-zinc-500 uppercase tracking-widest">Studio</span>
-        </div>
-      </div>
+    // z-30: the hover labels overhang the page. A pressed button moves 1px,
+    // which puts its label in the button's own layer; without this the page
+    // painted over it, leaving a sliver beside the rail.
+    <aside className="relative z-30 flex w-16 shrink-0 flex-col items-center gap-1 border-r border-hair py-3.5">
+      <NavLink to="/upload" aria-label="Beatuploader" className="mb-4 mt-1 px-2 py-1">
+        <Logo className="h-auto w-[30px]" />
+      </NavLink>
 
-      <nav className="flex-1 px-3 py-4 space-y-0.5">
-        <div className="px-2 pb-2 text-[10px] font-medium uppercase tracking-widest text-zinc-600">
-          Workspace
-        </div>
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = item.end
-            ? location.pathname === item.to
-            : location.pathname.startsWith(item.to);
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className="relative group flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium"
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="sidebar-pill"
-                  className="absolute inset-0 rounded-md bg-zinc-900 shadow-[0_1px_0_0_rgba(255,255,255,0.05)_inset] border border-lilac/20"
-                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                />
-              )}
-              <Icon
-                {...ICON_STROKE}
-                className={cn(
-                  "relative h-4 w-4 transition-colors duration-200",
-                  isActive
-                    ? "text-lilac"
-                    : "text-zinc-500 group-hover:text-zinc-300",
-                )}
-              />
-              <span
-                className={cn(
-                  "relative transition-colors duration-200",
-                  isActive ? "text-zinc-50" : "text-zinc-400 group-hover:text-zinc-100",
-                )}
-              >
-                {item.label}
-              </span>
-            </NavLink>
-          );
-        })}
+      <nav aria-label="Main" className="flex flex-col items-center gap-1">
+        {navItems.map((item) => (
+          <RailLink
+            key={item.to}
+            {...item}
+            active={
+              item.end
+                ? location.pathname === item.to
+                : location.pathname.startsWith(item.to)
+            }
+          />
+        ))}
       </nav>
 
-      <div className="px-3 pb-3 space-y-0.5">
-        <NavLink
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <RailLink
           to="/settings"
-          className={({ isActive }) =>
-            cn(
-              "w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors duration-200",
-              isActive
-                ? "group is-active bg-zinc-900 text-zinc-50 border border-lilac/20"
-                : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50",
-            )
-          }
+          label="Settings"
+          icon={Settings}
+          active={location.pathname.startsWith("/settings")}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setTheme(nextTheme);
+            setJustToggled(true);
+          }}
+          onMouseLeave={() => setJustToggled(false)}
+          aria-label={nextTheme === "light" ? "Switch to light mode" : "Switch to dark mode"}
+          className="group relative mt-1.5 flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-raised text-zinc-500 shadow-raised transition-[color,box-shadow,transform] duration-150 hover:text-foreground active:translate-y-px active:shadow-pressed focus-ring"
         >
-          <Settings
-            {...ICON_STROKE}
-            className="h-4 w-4 text-zinc-500 group-[.is-active]:text-lilac"
-          />
-          Settings
-        </NavLink>
-        {!IS_DESKTOP && (
-          <button
-            type="button"
-            onClick={logout}
-            className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/50 transition-colors duration-200"
-          >
-            <LogOut {...ICON_STROKE} className="h-4 w-4 text-zinc-500" />
-            Sign out
-          </button>
-        )}
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-3 rounded-lg border border-zinc-800/60 bg-zinc-900/40 p-3"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-900 ring-1 ring-zinc-700/50 flex items-center justify-center text-xs font-semibold">
-              {userInitials}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-xs font-medium truncate">{user?.handle ?? "—"}</div>
-              <div className="text-[10px] text-zinc-500 truncate capitalize">
-                {SHOW_UNFINISHED ? `${user?.plan ?? "free"} plan` : "Beta"}
-              </div>
-            </div>
-          </div>
-        </motion.div>
+          {theme === "dark" ? (
+            <Sun {...ICON_STROKE} className="h-3.5 w-3.5" />
+          ) : (
+            <Moon {...ICON_STROKE} className="h-3.5 w-3.5" />
+          )}
+          {/* The label would just repeat what the click did; it returns once
+              the pointer has left. */}
+          <Tip hidden={justToggled}>{nextTheme === "light" ? "Light mode" : "Dark mode"}</Tip>
+        </button>
       </div>
     </aside>
   );

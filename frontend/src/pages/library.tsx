@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { cn, formatDate } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import type { BeatPlatformStatus, PlatformProvider } from "@/lib/types";
 import { SHOW_UNFINISHED } from "@/lib/target";
@@ -79,7 +80,7 @@ export function LibraryPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search title or tag..."
-                className="w-full h-9 rounded-md border border-zinc-800/80 bg-zinc-900/30 pl-9 pr-3 text-sm placeholder:text-zinc-500 focus:outline-none focus:border-zinc-700 focus:bg-zinc-900/60 transition-colors"
+                className={cn("w-full h-9 pl-9 pr-3", fieldClass)}
               />
             </div>
             {SHOW_UNFINISHED && (
@@ -143,7 +144,7 @@ export function LibraryPage() {
                     >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-zinc-800 flex items-center justify-center shrink-0">
+                          <div className="h-8 w-8 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0">
                             <Music2 className="h-3.5 w-3.5 text-zinc-500" />
                           </div>
                           <span className="font-medium">{beat.title}</span>

@@ -39,9 +39,9 @@ export function DevNotice() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.35, ease: [0.32, 0.72, 0, 1] }}
-          className="mb-6 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-4 py-3 flex items-center gap-3 text-xs"
+          className="mb-4 rounded-xl bg-sunken shadow-pressed px-4 py-2.5 flex items-center gap-3 text-xs"
         >
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-800/60 border border-zinc-700/50 shrink-0">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-raised shadow-raised shrink-0">
             <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
           </div>
           <div className="flex-1 min-w-0">

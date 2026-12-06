@@ -22,14 +22,12 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { PlatformOut, PlatformProvider } from "@/lib/types";
-import { BeatStarsCredentialsDialog } from "@/components/beatstars-credentials-dialog";
-import { ConnectInBrowserDialog } from "@/components/connect-in-browser-dialog";
+import { useConnectPlatform } from "@/components/connect-platform";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 interface PresentationMeta {
   description: string;
   icon: React.ElementType;
-  accent: string;
   method: "API" | "Headless" | "OAuth";
   displayName: string;
 }
@@ -40,42 +38,36 @@ const presentation: Record<PlatformProvider, PresentationMeta> = {
     description:
       "Uploads your beat to your channel as a private video. While Google reviews Beatuploader, YouTube keeps uploads private; publish them in YouTube Studio.",
     icon: Youtube,
-    accent: "from-red-600/20 to-red-600/0",
     method: "OAuth",
   },
   soundcloud: {
     displayName: "SoundCloud",
     description: "OAuth 2.1 — uploads and metadata",
     icon: Cloud,
-    accent: "from-orange-500/20 to-orange-500/0",
     method: "OAuth",
   },
   beatstars: {
     displayName: "BeatStars",
     description: "Publishes your beat with your licenses and prices",
     icon: Disc,
-    accent: "from-red-500/20 to-red-500/0",
     method: "Headless",
   },
   spotify: {
     displayName: "Spotify",
     description: "Via DistroKid relay — splits & royalties",
     icon: Music,
-    accent: "from-emerald-500/20 to-emerald-500/0",
     method: "API",
   },
   audiomack: {
     displayName: "Audiomack",
     description: "OAuth 2.0 — uploads, plays, royalties",
     icon: Music,
-    accent: "from-amber-500/20 to-amber-500/0",
     method: "OAuth",
   },
   bandcamp: {
     displayName: "Bandcamp",
     description: "Headless — direct sales and downloads",
     icon: Disc,
-    accent: "from-sky-500/20 to-sky-500/0",
     method: "Headless",
   },
 };
@@ -108,9 +100,6 @@ export function PlatformsPage() {
     | { kind: "success" | "error"; provider: string; detail?: string }
     | null
   >(null);
-  const [credentialsDialog, setCredentialsDialog] = useState<PlatformProvider | null>(
-    null,
-  );
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["platforms"],
@@ -228,17 +217,11 @@ export function PlatformsPage() {
                 platform={p}
                 onDisconnect={() => disconnect.mutate(p.provider)}
                 disconnecting={disconnect.isPending && disconnect.variables === p.provider}
-                onCredentialsConnect={() => setCredentialsDialog(p.provider)}
               />
             </StaggerItem>
           ))}
         </Stagger>
       )}
-
-      <BeatStarsCredentialsDialog
-        open={credentialsDialog === "beatstars"}
-        onOpenChange={(open) => setCredentialsDialog(open ? "beatstars" : null)}
-      />
     </>
   );
 }
@@ -247,14 +230,12 @@ interface PlatformCardProps {
   platform: PlatformOut;
   onDisconnect: () => void;
   disconnecting: boolean;
-  onCredentialsConnect: () => void;
 }
 
 function PlatformCard({
   platform,
   onDisconnect,
   disconnecting,
-  onCredentialsConnect,
 }: PlatformCardProps) {
   const meta = presentation[platform.provider];
   const status = statusMap[platform.status];
@@ -265,75 +246,16 @@ function PlatformCard({
   // hide a working platform like YouTube.
   const comingSoon = platform.configured === false;
 
-  const qc = useQueryClient();
-  const [connecting, setConnecting] = useState(false);
-  // Desktop: consent happens in the system browser, so poll until the local
-  // backend's callback records the connection (or give up after 5 min).
-  // Holds connected_at at click time, so a Reauthorize waits for a NEW stamp.
-  const [awaitingBrowser, setAwaitingBrowser] = useState<false | { since: string | null }>(
-    false,
-  );
-  useEffect(() => {
-    if (!awaitingBrowser) return;
-    const poll = setInterval(
-      () => qc.invalidateQueries({ queryKey: ["platforms"] }),
-      2000,
-    );
-    const giveUp = setTimeout(() => {
-      setAwaitingBrowser(false);
-      setConnecting(false);
-    }, 5 * 60_000);
-    return () => {
-      clearInterval(poll);
-      clearTimeout(giveUp);
-    };
-  }, [awaitingBrowser, qc]);
-  useEffect(() => {
-    if (
-      awaitingBrowser &&
-      platform.status === "connected" &&
-      platform.connected_at !== awaitingBrowser.since
-    ) {
-      setAwaitingBrowser(false);
-      setConnecting(false);
-    }
-  }, [awaitingBrowser, platform.status, platform.connected_at]);
-
-  const handleConnect = async () => {
-    if (comingSoon) return;
-    if (meta.method === "Headless") {
-      onCredentialsConnect();
-      return;
-    }
-    setConnecting(true);
-    try {
-      const { authorize_url, external } = await api.platforms.connect(
-        platform.provider,
-      );
-      if (external) setAwaitingBrowser({ since: platform.connected_at });
-      else window.location.href = authorize_url;
-    } catch (err) {
-      setConnecting(false);
-      alert(
-        err instanceof Error
-          ? err.message
-          : `${meta.displayName} integration isn't wired up yet`,
-      );
-    }
+  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const handleConnect = () => {
+    if (!comingSoon) void connect();
   };
 
   return (
     <Card interactive className="relative overflow-hidden group h-full">
-      <div
-        className={cn(
-          "absolute inset-0 bg-gradient-to-br opacity-50 pointer-events-none",
-          meta.accent,
-        )}
-      />
-      <div className="absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-zinc-700/50 to-transparent" />
       <CardContent className="relative p-5">
         <div className="flex items-start justify-between mb-4">
-          <div className="h-10 w-10 rounded-lg bg-zinc-900 ring-1 ring-zinc-800 flex items-center justify-center shadow-[0_0_20px_-6px_rgba(255,255,255,0.1)]">
+          <div className="h-10 w-10 rounded-xl bg-sunken shadow-pressed flex items-center justify-center">
             <Icon className="h-5 w-5 text-zinc-200" />
           </div>
           {comingSoon ? (
@@ -428,15 +350,7 @@ function PlatformCard({
           )}
         </div>
       </CardContent>
-      <ConnectInBrowserDialog
-        provider={platform.provider}
-        displayName={meta.displayName}
-        open={awaitingBrowser !== false}
-        onCancel={() => {
-          setAwaitingBrowser(false);
-          setConnecting(false);
-        }}
-      />
+      {dialogs}
     </Card>
   );
 }

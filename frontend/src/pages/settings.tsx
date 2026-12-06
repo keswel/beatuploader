@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, fieldClass } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
@@ -29,7 +29,7 @@ import {
   checkPassword,
   isPasswordValid,
 } from "@/lib/password";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { IS_DESKTOP } from "@/lib/target";
 
 export function SettingsPage() {
@@ -311,7 +311,7 @@ function YouTubeSection({
               setSuccess(false);
             }}
             rows={6}
-            className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40 resize-y font-mono"
+            className={cn("flex w-full px-3 py-2 resize-y font-mono", fieldClass)}
           />
         </Field>
         {error && (
@@ -455,7 +455,7 @@ function IntegrationsSection({
 }) {
   return (
     <Section title="Integrations" description="Manage your connected platforms.">
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-sunken shadow-pressed px-4 py-3">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-md bg-zinc-900 ring-1 ring-zinc-800 flex items-center justify-center">
             <Plug className="h-4 w-4 text-zinc-400" />

@@ -1,30 +1,33 @@
 import { useCallback, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   ArrowRight,
+  AudioLines,
   Check,
-  UploadCloud,
-  X,
-  Loader2,
-  Plus,
-  FileAudio,
+  ChevronDown,
   FileArchive,
+  FileAudio,
   FileVideo,
   ImageIcon,
-  AudioLines,
+  Loader2,
+  Plus,
+  UploadCloud,
+  X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
-import { Card, CardContent } from "@/components/ui/card";
+import { AnimatePresence, motion } from "motion/react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/page-header";
-import { PROVIDER_LABEL, UploadJobRow } from "@/components/upload-job-row";
-import { cn, formatBytes } from "@/lib/utils";
+import { Input, fieldClass } from "@/components/ui/input";
+import { BarPopover, PageBar } from "@/components/page-bar";
+import { TagInput, parseTags } from "@/components/tag-input";
+import { UploadQueue } from "@/components/upload-queue";
+import { PROVIDER_LABEL } from "@/components/upload-job-row";
+import { useConnectPlatform } from "@/components/connect-platform";
+import { cn, formatBytes, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
-import type { LicenseType, PlatformProvider, UploadOut } from "@/lib/types";
+import type { LicenseType, PlatformOut, PlatformProvider, UploadOut } from "@/lib/types";
 
 type FileRole = "master" | "tagged" | "stems" | "artwork" | "video";
 
@@ -128,12 +131,17 @@ const LICENSE_OPTIONS: { value: LicenseType; label: string; hint: string }[] = [
   { value: "UNLIMITED", label: "Unlimited only", hint: "Needs WAV" },
 ];
 
-// Laid out to fit the default 1280×820 window without scrolling: files on the
-// left, details and the upload button on the right, and only the latest job
-// here (the full list, with retry and remove, is on Overview).
+type Problem = { go: "targets" | "drop" | "tags"; text: string };
+
+// One screen, read in order: 1 Add files, 2 Details, then 3 Send to and the
+// Upload button in the bottom bar (with the latest upload beside them). Fits
+// a short window without scrolling; nothing here is decoration.
 export function UploadPage() {
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropRef = useRef<HTMLDivElement>(null);
+  const tagsRef = useRef<HTMLDivElement>(null);
+  const targetsRef = useRef<HTMLDivElement>(null);
 
   const [files, setFiles] = useState<PendingFiles>(emptyFiles);
   const [dragOver, setDragOver] = useState(false);
@@ -144,15 +152,32 @@ export function UploadPage() {
     state: "rendering" | "done" | "failed";
     message: string;
   } | null>(null);
+  // Set when an FL render was asked for before Title, BPM and Key were filled.
+  const [flNeedsFields, setFlNeedsFields] = useState(false);
 
   // Set while asking whether to render the project open in FL Studio.
   const [flConfirm, setFlConfirm] = useState<{ project: string | null } | null>(null);
+
+  // Set once Upload is pressed with something missing; the missing things stay
+  // marked until they're filled in.
+  const [flagged, setFlagged] = useState(false);
+  const [shake, setShake] = useState(0);
+  const [sent, setSent] = useState(false);
 
   const { data: flStudio } = useQuery({
     queryKey: ["fl-studio"],
     queryFn: api.flStudio.get,
     enabled: IS_DESKTOP,
     staleTime: Infinity,
+  });
+
+  // Which project FL has open, so the button can name it before it's pressed.
+  // Reading FL's window title is cheap; this stops while the app is hidden.
+  const { data: flOpen } = useQuery({
+    queryKey: ["fl-studio", "open"],
+    queryFn: api.flStudio.open,
+    enabled: IS_DESKTOP && !!flStudio?.installed,
+    refetchInterval: 4000,
   });
 
   const { data: serverJobs = [] } = useQuery({
@@ -167,21 +192,25 @@ export function UploadPage() {
     },
   });
 
-  const { data: allPlatforms = [] } = useQuery({
+  const { data: allPlatforms, isLoading: platformsLoading } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
   // Simple mode: coming-soon platforms aren't offered as targets.
-  const platforms = SHOW_UNFINISHED
-    ? allPlatforms
-    : allPlatforms.filter((p) => p.configured !== false);
+  const platforms = (allPlatforms ?? []).filter(
+    (p) => SHOW_UNFINISHED || p.configured !== false,
+  );
 
   const [selectedTargets, setSelectedTargets] = useState<PlatformProvider[]>([]);
-  if (selectedTargets.length === 0 && platforms.length > 0) {
-    const connected = platforms
-      .filter((p) => p.status === "connected")
-      .map((p) => p.provider);
-    if (connected.length > 0) setSelectedTargets(connected);
+  const connectedIds = platforms
+    .filter((p) => p.status === "connected")
+    .map((p) => p.provider);
+  // Connected platforms start selected, including one connected from this page.
+  const [seen, setSeen] = useState<PlatformProvider[]>([]);
+  const newlyConnected = connectedIds.filter((id) => !seen.includes(id));
+  if (newlyConnected.length > 0) {
+    setSeen([...seen, ...newlyConnected]);
+    setSelectedTargets((prev) => [...new Set([...prev, ...newlyConnected])]);
   }
 
   const createUpload = useMutation({
@@ -201,22 +230,15 @@ export function UploadPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
   });
 
-  const deleteUpload = useMutation({
-    mutationFn: api.uploads.delete,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
-  });
-
-  const retryUpload = useMutation({
-    mutationFn: api.uploads.retry,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
-  });
-
   const addFiles = useCallback((dropped: FileList | File[]) => {
+    // Copy now: a FileList is live, and the input is cleared right after this
+    // call (so picking the same file again still fires onChange).
+    const list = Array.from(dropped);
     setUnsorted([]);
     setFiles((prev) => {
       const next = { ...prev };
       const unknown: string[] = [];
-      for (const f of Array.from(dropped)) {
+      for (const f of list) {
         const role = classify(f);
         if (role) next[role] = f;
         else unknown.push(f.name);
@@ -234,6 +256,7 @@ export function UploadPage() {
     setFlConfirm(null);
     const bpm = Number(meta.bpm);
     if (!meta.title.trim() || !meta.bpm || !meta.music_key.trim()) {
+      setFlNeedsFields(true);
       setFlRender({
         state: "failed",
         message: "Fill in Title, BPM and Key first. They name the rendered files.",
@@ -244,6 +267,7 @@ export function UploadPage() {
       setFlRender({ state: "failed", message: "BPM must be a whole number from 20 to 400." });
       return;
     }
+    setFlNeedsFields(false);
     try {
       const open = await api.flStudio.open();
       if (open.running) {
@@ -306,9 +330,66 @@ export function UploadPage() {
   const clearRole = (role: FileRole) =>
     setFiles((prev) => ({ ...prev, [role]: null }));
 
+  const totalBytes =
+    (files.master?.size ?? 0) +
+    (files.tagged?.size ?? 0) +
+    (files.stems?.size ?? 0) +
+    (files.artwork?.size ?? 0) +
+    (files.video?.size ?? 0);
+  const fileCount = [
+    files.master,
+    files.tagged,
+    files.stems,
+    files.artwork,
+    files.video,
+  ].filter(Boolean).length;
+
+  // Only connected platforms can be targets; a stale selection never counts.
+  const targets = selectedTargets.filter((id) => connectedIds.includes(id));
+  // BeatStars requires at least one tag.
+  const tagsRequired = targets.includes("beatstars");
+  const tagsMissing = tagsRequired && parseTags(meta.tags).length === 0;
+
+  const problems: Problem[] = [];
+  if (targets.length === 0) {
+    problems.push({
+      go: "targets",
+      text: connectedIds.length ? "Pick a platform" : "Connect a platform",
+    });
+  }
+  if (!files.tagged) problems.push({ go: "drop", text: "Add an MP3 preview" });
+  if (tagsMissing) problems.push({ go: "tags", text: "Add a tag for BeatStars" });
+
+  const showFlags = flagged && problems.length > 0;
+  if (flagged && problems.length === 0) setFlagged(false);
+  if (flNeedsFields && meta.title.trim() && meta.bpm && meta.music_key.trim()) {
+    setFlNeedsFields(false);
+  }
+  const missing = (go: Problem["go"]) => showFlags && problems.some((p) => p.go === go);
+
+  const goTo = (go: Problem["go"]) => {
+    if (go === "tags") tagsRef.current?.querySelector("input")?.focus();
+    else if (go === "targets") targetsRef.current?.querySelector("button")?.focus();
+    else {
+      dropRef.current?.focus();
+      dropRef.current?.animate(
+        [
+          { boxShadow: "var(--shadow-pressed), 0 0 0 3px rgb(195 162 238 / 0.8)" },
+          { boxShadow: "var(--shadow-pressed), 0 0 0 0 rgb(195 162 238 / 0)" },
+        ],
+        { duration: 900, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+      );
+    }
+  };
+
   const startUpload = async () => {
     setSubmitError(null);
-    if (!files.tagged || selectedTargets.length === 0) return;
+    if (createUpload.isPending) return;
+    if (problems.length > 0 || !files.tagged) {
+      setFlagged(true);
+      setShake((n) => n + 1);
+      return;
+    }
     // Primary file for filename/size hints: master if present, else tagged
     const primary = files.master ?? files.tagged;
     try {
@@ -323,14 +404,9 @@ export function UploadPage() {
         payload: {
           filename: primary.name,
           size_bytes: primary.size,
-          targets: selectedTargets,
+          targets,
           title: meta.title || primary.name.replace(/\.[^.]+$/, ""),
-          tags: meta.tags
-            ? meta.tags
-                .split(",")
-                .map((t) => t.trim())
-                .filter(Boolean)
-            : undefined,
+          tags: parseTags(meta.tags).length ? parseTags(meta.tags) : undefined,
           bpm: meta.bpm ? Number(meta.bpm) : undefined,
           music_key: meta.music_key || undefined,
           // Hidden in beta: one price box can't say which license it's for
@@ -347,76 +423,50 @@ export function UploadPage() {
       });
       setFiles(emptyFiles);
       setMeta(emptyMeta);
+      setFlRender(null);
+      setSent(true);
+      setTimeout(() => setSent(false), 1400);
     } catch (err) {
       setSubmitError(err instanceof ApiError ? err.detail : "Upload failed");
     }
   };
 
-  const totalBytes =
-    (files.master?.size ?? 0) +
-    (files.tagged?.size ?? 0) +
-    (files.stems?.size ?? 0) +
-    (files.artwork?.size ?? 0) +
-    (files.video?.size ?? 0);
-  const fileCount = [
-    files.master,
-    files.tagged,
-    files.stems,
-    files.artwork,
-    files.video,
-  ].filter(Boolean).length;
-
-  // BeatStars requires at least one tag. If BeatStars is a target, gate submit on tags.
-  const parsedTags = meta.tags
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const beatstarsSelected = selectedTargets.includes("beatstars");
-  const tagsRequired = beatstarsSelected;
-  const tagsMissing = tagsRequired && parsedTags.length === 0;
-
-  // Only connected platforms can be targets; a stale selection never counts.
-  const targetCount = selectedTargets.filter((id) =>
-    platforms.some((p) => p.provider === id && p.status === "connected"),
-  ).length;
-  const latest = serverJobs[0];
+  const flSubline = !flOpen?.running
+    ? "Pick an .flp and we open it"
+    : flOpen.project
+      ? `${flOpen.project}.flp is open`
+      : "An unsaved project is open";
 
   return (
-    <>
-      <PageHeader
-        title="Upload"
-        description="Drop your files, fill in the details, send it everywhere."
-        className="sm:mb-4"
-        actions={
-          <>
-            {fileCount > 0 && (
-              <div className="text-xs text-zinc-500 tabular-nums">
-                {fileCount} of 5 files · {formatBytes(totalBytes)}
-              </div>
-            )}
-            {flStudio?.installed && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={renderFromFl}
-                disabled={flRender?.state === "rendering"}
-                title={`Render MP3, WAV and stems from a project in ${flStudio.name ?? "FL Studio"}`}
-              >
-                {flRender?.state === "rendering" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <AudioLines className="h-3.5 w-3.5" />
-                )}
-                Render from FL Studio
-              </Button>
-            )}
-          </>
-        }
-      />
+    <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      {/* 1 · Files */}
+      <Card className="min-w-0">
+        <CardHead step={1} title="Add files">
+          <span className="ml-auto text-xs tabular-nums text-zinc-500">
+            {fileCount > 0
+              ? `${fileCount} of 5 files · ${formatBytes(totalBytes)}`
+              : "An MP3 preview is all you need"}
+          </span>
+        </CardHead>
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-start">
-        <div className="space-y-3">
-          <motion.div
+        <div
+          className={cn(
+            "grid gap-2.5 px-3 pb-1.5 pt-3",
+            flStudio?.installed && "sm:grid-cols-2",
+          )}
+        >
+          <div
+            ref={dropRef}
+            role="button"
+            tabIndex={0}
+            aria-label="Choose files"
+            onClick={() => inputRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                inputRef.current?.click();
+              }
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               setDragOver(true);
@@ -427,265 +477,227 @@ export function UploadPage() {
               setDragOver(false);
               if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
             }}
-            onClick={() => inputRef.current?.click()}
-            animate={{
-              scale: dragOver ? 1.01 : 1,
-              borderColor: dragOver ? "rgb(195 162 238 / 0.6)" : "rgb(63 63 70)",
-            }}
-            transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
             className={cn(
-              "group relative cursor-pointer rounded-xl border border-dashed transition-colors overflow-hidden",
-              dragOver
-                ? "bg-zinc-900/60"
-                : "bg-zinc-900/30 hover:bg-zinc-900/50",
+              "flex min-w-0 cursor-pointer items-center gap-3 rounded-xl bg-sunken p-3 shadow-pressed outline-offset-0 transition-[outline-color] duration-200 hover:outline-2 hover:outline-lilac/50 focus-ring",
+              dragOver && "outline-2 outline-lilac/80",
             )}
           >
-            {dragOver && (
-              <div className="absolute inset-0 shimmer pointer-events-none" />
-            )}
-            <div className="relative flex items-center gap-4 px-5 py-4">
-              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-zinc-700/50 flex items-center justify-center shrink-0">
-                <UploadCloud className="h-[18px] w-[18px] text-zinc-300" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-zinc-100">
-                  <span className="md:hidden">Tap to choose files</span>
-                  <span className="hidden md:inline">
-                    Drop files here or click to browse
-                  </span>
-                </div>
-                <div className="mt-0.5 text-xs text-zinc-500">
-                  We sort them:{" "}
-                  <span className="font-mono text-[11px]">
-                    .mp3 .wav .zip .png .mp4
-                  </span>
-                </div>
-              </div>
-              <input
-                ref={inputRef}
-                type="file"
-                multiple
-                accept="audio/*,image/*,video/*,.zip,.rar"
-                className="hidden"
-                onChange={(e) => e.target.files && addFiles(e.target.files)}
-              />
-            </div>
-          </motion.div>
-
-          {unsorted.length > 0 && (
-            <div className="text-xs text-amber-300 bg-amber-950/30 border border-amber-900/50 rounded-md px-3 py-2">
-              Couldn't categorize: {unsorted.join(", ")} — unsupported extension.
-            </div>
-          )}
-
-          {flConfirm && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs rounded-md px-3 py-2 border text-zinc-300 bg-zinc-900/50 border-zinc-800">
-              <span className="flex-1 min-w-0">
-                Render{" "}
-                <span className="font-medium text-zinc-100">
-                  {flConfirm.project ?? "the unsaved project"}
-                </span>
-                , open in FL Studio? Beatuploader uses FL's window for a minute or two.
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-raised shadow-raised">
+              <UploadCloud className="h-4 w-4" {...ICON_STROKE} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13.5px] font-semibold leading-tight">
+                {dragOver ? "Drop to add" : "Drop files or browse"}
               </span>
-              <div className="flex gap-2">
-                <Button size="sm" className="h-7" onClick={() => runFlRender(null)}>
-                  Render
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7"
-                  onClick={() => setFlConfirm(null)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
+              <span className="mt-0.5 block truncate text-[11.5px] text-zinc-500">
+                We sort them:{" "}
+                <span className="font-mono text-[10.5px]">.mp3 .wav .zip .png .mp4</span>
+              </span>
+            </span>
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              accept="audio/*,image/*,video/*,.zip,.rar"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </div>
 
-          {flRender && (
-            <div
-              className={cn(
-                "flex items-center gap-2 text-xs rounded-md px-3 py-2 border",
-                flRender.state === "failed"
-                  ? "text-red-400 bg-red-950/30 border-red-900/50"
-                  : flRender.state === "done"
-                    ? "text-emerald-300 bg-emerald-950/30 border-emerald-900/50"
-                    : "text-zinc-300 bg-zinc-900/50 border-zinc-800",
-              )}
+          {flStudio?.installed && (
+            <button
+              type="button"
+              onClick={renderFromFl}
+              disabled={flRender?.state === "rendering"}
+              title={`Render MP3, WAV and stems from a project in ${flStudio.name ?? "FL Studio"}`}
+              className="group flex min-w-0 items-center gap-3 rounded-xl bg-raised p-3 text-left shadow-raised-hi transition-[box-shadow,transform] duration-150 ease-out-spring hover:outline-2 hover:outline-lilac/45 active:translate-y-px active:shadow-pressed focus-ring disabled:cursor-progress"
             >
-              {flRender.state === "rendering" && (
-                <Loader2 className="h-3 w-3 animate-spin shrink-0" />
-              )}
-              <span>
-                {flRender.message}
-                {flRender.state === "rendering" &&
-                  " · Leave FL Studio alone until it's done."}
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lilac text-on-lilac shadow-lilac">
+                {flRender?.state === "rendering" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" {...ICON_STROKE} />
+                ) : (
+                  <AudioLines className="h-4 w-4" {...ICON_STROKE} />
+                )}
               </span>
-            </div>
-          )}
-
-          {submitError && (
-            <div className="text-xs text-red-400 bg-red-950/30 border border-red-900/50 rounded-md px-3 py-2">
-              {submitError}
-            </div>
-          )}
-
-          <Card>
-            <CardContent className="p-0 divide-y divide-zinc-800/60">
-              <FileSlot
-                role="tagged"
-                label="MP3 preview"
-                hint="The Basic license uses it"
-                required
-                file={files.tagged}
-                onClear={() => clearRole("tagged")}
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-semibold leading-tight">
+                  Render from FL Studio
+                </span>
+                <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11.5px] text-zinc-500">
+                  {flRender?.state === "rendering" ? (
+                    <span className="truncate">{flRender.message}…</span>
+                  ) : (
+                    <>
+                      {flOpen?.running && (
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                      )}
+                      <span className="truncate">{flSubline}</span>
+                    </>
+                  )}
+                </span>
+              </span>
+              <ArrowRight
+                className="h-4 w-4 shrink-0 text-zinc-600 transition-transform duration-200 group-hover:translate-x-0.5"
+                {...ICON_STROKE}
               />
-              <FileSlot
-                role="master"
-                label="Master"
-                hint="Optional · WAV/FLAC · unlocks Premium, Unlimited"
-                file={files.master}
-                onClear={() => clearRole("master")}
-              />
-              <FileSlot
-                role="stems"
-                label="Stems"
-                hint="Optional · ZIP/RAR · unlocks Exclusive"
-                file={files.stems}
-                onClear={() => clearRole("stems")}
-              />
-              <FileSlot
-                role="artwork"
-                label="Cover art"
-                hint="Optional · PNG/JPG/WebP, 1000×1000px or more"
-                file={files.artwork}
-                onClear={() => clearRole("artwork")}
-              />
-              <FileSlot
-                role="video"
-                label="Video"
-                hint="Optional · without one, YouTube gets the MP3"
-                file={files.video}
-                onClear={() => clearRole("video")}
-              />
-            </CardContent>
-          </Card>
-
-          {latest && (
-            <Card>
-              <CardContent className="p-0">
-                <div className="px-5 py-2.5 border-b border-zinc-800/60 flex items-center justify-between">
-                  <div className="text-sm font-medium">Latest upload</div>
-                  <Link
-                    to="/dashboard"
-                    className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
-                  >
-                    All uploads
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </div>
-                <AnimatePresence initial={false} mode="popLayout">
-                  <UploadJobRow
-                    key={latest.id}
-                    job={latest}
-                    onRemove={() => deleteUpload.mutate(latest.id)}
-                    onRetry={() => retryUpload.mutate(latest.id)}
-                    retrying={
-                      retryUpload.isPending && retryUpload.variables === latest.id
-                    }
-                  />
-                </AnimatePresence>
-              </CardContent>
-            </Card>
+            </button>
           )}
         </div>
 
-        <Card>
-          <CardContent className="p-5 space-y-3">
-            <div className="space-y-1.5">
-              <div className="text-xs font-medium text-zinc-400">Send to</div>
-              {platforms.length === 0 && (
-                <div className="text-xs text-zinc-500 py-2">Loading platforms...</div>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                {platforms.map((p) => {
-                  const label = PROVIDER_LABEL[p.provider] ?? p.provider;
-                  if (p.status !== "connected") {
-                    return (
-                      <Link
-                        key={p.provider}
-                        to="/platforms"
-                        className="flex items-center gap-2 h-9 rounded-md border border-dashed border-zinc-700 px-3 text-sm text-zinc-400 hover:text-zinc-200 hover:border-zinc-600 transition-colors"
-                      >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Connect {label}</span>
-                      </Link>
-                    );
-                  }
-                  const checked = selectedTargets.includes(p.provider);
-                  return (
-                    <label
-                      key={p.provider}
-                      className={cn(
-                        "flex items-center gap-2.5 h-9 rounded-md border px-3 cursor-pointer transition-colors",
-                        checked
-                          ? "border-lilac/30 bg-zinc-900/60"
-                          : "border-zinc-800/60 bg-zinc-900/20 hover:bg-zinc-900/40",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-colors",
-                          checked
-                            ? "border-lilac bg-lilac"
-                            : "border-zinc-700 bg-transparent",
-                        )}
-                      >
-                        {checked && <Check className="h-3 w-3 text-zinc-950" />}
-                      </span>
-                      <span className="text-sm truncate">{label}</span>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => togglePlatform(p.provider)}
-                        className="sr-only"
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            <Field label="Title">
-              <Input
-                placeholder="Untitled beat"
-                value={meta.title}
-                onChange={(e) => setMeta({ ...meta, title: e.target.value })}
-              />
-            </Field>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label={
-                  tagsMissing
-                    ? "Tags (BeatStars needs one)"
-                    : tagsRequired
-                      ? "Tags (required)"
-                      : "Tags"
-                }
+        <div className="space-y-1.5 px-3 empty:hidden">
+          {unsorted.length > 0 && (
+            <Notice tone="warn">
+              Couldn't sort {unsorted.join(", ")}: that file type isn't supported.
+            </Notice>
+          )}
+          {flConfirm && (
+            <Notice>
+              <span className="min-w-0 flex-1">
+                Render{" "}
+                <span className="font-medium text-foreground">
+                  {flConfirm.project ? `${flConfirm.project}.flp` : "the unsaved project"}
+                </span>
+                ? Beatuploader uses FL Studio's window for a minute or two.
+              </span>
+              <span className="flex shrink-0 gap-1.5">
+                <Button size="sm" className="h-7" onClick={() => runFlRender(null)}>
+                  Render
+                </Button>
+                <Button size="sm" variant="secondary" className="h-7" onClick={() => setFlConfirm(null)}>
+                  Cancel
+                </Button>
+              </span>
+            </Notice>
+          )}
+          {flRender && flRender.state !== "rendering" && (
+            <Notice tone={flRender.state === "failed" ? "error" : "ok"}>
+              <span className="min-w-0 flex-1">{flRender.message}</span>
+              <button
+                type="button"
+                onClick={() => setFlRender(null)}
+                aria-label="Dismiss"
+                className="shrink-0 text-zinc-500 hover:text-foreground"
               >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </Notice>
+          )}
+          {flRender?.state === "rendering" && (
+            <Notice>
+              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+              <span>Leave FL Studio alone until it's done.</span>
+            </Notice>
+          )}
+        </div>
+
+        <div className="mt-1.5 divide-y divide-hair border-t border-hair">
+          <FileSlot
+            role="tagged"
+            label="MP3 preview"
+            hint="The Basic license uses it"
+            required
+            missing={missing("drop")}
+            file={files.tagged}
+            onClear={() => clearRole("tagged")}
+          />
+          <FileSlot
+            role="master"
+            label="Master"
+            hint="Optional · WAV/FLAC · unlocks Premium, Unlimited"
+            file={files.master}
+            onClear={() => clearRole("master")}
+          />
+          <FileSlot
+            role="stems"
+            label="Stems"
+            hint="Optional · ZIP/RAR · unlocks Exclusive"
+            file={files.stems}
+            onClear={() => clearRole("stems")}
+          />
+          <FileSlot
+            role="artwork"
+            label="Cover art"
+            hint="Optional · PNG/JPG/WebP, 1000×1000px or more"
+            file={files.artwork}
+            onClear={() => clearRole("artwork")}
+          />
+          <FileSlot
+            role="video"
+            label="Video"
+            hint="Optional · without one, YouTube gets the MP3"
+            file={files.video}
+            onClear={() => clearRole("video")}
+          />
+        </div>
+      </Card>
+
+      {/* 2 · Details */}
+      <Card className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5">
+        <CardHead step={2} title="Details" className="-mx-3.5 mb-0.5" />
+        <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_6rem] gap-2.5">
+          <Field label="Title" htmlFor="up-title">
+            <Input
+              id="up-title"
+              placeholder="Untitled beat"
+              value={meta.title}
+              onChange={(e) => setMeta({ ...meta, title: e.target.value })}
+              className={cn(flNeedsFields && !meta.title.trim() && INVALID)}
+            />
+          </Field>
+          <Field label="BPM" htmlFor="up-bpm">
+            <Input
+              id="up-bpm"
+              type="number"
+              placeholder="140"
+              value={meta.bpm}
+              onChange={(e) => setMeta({ ...meta, bpm: e.target.value })}
+              className={cn(flNeedsFields && !meta.bpm && INVALID)}
+            />
+          </Field>
+          <Field label="Key" htmlFor="up-key">
+            <Input
+              id="up-key"
+              placeholder="C# min"
+              value={meta.music_key}
+              onChange={(e) => setMeta({ ...meta, music_key: e.target.value })}
+              className={cn(flNeedsFields && !meta.music_key.trim() && INVALID)}
+            />
+          </Field>
+        </div>
+
+        <div ref={tagsRef}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+            <label htmlFor="up-tags" className="text-xs font-medium text-zinc-500">
+              Tags
+            </label>
+            {tagsMissing && (
+              <span className={cn("text-[11.5px]", missing("tags") ? "text-red-400" : "text-zinc-600")}>
+                BeatStars needs at least one
+              </span>
+            )}
+          </div>
+          <TagInput
+            id="up-tags"
+            value={meta.tags}
+            onChange={(tags) => setMeta({ ...meta, tags })}
+            invalid={missing("tags")}
+            placeholder="trap, dark, 808"
+          />
+        </div>
+
+        <details className="group border-t border-hair pt-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-medium text-zinc-500 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+            Genre, license{SHOW_UNFINISHED ? ", price" : ""} and YouTube description
+            <ChevronDown className="h-3.5 w-3.5 transition-transform duration-300 group-open:rotate-180" />
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Genre" htmlFor="up-genre">
                 <Input
-                  placeholder="trap, dark, 808"
-                  value={meta.tags}
-                  onChange={(e) => setMeta({ ...meta, tags: e.target.value })}
-                  className={
-                    tagsMissing ? "border-amber-900/60 focus:border-amber-700" : ""
-                  }
-                />
-              </Field>
-              <Field label="Genre">
-                <Input
+                  id="up-genre"
                   list="bs-genres"
                   placeholder="BeatStars default"
                   value={meta.genre}
@@ -697,46 +709,30 @@ export function UploadPage() {
                   ))}
                 </datalist>
               </Field>
-            </div>
-
-            <div className="grid grid-cols-[4.5rem_6rem_minmax(0,1fr)] gap-3">
-              <Field label="BPM">
-                <Input
-                  type="number"
-                  placeholder="140"
-                  value={meta.bpm}
-                  onChange={(e) => setMeta({ ...meta, bpm: e.target.value })}
-                />
-              </Field>
-              <Field label="Key">
-                <Input
-                  placeholder="C# min"
-                  value={meta.music_key}
-                  onChange={(e) => setMeta({ ...meta, music_key: e.target.value })}
-                />
-              </Field>
-              <Field label="License">
-                <select
-                  value={meta.license_type}
-                  onChange={(e) =>
-                    setMeta({
-                      ...meta,
-                      license_type: e.target.value as LicenseType,
-                    })
-                  }
-                  className="flex h-9 w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-1 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40"
-                >
-                  {LICENSE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+              <Field label="License" htmlFor="up-license">
+                <div className="relative">
+                  <select
+                    id="up-license"
+                    value={meta.license_type}
+                    onChange={(e) =>
+                      setMeta({ ...meta, license_type: e.target.value as LicenseType })
+                    }
+                    className={cn("flex h-9 w-full appearance-none pl-3 pr-8", fieldClass)}
+                  >
+                    {LICENSE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                </div>
               </Field>
             </div>
             {SHOW_UNFINISHED && (
-              <Field label="Price (USD)">
+              <Field label="Price (USD)" htmlFor="up-price">
                 <Input
+                  id="up-price"
                   type="number"
                   placeholder="29.99"
                   value={meta.price}
@@ -744,61 +740,313 @@ export function UploadPage() {
                 />
               </Field>
             )}
-            <div className="text-[10px] leading-relaxed text-zinc-500 -mt-1">
+            <div className="-mt-1 text-[11px] leading-relaxed text-zinc-500">
               {LICENSE_OPTIONS.find((o) => o.value === meta.license_type)?.hint}.
-              {!SHOW_UNFINISHED &&
-                " Prices come from your license settings on BeatStars."}
+              {!SHOW_UNFINISHED && " Prices come from your license settings on BeatStars."}
             </div>
-
-            <Field label="YouTube description">
+            <Field label="YouTube description" htmlFor="up-desc">
               <textarea
+                id="up-desc"
                 placeholder={"Blank uses your template from Settings. Placeholders: {title} {bpm} {key} {tags} {beatstars_link}"}
                 value={meta.description}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
                 rows={3}
-                className="flex w-full rounded-md border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-sm text-zinc-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-lilac/50 focus:border-lilac/40 resize-y"
+                className={cn("flex w-full resize-y px-3 py-2", fieldClass)}
               />
             </Field>
-
             {SHOW_UNFINISHED && (
               <Button variant="outline" size="sm" className="w-full">
                 <Plus className="h-3.5 w-3.5" />
                 Save as preset
               </Button>
             )}
+          </div>
+        </details>
+      </Card>
 
-            <Button
-              className="w-full h-10"
-              disabled={
-                !files.tagged ||
-                targetCount === 0 ||
-                tagsMissing ||
-                createUpload.isPending
-              }
-              onClick={startUpload}
-            >
-              {createUpload.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <UploadCloud className="h-4 w-4" />
-              )}
-              {targetCount > 1
-                ? `Upload to ${targetCount} platforms`
-                : "Start upload"}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    </>
+      {/* 3 · Send */}
+      <PageBar>
+        <div className="border-t border-hair bg-background">
+          <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-2.5">
+            <UploadQueue jobs={serverJobs} />
+            <div className="flex shrink-0 items-center gap-2.5">
+              <span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-zinc-500">
+                <Step n={3} />
+                Send to
+              </span>
+              <div
+                ref={targetsRef}
+                role="group"
+                aria-label="Send to"
+                className={cn(
+                  "flex gap-1 rounded-xl bg-sunken p-1 shadow-pressed",
+                  missing("targets") && INVALID,
+                )}
+              >
+                {platformsLoading && (
+                  <span className="flex h-[34px] items-center px-3 text-xs text-zinc-500">
+                    Loading…
+                  </span>
+                )}
+                {platforms.map((p) => (
+                  <TargetToggle
+                    key={p.provider}
+                    platform={p}
+                    selected={targets.includes(p.provider)}
+                    onToggle={() => togglePlatform(p.provider)}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="relative shrink-0">
+              <BarPopover
+                open={showFlags || !!submitError}
+                className="bottom-[calc(100%+12px)] right-0 w-64 rounded-xl p-2.5"
+              >
+                {submitError ? (
+                  <div className="flex items-start gap-2 px-1 text-[13px] text-red-400">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1">{submitError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSubmitError(null)}
+                      aria-label="Dismiss"
+                      className="shrink-0 text-zinc-500 hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mx-1.5 mb-1 text-[11.5px] font-semibold text-zinc-500">
+                      Before you upload
+                    </div>
+                    <ul>
+                      {problems.map((p) => (
+                        <li key={p.go}>
+                          <button
+                            type="button"
+                            onClick={() => goTo(p.go)}
+                            className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] transition-colors hover:bg-sunken"
+                          >
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                            {p.text}
+                            <ArrowRight className="ml-auto h-3 w-3 text-zinc-600" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <span className="absolute -bottom-[5px] right-8 h-2.5 w-2.5 rotate-45 bg-raised" />
+              </BarPopover>
+              <UploadButton
+                count={targets.length}
+                pending={createUpload.isPending}
+                sent={sent}
+                shake={shake}
+                onClick={startUpload}
+              />
+            </div>
+          </div>
+        </div>
+      </PageBar>
+    </div>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+const INVALID = "outline-2 outline-offset-0 outline-red-500/70";
+
+function Step({ n }: { n: number }) {
   return (
-    <div className="space-y-1.5 min-w-0">
-      <label className="text-xs font-medium text-zinc-400">{label}</label>
+    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sunken text-[11px] font-semibold tabular-nums text-zinc-500 shadow-pressed">
+      {n}
+    </span>
+  );
+}
+
+function CardHead({
+  step,
+  title,
+  className,
+  children,
+}: {
+  step: number;
+  title: string;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className={cn("flex items-center gap-2.5 border-b border-hair px-3.5 py-2.5", className)}>
+      <Step n={step} />
+      <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
       {children}
     </div>
+  );
+}
+
+function Notice({
+  tone,
+  children,
+}: {
+  tone?: "warn" | "error" | "ok";
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] bg-sunken px-3 py-2 text-xs text-zinc-400 shadow-pressed",
+        tone === "warn" && "text-amber-300",
+        tone === "error" && "text-red-400",
+        tone === "ok" && "text-emerald-300",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <label htmlFor={htmlFor} className="block text-xs font-medium text-zinc-500">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** One platform in the Send to group: a toggle once connected, else a Connect button. */
+function TargetToggle({
+  platform,
+  selected,
+  onToggle,
+}: {
+  platform: PlatformOut;
+  selected: boolean;
+  onToggle: () => void;
+}) {
+  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const label = PROVIDER_LABEL[platform.provider] ?? platform.provider;
+
+  if (platform.status !== "connected") {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => void connect()}
+          disabled={connecting}
+          className="flex h-[34px] items-center gap-2 rounded-[9px] border border-dashed border-zinc-700 px-3 text-[13px] font-medium text-zinc-500 transition-colors hover:border-zinc-500 hover:text-foreground focus-ring"
+        >
+          {connecting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+          )}
+          {platform.status === "error" ? `Reconnect ${label}` : `Connect ${label}`}
+        </button>
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onToggle}
+      className={cn(
+        "flex h-[34px] items-center gap-2.5 rounded-[9px] px-3 text-[13.5px] font-medium transition-[background-color,box-shadow,color] duration-200 ease-out-spring focus-ring",
+        selected ? "bg-raised text-foreground shadow-raised" : "text-zinc-500 hover:text-foreground",
+      )}
+    >
+      <span
+        className={cn(
+          "flex h-4 w-4 items-center justify-center rounded-[5px] transition-colors duration-200",
+          selected ? "bg-lilac text-on-lilac" : "ring-[1.5px] ring-inset ring-zinc-600",
+        )}
+      >
+        <Check
+          className={cn(
+            "h-3 w-3 transition-[opacity,transform] duration-200",
+            selected ? "scale-100 opacity-100" : "scale-50 opacity-0",
+          )}
+          strokeWidth={3}
+        />
+      </span>
+      {label}
+    </button>
+  );
+}
+
+/**
+ * The bar's main action. Its label never changes shape: only the digit rolls
+ * when platforms are toggled, and the plural "s" fades without reflowing. It
+ * spins while sending, shows a check once queued, and shakes when something
+ * is missing (the list above it says what).
+ */
+function UploadButton({
+  count,
+  pending,
+  sent,
+  shake,
+  onClick,
+}: {
+  count: number;
+  pending: boolean;
+  sent: boolean;
+  shake: number;
+  onClick: () => void;
+}) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      animate={shake ? { x: [0, -4, 4, -2, 0] } : undefined}
+      key={shake}
+      transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
+      className="group flex h-[42px] items-center gap-2.5 whitespace-nowrap rounded-[10px] bg-lilac pl-1.5 pr-4 text-sm font-semibold text-on-lilac shadow-lilac transition-[box-shadow,transform,filter] duration-150 ease-out-spring hover:brightness-105 active:translate-y-px active:shadow-lilac-pressed focus-ring focus-visible:outline-offset-2"
+    >
+      {/* Duotone: the icon sits in a deeper lilac well and the count in a
+          pressed chip, so the face has layers instead of one flat fill. */}
+      <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[7px] bg-lilac-deep text-on-lilac-deep shadow-[inset_0_1px_2px_rgb(30_10_60/0.35),0_1px_0_rgb(255_255_255/0.35)] transition-[filter] duration-150 group-hover:brightness-95">
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" {...ICON_STROKE} />
+        ) : sent ? (
+          <Check className="h-4 w-4" strokeWidth={2.5} />
+        ) : (
+          <UploadCloud className="h-4 w-4" {...ICON_STROKE} />
+        )}
+      </span>
+      <span>
+        Upload to{" "}
+        <span className="relative inline-block min-w-[1ch] overflow-hidden rounded-md bg-[rgb(60_30_110/0.14)] px-1.5 text-center align-bottom tabular-nums shadow-[inset_0_1px_1px_rgb(40_20_80/0.2)]">
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.span
+              key={count}
+              className="inline-block"
+              initial={{ y: "-60%", opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "60%", opacity: 0 }}
+              transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
+            >
+              {count}
+            </motion.span>
+          </AnimatePresence>
+        </span>{" "}
+        platform
+        <span className={cn("transition-opacity duration-200", count === 1 && "opacity-0")}>s</span>
+      </span>
+    </motion.button>
   );
 }
 
@@ -807,11 +1055,12 @@ interface FileSlotProps {
   label: string;
   hint: string;
   required?: boolean;
+  missing?: boolean;
   file: File | null;
   onClear: () => void;
 }
 
-function FileSlot({ role, label, hint, required, file, onClear }: FileSlotProps) {
+function FileSlot({ role, label, hint, required, missing, file, onClear }: FileSlotProps) {
   const Icon =
     role === "stems"
       ? FileArchive
@@ -821,36 +1070,29 @@ function FileSlot({ role, label, hint, required, file, onClear }: FileSlotProps)
           ? FileVideo
           : FileAudio;
   return (
-    <div className="flex items-center gap-3 px-4 h-12">
+    <div className="flex h-[42px] items-center gap-3 pl-3.5 pr-2.5">
       <div
         className={cn(
-          "h-8 w-8 rounded-md ring-1 flex items-center justify-center shrink-0 transition-colors",
-          file
-            ? "bg-gradient-to-br from-zinc-700 to-zinc-900 ring-zinc-700"
-            : "bg-zinc-900/40 ring-zinc-800",
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-[background-color,box-shadow,color] duration-200",
+          file ? "bg-raised text-foreground shadow-raised" : "bg-sunken text-zinc-600 shadow-pressed",
+          missing && "text-red-400 outline-2 outline-red-500/70",
         )}
       >
-        <Icon
-          className={cn(
-            "h-4 w-4 transition-colors",
-            file ? "text-zinc-200" : "text-zinc-600",
-          )}
-        />
+        <Icon className="h-4 w-4" />
       </div>
       <div
         className={cn(
           "w-24 shrink-0 text-sm font-medium",
-          !file && "text-zinc-400",
+          !file && "text-zinc-500",
+          missing && "text-red-400",
         )}
       >
         {label}
       </div>
       {file ? (
         <>
-          <span className="flex-1 min-w-0 truncate text-sm text-zinc-300">
-            {file.name}
-          </span>
-          <span className="shrink-0 text-xs text-zinc-500 tabular-nums">
+          <span className="min-w-0 flex-1 truncate text-[13.5px] text-zinc-300">{file.name}</span>
+          <span className="shrink-0 text-xs tabular-nums text-zinc-500">
             {formatBytes(file.size)}
           </span>
           <Button
@@ -863,13 +1105,17 @@ function FileSlot({ role, label, hint, required, file, onClear }: FileSlotProps)
             <X className="h-3.5 w-3.5" />
           </Button>
         </>
+      ) : missing ? (
+        <span className="min-w-0 flex-1 truncate text-xs text-red-400">
+          Add an MP3 preview. {hint}.
+        </span>
       ) : (
-        <span className="flex-1 min-w-0 truncate text-xs text-zinc-500">
-          {required ? (
-            <Badge variant="outline" className="text-[9px] mr-2">
+        <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">
+          {required && (
+            <span className="mr-2 rounded-[5px] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-lilac-ink ring-1 ring-inset ring-lilac/50">
               Required
-            </Badge>
-          ) : null}
+            </span>
+          )}
           {hint}
         </span>
       )}

@@ -1,21 +1,22 @@
+import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "./sidebar";
-import { Topbar } from "./topbar";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { DevNotice } from "./dev-notice";
+import { PageBarContext } from "./page-bar";
 import { IS_DESKTOP } from "@/lib/target";
 
 export function Layout() {
   const location = useLocation();
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       <Sidebar />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <Topbar />
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8">
+      <PageBarContext.Provider value={barSlot}>
+        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-5">
             {IS_DESKTOP ? <DevNotice /> : <VerifyEmailBanner />}
             <AnimatePresence mode="wait">
               <motion.div
@@ -24,13 +25,16 @@ export function Layout() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-1 flex-col"
               >
                 <Outlet />
               </motion.div>
             </AnimatePresence>
           </div>
+          {/* Stays empty (no height) unless the page renders a <PageBar>. */}
+          <div ref={setBarSlot} className="sticky bottom-0 z-20" />
         </main>
-      </div>
+      </PageBarContext.Provider>
     </div>
   );
 }

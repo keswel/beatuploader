@@ -100,7 +100,7 @@ export function UploadJobRow({
       transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
       className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3 sm:py-3.5 overflow-hidden"
     >
-      <div className="h-9 w-9 rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-zinc-800 flex items-center justify-center shrink-0 overflow-hidden">
+      <div className="h-9 w-9 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0 overflow-hidden">
         <AuthedImage
           src={job.has_artwork ? `/uploads/${job.id}/artwork` : null}
           alt={job.filename}
