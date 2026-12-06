@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, fieldClass } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
@@ -29,7 +29,7 @@ import {
   checkPassword,
   isPasswordValid,
 } from "@/lib/password";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { IS_DESKTOP } from "@/lib/target";
 
 export function SettingsPage() {
@@ -311,7 +311,7 @@ function YouTubeSection({
               setSuccess(false);
             }}
             rows={6}
-            className="flex w-full rounded-[9px] bg-sunken shadow-pressed outline-offset-0 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-lilac/70 px-3 py-2 text-sm text-foreground resize-y font-mono"
+            className={cn("flex w-full px-3 py-2 resize-y font-mono", fieldClass)}
           />
         </Field>
         {error && (

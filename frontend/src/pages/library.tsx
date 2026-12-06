@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { cn, formatDate } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import type { BeatPlatformStatus, PlatformProvider } from "@/lib/types";
 import { SHOW_UNFINISHED } from "@/lib/target";
@@ -79,7 +80,7 @@ export function LibraryPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search title or tag..."
-                className="w-full h-9 rounded-[9px] bg-sunken shadow-pressed outline-offset-0 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-lilac/70 pl-9 pr-3 text-sm"
+                className={cn("w-full h-9 pl-9 pr-3", fieldClass)}
               />
             </div>
             {SHOW_UNFINISHED && (

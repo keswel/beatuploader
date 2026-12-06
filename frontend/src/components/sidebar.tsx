@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -10,7 +11,7 @@ import {
   Sun,
   type LucideIcon,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, ICON_STROKE } from "@/lib/utils";
 import { setTheme, useTheme } from "@/lib/theme";
 import { Logo } from "@/components/logo";
 
@@ -21,17 +22,15 @@ const navItems = [
   { to: "/library", label: "Library", icon: Library },
 ];
 
-// Lucide draws on a 24px grid, so at 16px (h-4) its default stroke of 2 is
-// ~1.33px and lands between pixels. 2.25 on that grid is 1.5px, which reads
-// crisper. (absoluteStrokeWidth would key off the size prop, not the class.)
-const ICON_STROKE = { strokeWidth: 2.25 } as const;
-
 /** Label that slides out to the right of a rail button on hover or focus. */
-function Tip({ children }: { children: string }) {
+function Tip({ children, hidden }: { children: string; hidden?: boolean }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-30 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-[7px] bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-950 opacity-0 transition-[opacity,transform] duration-150 ease-out-spring group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+      className={cn(
+        "pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-30 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-[7px] bg-zinc-50 px-2 py-1 text-xs font-medium text-zinc-950 opacity-0 transition-[opacity,transform] duration-150 ease-out-spring group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100",
+        hidden && "invisible",
+      )}
     >
       {children}
     </span>
@@ -56,7 +55,7 @@ function RailLink({
       to={to}
       end={end}
       aria-label={label}
-      className="group relative flex h-10 w-10 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:outline-lilac/70"
+      className="group relative flex h-10 w-10 items-center justify-center rounded-[10px] focus-ring"
     >
       {active && (
         <motion.div
@@ -85,9 +84,13 @@ export function Sidebar() {
   const location = useLocation();
   const theme = useTheme();
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const [justToggled, setJustToggled] = useState(false);
 
   return (
-    <aside className="flex w-16 shrink-0 flex-col items-center gap-1 border-r border-hair py-3.5">
+    // z-30: the hover labels overhang the page. A pressed button moves 1px,
+    // which puts its label in the button's own layer; without this the page
+    // painted over it, leaving a sliver beside the rail.
+    <aside className="relative z-30 flex w-16 shrink-0 flex-col items-center gap-1 border-r border-hair py-3.5">
       <NavLink to="/upload" aria-label="Beatuploader" className="mb-4 mt-1 px-2 py-1">
         <Logo className="h-auto w-[30px]" />
       </NavLink>
@@ -115,16 +118,22 @@ export function Sidebar() {
         />
         <button
           type="button"
-          onClick={() => setTheme(nextTheme)}
+          onClick={() => {
+            setTheme(nextTheme);
+            setJustToggled(true);
+          }}
+          onMouseLeave={() => setJustToggled(false)}
           aria-label={nextTheme === "light" ? "Switch to light mode" : "Switch to dark mode"}
-          className="group relative mt-1.5 flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-raised text-zinc-500 shadow-raised transition-[color,box-shadow,transform] duration-150 hover:text-foreground active:translate-y-px active:shadow-pressed focus-visible:outline-2 focus-visible:outline-lilac/70"
+          className="group relative mt-1.5 flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-raised text-zinc-500 shadow-raised transition-[color,box-shadow,transform] duration-150 hover:text-foreground active:translate-y-px active:shadow-pressed focus-ring"
         >
           {theme === "dark" ? (
             <Sun {...ICON_STROKE} className="h-3.5 w-3.5" />
           ) : (
             <Moon {...ICON_STROKE} className="h-3.5 w-3.5" />
           )}
-          <Tip>{nextTheme === "light" ? "Light mode" : "Dark mode"}</Tip>
+          {/* The label would just repeat what the click did; it returns once
+              the pointer has left. */}
+          <Tip hidden={justToggled}>{nextTheme === "light" ? "Light mode" : "Dark mode"}</Tip>
         </button>
       </div>
     </aside>
