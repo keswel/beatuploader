@@ -32,6 +32,7 @@ backend/    FastAPI + async SQLAlchemy 2.0 + Alembic. app/desktop.py is the desk
             sidecar entrypoint; desktop.spec is its PyInstaller build
 .github/workflows/desktop-release.yml   builds and publishes a release on a v* tag
 render.yaml  DEPLOY.md  neon.ts         hosted-mode infra
+tools/demo/  renders the website's demo video from the real UI (see its README)
 ```
 
 ## Desktop app
@@ -304,6 +305,10 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   not ready to download. The site doesn't link to the GitHub repo.
   `VITE_DOWNLOAD_URL` overrides the installer link; `VITE_DONATE_URL` unset
   hides the donate ask.
+- **The demo video** (`public/demo.{webm,mp4}`) is rendered, not recorded:
+  `tools/demo` drives the real desktop UI with mocked data on a virtual clock
+  at 2x, then encodes AV1 + H.264 at 1920×1080, 60 fps. Re-render it when the
+  Upload page changes.
 
 ## Security model
 

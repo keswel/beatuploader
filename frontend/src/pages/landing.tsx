@@ -280,7 +280,10 @@ function UserOffIcon() {
   );
 }
 
-/** The recorded walkthrough of the desktop app (public/demo.mp4). */
+/**
+ * The walkthrough of the desktop app, rendered at 2x from the real UI by
+ * tools/demo (see its README). AV1 where the browser has it, H.264 otherwise.
+ */
 function DemoVideo() {
   const reduceMotion =
     typeof window !== "undefined" &&
@@ -292,18 +295,20 @@ function DemoVideo() {
         <span className="wc" aria-hidden><span>–</span><span>▢</span><span>✕</span></span>
       </div>
       <video
-        src="/demo.mp4"
         poster="/demo-poster.jpg"
-        width={1280}
-        height={760}
+        width={1920}
+        height={1080}
         muted
         loop
         playsInline
         autoPlay={!reduceMotion}
         controls={reduceMotion}
-        preload="metadata"
-        aria-label="Demo: adding a beat's files, filling in the details, and uploading to BeatStars and YouTube at once"
-      />
+        preload="auto"
+        aria-label="Demo: dropping a beat's files in, pressing Upload, and watching BeatStars and YouTube both finish"
+      >
+        <source src="/demo.webm" type='video/webm; codecs="av01.0.08M.08"' />
+        <source src="/demo.mp4" type="video/mp4" />
+      </video>
     </div>
   );
 }
