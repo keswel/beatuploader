@@ -60,12 +60,15 @@
 }
 
 /* ---------- header ---------- */
-.landing .top { position: relative; z-index: 3; background: var(--cloud); border-bottom: 1px solid var(--ink); }
+/* Sticky, so the download is one click away from anywhere on the page. */
+.landing .top { position: sticky; top: 0; z-index: 3; background: var(--cloud); border-bottom: 1px solid var(--ink); }
 .landing .top .wrap { display: flex; justify-content: space-between; align-items: center; padding-block: 14px; }
 .landing .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.01em; }
 .landing .brand img { height: 18px; width: auto; }
-.landing .top nav { display: flex; gap: 22px; font-size: 14px; }
+.landing .top nav { display: flex; align-items: center; gap: 22px; font-size: 14px; }
 .landing .top nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.landing .top nav .nav-cta { padding: 9px 16px; border: 1px solid var(--ink); background: #fff; font-weight: 700; }
+.landing .top nav .nav-cta:hover { text-decoration: none; box-shadow: 3px 3px 0 var(--lilac); }
 
 /* ---------- hero ---------- */
 .landing .hero .wrap {
@@ -76,7 +79,6 @@
 .landing .hero-copy { grid-column: 1 / span 5; align-self: center; display: grid; gap: clamp(20px, 2.6vw, 32px); }
 .landing .intro { padding: clamp(20px, 2.2vw, 28px); display: grid; gap: 18px; }
 .landing .intro p { margin: 0; font-size: clamp(16px, 1.3vw, 18px); max-width: 30em; }
-.landing .trust { justify-self: start; margin: 0; padding: 6px 12px; font-size: 14px; background: var(--cloud); border: 1px solid var(--ink); }
 .landing h1 {
   font-size: clamp(2.3rem, 7vw, 6.4rem);
   line-height: 1.12;
@@ -91,17 +93,21 @@
 .landing .demo figcaption b { color: var(--ink); }
 .landing h1 .strip { display: inline-block; line-height: 1.08; padding: 0.04em 0.2em 0.16em; }
 
-.landing .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
 .landing .btn {
   display: inline-flex; align-items: center; gap: 12px;
   background: var(--ink); color: var(--cloud);
   font: 700 15px/1 var(--text); letter-spacing: 0.02em;
-  padding: 16px 22px; border: 1px solid var(--ink); cursor: pointer;
-  transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  padding: 18px 24px; border: 1px solid var(--ink); cursor: pointer;
+  /* The logo's lilac as a pasted-on offset: the one splash of colour on the page. */
+  box-shadow: 5px 5px 0 var(--lilac);
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.landing .btn:hover { transform: translate(-3px, -3px); box-shadow: 3px 3px 0 var(--ink), 3px 3px 0 1px var(--lilac); }
-.landing .btn:active { transform: none; box-shadow: none; }
+.landing .btn:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--lilac); }
+.landing .btn:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--lilac); }
 .landing .btn:disabled { cursor: default; opacity: 0.55; transform: none; box-shadow: none; }
+/* Secondary buttons (dialog's "Got it"): paper, no offset. */
+.landing .btn-quiet { background: var(--cloud); color: var(--ink); box-shadow: none; }
+.landing .btn-quiet:hover { box-shadow: 3px 3px 0 var(--lilac); }
 .landing .btn svg { width: 18px; height: 18px; }
 .landing .meta { font-size: 14px; color: var(--ink-soft); }
 
@@ -113,7 +119,7 @@
 }
 .landing .dl-dialog {
   position: fixed; z-index: 51; left: 50%; top: 50%;
-  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
   transform: translate(-50%, -50%);
   padding: clamp(24px, 3vw, 32px); display: grid; gap: 16px;
   box-shadow: 12px 12px 0 rgba(22, 26, 36, 0.2);
@@ -136,11 +142,6 @@
 @keyframes dl-fade { from { opacity: 0; } }
 @keyframes dl-rise { from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)) scale(0.98); } }
 
-/* "Windows protected your PC" heads-up. */
-.landing .smartscreen { background: var(--haze); border: 1px solid var(--ink); padding: 14px 16px; font-size: 14.5px; }
-.landing .smartscreen b { display: block; color: var(--ink); margin-bottom: 4px; }
-.landing .smartscreen p { margin: 0; color: var(--ink-soft); }
-.landing .smartscreen em { font-style: normal; color: var(--ink); font-weight: 700; }
 
 /* ---------- demo window ---------- */
 .landing .window { border: 1px solid var(--ink); background: #0c0c0e; color: #f4f4f5; box-shadow: 14px 14px 0 rgba(22, 26, 36, 0.18); min-width: 0; }
@@ -149,11 +150,6 @@
 .landing .titlebar .wc span { width: 44px; display: grid; place-items: center; }
 .landing .window video { display: block; width: 100%; height: auto; background: #09090b; }
 
-/* Download form (hero): email + button, then the beta note. */
-.landing .dl-form { display: grid; gap: 12px; }
-.landing .dl-note { font-size: 14px !important; color: var(--ink-soft); line-height: 1.55; }
-.landing .dl-note b { color: var(--ink); }
-.landing .dl-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- how it works ---------- */
 .landing .how .wrap { padding-block: clamp(72px, 10vw, 140px); }
@@ -171,7 +167,6 @@
 .landing .steps b { font-size: 18px; font-weight: 700; }
 .landing .steps span { color: var(--ink-soft); }
 
-.landing .how-cta { margin: clamp(40px, 6vw, 72px) 0 0; }
 
 
 /* Early-release signup: a second sheet pasted below and offset from the first. */
@@ -212,6 +207,81 @@
 .landing footer { background: var(--ink); color: var(--haze); }
 .landing footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 22px; font-size: 13px; }
 .landing footer a:hover { color: #fff; }
+
+/* ---------- download button + its meta line ---------- */
+.landing .dl { display: grid; justify-items: start; gap: 14px; }
+
+/* Trust chips under the hero card. */
+.landing .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.landing .chips li { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; background: var(--cloud); border: 1px solid var(--ink); font-size: 14.5px; font-weight: 500; }
+.landing .chips svg { width: 16px; height: 16px; color: var(--sky-deep); flex: none; }
+
+/* ---------- by hand vs with the app ---------- */
+.landing .twice .wrap { padding-block: clamp(72px, 10vw, 128px); display: grid; gap: clamp(28px, 4vw, 48px); }
+.landing .twice h2,
+.landing .features h2,
+.landing .privacy h2,
+.landing .faq h2 { font-size: clamp(2.2rem, 4.4vw, 3.6rem); max-width: 18ch; }
+.landing .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; }
+.landing .compare .paper { padding: clamp(24px, 2.6vw, 34px); display: grid; align-content: start; gap: 16px; }
+.landing .compare .before { background: #f1f4f9; }
+.landing .compare .label { font-size: 12.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); }
+.landing .compare .after .label { color: var(--sky-deep); }
+.landing .compare ol { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; font-size: 17px; line-height: 1.5; }
+.landing .compare .before ol { color: var(--ink-soft); }
+.landing .compare .after p { margin: 6px 0 0; padding-top: 16px; border-top: 1px dashed #c9d1e0; color: var(--ink-soft); font-size: 15px; }
+
+/* ---------- features ---------- */
+.landing section.features { border-block: 1px solid var(--ink); }
+.landing .features .wrap { padding-block: clamp(72px, 10vw, 120px); display: grid; gap: clamp(28px, 4vw, 44px); }
+.landing .features h2 .strip { line-height: 1.25; }
+.landing .feature-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+.landing .feature-grid li { padding: 24px 26px; display: grid; align-content: start; gap: 8px; }
+.landing .feature-grid b { font-size: 18.5px; }
+.landing .feature-grid span { color: var(--ink-soft); }
+
+/* ---------- privacy ---------- */
+.landing .privacy .wrap { padding-block: clamp(72px, 10vw, 128px); display: flex; flex-wrap: wrap; gap: clamp(32px, 5vw, 64px); align-items: flex-start; }
+.landing .privacy-copy { flex: 1 1 360px; min-width: 0; display: grid; justify-items: start; gap: 20px; }
+.landing .privacy-copy p { margin: 0; font-size: 18px; color: var(--ink-soft); max-width: 44ch; }
+.landing .ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: #fff; font-weight: 700; font-size: 15px; }
+.landing .ghost:hover { box-shadow: 3px 3px 0 var(--lilac); }
+.landing .privacy-points { flex: 1 1 440px; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.landing .privacy-points li { padding: 20px 24px; display: grid; gap: 4px; }
+.landing .privacy-points b { font-size: 17.5px; }
+.landing .privacy-points span { color: var(--ink-soft); }
+.landing .privacy-points a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--lilac); text-decoration-thickness: 2px; }
+
+/* ---------- FAQ ---------- */
+.landing .faq .wrap { padding-block: 0 clamp(72px, 10vw, 128px); display: grid; gap: 28px; }
+.landing .faq-list { max-width: 960px; }
+.landing .faq details { border-top: 1px solid var(--ink); }
+.landing .faq details:last-child { border-bottom: 1px solid var(--ink); }
+.landing .faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 20px 2px; font-size: clamp(17px, 1.6vw, 20px); font-weight: 700; }
+.landing .faq summary::-webkit-details-marker { display: none; }
+.landing .faq summary svg { width: 22px; height: 22px; flex: none; transition: transform 200ms; }
+.landing .faq details[open] summary svg { transform: rotate(45deg); }
+.landing .faq details p { margin: 0 2px 22px; max-width: 64ch; color: var(--ink-soft); font-size: 16.5px; }
+.landing .faq details b { color: var(--ink); }
+
+/* ---------- closing: download, or join the list ---------- */
+.landing section.closing { border-top: 1px solid var(--ink); }
+.landing .closing .wrap { padding-block: clamp(72px, 10vw, 120px); display: flex; flex-wrap: wrap; gap: 28px; align-items: stretch; }
+.landing .final-cta { flex: 1 1 400px; min-width: 0; padding: clamp(28px, 3vw, 40px); display: grid; align-content: center; justify-items: start; gap: 24px; }
+.landing .final-cta h2 { font-size: clamp(2rem, 3.4vw, 3rem); max-width: 14ch; }
+.landing .closing .early { flex: 1 1 380px; margin: 0; max-width: none; }
+
+/* ---------- download dialog: install steps + YouTube access ---------- */
+.landing .install-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.landing .install-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.6; }
+.landing .install-steps .n { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--ink); font: italic 600 16px/1 var(--display); }
+.landing .key { display: inline-block; padding: 0 7px; border: 1px solid var(--ink); background: #fff; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.landing .yt-access { display: grid; gap: 10px; padding: 18px; background: var(--haze); border: 1px solid var(--ink); }
+.landing .yt-access b { font-size: 16.5px; }
+.landing .yt-access p { margin: 0; color: var(--ink-soft); font-size: 14.5px; }
+.landing .yt-access label { font-size: 13.5px; font-weight: 700; }
+.landing .yt-access .btn { box-shadow: 4px 4px 0 var(--lilac); }
+.landing .yt-access .yt-error { color: var(--ink); }
 
 /* ---------- legal pages (privacy, terms) ---------- */
 .landing.legal .legal-head .wrap { padding-block: clamp(48px, 7vw, 96px) clamp(40px, 5vw, 64px); display: grid; justify-items: start; gap: 16px; }
