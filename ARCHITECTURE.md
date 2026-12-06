@@ -32,6 +32,7 @@ backend/    FastAPI + async SQLAlchemy 2.0 + Alembic. app/desktop.py is the desk
             sidecar entrypoint; desktop.spec is its PyInstaller build
 .github/workflows/desktop-release.yml   builds and publishes a release on a v* tag
 render.yaml  DEPLOY.md  neon.ts         hosted-mode infra
+tools/demo/  renders the website's demo video from the real UI (see its README)
 ```
 
 ## Desktop app
@@ -295,12 +296,19 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave
   on a rounded dark tile (`desktop/src-tauri/app-icon.svg`, see
   `brand/README.md`).
-- **Landing page = a download funnel.** The download form takes the Google
-  account email used for YouTube; submitting starts the download at once and
-  posts the email to the hosted waitlist in parallel, never waiting on it.
-  The "Download started" dialog explains SmartScreen's warning for the
-  unsigned installer. `VITE_DOWNLOAD_URL` overrides the installer link;
-  `VITE_DONATE_URL` unset hides the donate ask.
+- **Landing page = a download funnel.** The Download button is a plain link
+  to the installer, never behind a form. Clicking it opens the "Download
+  started" dialog: install steps that name SmartScreen's warning for the
+  unsigned installer before it appears, and the YouTube-access request (the
+  Google account, posted to the hosted waitlist with `source="download"`). The
+  page ends with the early-release signup (`EarlyReleaseSignup`) for visitors
+  not ready to download. The site doesn't link to the GitHub repo.
+  `VITE_DOWNLOAD_URL` overrides the installer link; `VITE_DONATE_URL` unset
+  hides the donate ask.
+- **The demo video** (`public/demo.{webm,mp4}`) is rendered, not recorded:
+  `tools/demo` drives the real desktop UI with mocked data on a virtual clock
+  at 2x, then encodes AV1 + H.264 at 1920×1080, 60 fps. Re-render it when the
+  Upload page changes.
 
 ## Security model
 

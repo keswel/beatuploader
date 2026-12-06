@@ -1,44 +1,95 @@
 import { useId, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Collage, SiteFonts, SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { api } from "@/lib/api";
+import { EarlyReleaseSignup } from "@/components/early-release-signup";
+import { ApiError, api } from "@/lib/api";
 import { DONATE_URL, DOWNLOAD_URL } from "@/lib/target";
 
-// Public page for beatuploader.app: what it does, a demo, and the download.
-// Cut-paper collage over generated skies; styles live in landing.css.
+// Public page for beatuploader.app: a download funnel. The download is never
+// behind a form; the YouTube-access email is asked for in the dialog that
+// opens once the download has started. Cut-paper collage over generated
+// skies; styles live in landing.css.
 
-const STEPS = [
-  { title: "Add your files", body: "The tagged MP3, plus the WAV, stems and cover art if you have them." },
-  { title: "Check the details", body: "Licenses are picked from the files you added. Set a price if you want one." },
-  { title: "Upload", body: "It publishes to BeatStars and posts to YouTube at the same time." },
+const BY_HAND = [
+  "Open BeatStars, fill in the title, tags, BPM, key and genre",
+  "Upload the MP3, the WAV and the stems, one by one",
+  "Turn on the right licenses for the files you have",
+  "Make a video from the cover art for YouTube",
+  "Upload it, and type the title and tags again",
+  "Paste the BeatStars link into the description",
 ];
 
-/**
- * During the beta, YouTube only works for Google accounts we add to the app's
- * tester list by hand, so the download asks for that email. The download
- * itself never waits on it.
- */
-type AccessRequest = { email: string; status: "saving" | "saved" | "failed" } | null;
+const WITH_APP = [
+  "Drop the files in, or render them straight from FL Studio",
+  "Type the title, BPM and key once",
+  "Press Upload",
+];
+
+const FEATURES = [
+  { title: "BeatStars and YouTube at once", body: "One upload publishes the beat on BeatStars and posts it to your channel." },
+  { title: "Render from FL Studio", body: "It sees the project you have open and renders the MP3, WAV and stems for you." },
+  { title: "Licenses from your files", body: "Add a WAV and stems and the matching license tiers turn on, at your own BeatStars prices." },
+  { title: "A YouTube video, made for you", body: "No video? It makes one from your cover art and the WAV." },
+  { title: "Your description, written once", body: "Set up a YouTube description template and each video gets its title, BPM, key and BeatStars link filled in." },
+  { title: "See every upload through", body: "Each platform shows what it's doing, from sending the stems to going live." },
+];
+
+const FAQ = [
+  {
+    q: "Why does Windows warn me when I install it?",
+    a: (
+      <>
+        Beatuploader isn't code-signed yet, so Windows shows a blue “Windows
+        protected your PC” screen, as it does for any new app like it. Click{" "}
+        <b>More info</b>, then <b>Run anyway</b>. You only do this once;
+        updates install without it.
+      </>
+    ),
+  },
+  {
+    q: "Is it really free?",
+    a: (
+      <>
+        Yes. Uploading to BeatStars and YouTube is free and always will be, with
+        no ads. Optional extras for a small fee may come later.
+      </>
+    ),
+  },
+  {
+    q: "Does YouTube work right away?",
+    a: (
+      <>
+        BeatStars works as soon as you sign in. During the beta, Google only
+        lets accounts we add by hand connect to YouTube, so after you download,
+        tell us the Google account you post with and we'll add it within a day
+        or two. Videos go up as private for now; you publish them in YouTube
+        Studio.
+      </>
+    ),
+  },
+  {
+    q: "Is there a Mac version?",
+    a: <>Not yet. Beatuploader runs on Windows 10 and 11.</>,
+  },
+];
 
 export function LandingPage() {
-  const [dialog, setDialog] = useState<{ open: boolean; access: AccessRequest }>({
-    open: false,
-    access: null,
-  });
-  const started = (access: AccessRequest) => setDialog({ open: true, access });
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const started = () => setDialogOpen(true);
 
   return (
     <div className="landing" ref={setRoot}>
       <SiteFonts />
       <SiteHeader>
-        <a href="#demo">See it</a>
-        <a href="#how">How it works</a>
-        <a href="#download">Download</a>
+        <a href="#features">What it does</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#faq">FAQ</a>
+        <a href="#download" className="nav-cta">Download free</a>
       </SiteHeader>
 
       <main>
-        {/* The demo sits in the hero, beside the download, so it's the first thing seen. */}
         <Collage preset="hero" className="hero">
           <div className="wrap">
             <div className="hero-copy">
@@ -48,17 +99,17 @@ export function LandingPage() {
               </h1>
               <div className="paper intro" id="download">
                 <p>
-                  A free Windows app for producers. Add a beat's files once and
-                  it uploads to BeatStars and YouTube at the same time.
+                  A free Windows app for producers. Add a beat's files once,
+                  press Upload, and it goes to <b>BeatStars</b> and{" "}
+                  <b>YouTube</b> at the same time.
                 </p>
-                <DownloadForm onStarted={started} onAccessUpdate={(access) =>
-                  setDialog((d) => ({ ...d, access }))
-                } />
+                <DownloadButton onClick={started} />
               </div>
-              <p className="trust">
-                Runs on your PC. No account to make. Your logins never leave
-                your computer.
-              </p>
+              <ul className="chips">
+                <li><MonitorIcon />Runs on your PC</li>
+                <li><LockIcon />Logins stay on your computer</li>
+                <li><UserOffIcon />No account to make</li>
+              </ul>
             </div>
 
             <figure className="demo" id="demo">
@@ -72,36 +123,123 @@ export function LandingPage() {
           </div>
         </Collage>
 
-        <section className="how" id="how">
+        <section className="twice">
           <div className="wrap">
-            <h2>How it works</h2>
-            <ol className="steps">
-              {STEPS.map((s, i) => (
-                <li key={s.title} className="paper">
-                  <span className="step-n" aria-hidden>{i + 1}</span>
-                  <b>{s.title}</b>
-                  <span>{s.body}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="how-cta">
-              <a className="btn" href="#download">
-                <DownloadIcon />
-                Download for Windows
-              </a>
-            </p>
+            <h2>Stop uploading every beat twice.</h2>
+            <div className="compare">
+              <div className="paper before">
+                <span className="label">Today, by hand</span>
+                <ol>{BY_HAND.map((s) => <li key={s}>{s}</li>)}</ol>
+              </div>
+              <div className="paper after">
+                <span className="label">With Beatuploader</span>
+                <ol>{WITH_APP.map((s) => <li key={s}>{s}</li>)}</ol>
+                <p>
+                  Licenses and the YouTube video are handled for you, and your
+                  description template can add the BeatStars link.
+                </p>
+              </div>
+            </div>
           </div>
         </section>
+
+        <Collage preset="pale" className="features" id="features">
+          <div className="wrap">
+            <h2><span className="strip">What it does for you</span></h2>
+            <ul className="feature-grid">
+              {FEATURES.map((f) => (
+                <li key={f.title} className="paper">
+                  <b>{f.title}</b>
+                  <span>{f.body}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Collage>
+
+        <section className="privacy" id="privacy">
+          <div className="wrap">
+            <div className="privacy-copy">
+              <h2>Your accounts stay yours.</h2>
+              <p>
+                Beatuploader runs entirely on your PC. There's no Beatuploader
+                account and no server in between: it talks to BeatStars and
+                YouTube directly, from your computer.
+              </p>
+              <Link className="ghost" to="/devlog">See what's new in the devlog</Link>
+            </div>
+            <ul className="privacy-points">
+              <li className="paper">
+                <b>Your password is never stored</b>
+                <span>
+                  You sign in once. Only an encrypted session is kept, on your
+                  PC, locked with a key in Windows' own credential vault.
+                </span>
+              </li>
+              <li className="paper">
+                <b>Nothing is sent to us</b>
+                <span>
+                  No analytics, tracking or crash reports in the app. Your beats
+                  go from your PC to the platforms you pick.
+                </span>
+              </li>
+              <li className="paper">
+                <b>Free, without ads</b>
+                <span>
+                  Uploading to BeatStars and YouTube is free and always will be.{" "}
+                  <Link to="/privacy">Read the privacy policy</Link>.
+                </span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="faq" id="faq">
+          <div className="wrap">
+            <h2>Questions</h2>
+            <div className="faq-list">
+              {FAQ.map((f, i) => (
+                <details key={f.q} open={i === 0}>
+                  <summary>
+                    {f.q}
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <Collage preset="deep" className="closing">
+          <div className="wrap">
+            <div className="paper final-cta">
+              <h2>Upload your next beat in one go.</h2>
+              <DownloadButton onClick={started} />
+            </div>
+            <EarlyReleaseSignup title="Not on your PC?" showWhyLink />
+          </div>
+        </Collage>
       </main>
 
       <SiteFooter />
 
-      <DownloadStartedDialog
-        open={dialog.open}
-        access={dialog.access}
-        onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
-        container={root}
-      />
+      <DownloadStartedDialog open={dialogOpen} onOpenChange={setDialogOpen} container={root} />
+    </div>
+  );
+}
+
+/** The download itself: a plain link to the installer, plus what to expect. */
+function DownloadButton({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="dl">
+      <a className="btn" href={DOWNLOAD_URL} onClick={onClick}>
+        <DownloadIcon />
+        Download for Windows
+      </a>
+      <span className="meta">Free · Windows 10 and 11 · Updates itself</span>
     </div>
   );
 }
@@ -114,66 +252,38 @@ function DownloadIcon() {
   );
 }
 
-function DownloadForm({
-  onStarted,
-  onAccessUpdate,
-}: {
-  onStarted: (access: AccessRequest) => void;
-  onAccessUpdate: (access: AccessRequest) => void;
-}) {
-  const inputId = useId();
-  const noteId = useId();
-  const [email, setEmail] = useState("");
+const chipIcon = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2.25,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const address = email.trim();
-    // Start the download first; saving the email can be slow (the hosted API
-    // sleeps when idle) and must never hold it up.
-    window.location.href = DOWNLOAD_URL;
-    onStarted({ email: address, status: "saving" });
-    api.waitlist
-      .join(address, "download")
-      .then(() => onAccessUpdate({ email: address, status: "saved" }))
-      .catch(() => onAccessUpdate({ email: address, status: "failed" }));
-  };
-
+function MonitorIcon() {
   return (
-    <div className="dl-form">
-      <form className="early-form" onSubmit={onSubmit}>
-        <label htmlFor={inputId} className="sr-only">
-          The Google account you use for YouTube
-        </label>
-        <input
-          id={inputId}
-          type="email"
-          required
-          maxLength={254}
-          autoComplete="email"
-          placeholder="you@gmail.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          aria-describedby={noteId}
-        />
-        <button className="btn" type="submit">
-          <DownloadIcon />
-          Download for Windows
-        </button>
-      </form>
-      <p id={noteId} className="dl-note">
-        <b>Free beta for Windows 10 and 11.</b> YouTube access is added by
-        hand during the beta, so use the Google account you post with. We'll
-        email you within a day or two. BeatStars works right away.{" "}
-        <a href={DOWNLOAD_URL} onClick={() => onStarted(null)}>
-          No YouTube? Download without an email
-        </a>
-        .
-      </p>
-    </div>
+    <svg {...chipIcon}><rect x="3" y="4" width="18" height="12" rx="1" /><path d="M8 20h8M12 16v4" /></svg>
   );
 }
 
-/** The recorded walkthrough of the desktop app (public/demo.mp4). */
+function LockIcon() {
+  return (
+    <svg {...chipIcon}><rect x="4" y="11" width="16" height="10" rx="1" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+  );
+}
+
+function UserOffIcon() {
+  return (
+    <svg {...chipIcon}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 12.5-6.6M3 3l18 18" /></svg>
+  );
+}
+
+/**
+ * The walkthrough of the desktop app, rendered at 2x from the real UI by
+ * tools/demo (see its README). AV1 where the browser has it, H.264 otherwise.
+ */
 function DemoVideo() {
   const reduceMotion =
     typeof window !== "undefined" &&
@@ -185,31 +295,34 @@ function DemoVideo() {
         <span className="wc" aria-hidden><span>–</span><span>▢</span><span>✕</span></span>
       </div>
       <video
-        src="/demo.mp4"
         poster="/demo-poster.jpg"
-        width={1280}
-        height={760}
+        width={1920}
+        height={1080}
         muted
         loop
         playsInline
         autoPlay={!reduceMotion}
         controls={reduceMotion}
-        preload="metadata"
-        aria-label="Demo: adding a beat's files, filling in the details, and uploading to BeatStars and YouTube at once"
-      />
+        preload="auto"
+        aria-label="Demo: rendering a beat from FL Studio, pressing Upload, and watching BeatStars and YouTube both finish"
+      >
+        <source src="/demo.webm" type='video/webm; codecs="av01.0.08M.08"' />
+        <source src="/demo.mp4" type="video/mp4" />
+      </video>
     </div>
   );
 }
 
-/** Shown when a download starts: install help, YouTube access status, one quiet donation ask. */
+/**
+ * Shown once a download starts: install steps (naming the SmartScreen warning
+ * before it appears), the YouTube-access request, and one quiet donation ask.
+ */
 function DownloadStartedDialog({
   open,
-  access,
   onOpenChange,
   container,
 }: {
   open: boolean;
-  access: AccessRequest;
   onOpenChange: (open: boolean) => void;
   container: HTMLElement | null;
 }) {
@@ -226,41 +339,35 @@ function DownloadStartedDialog({
           </Dialog.Close>
           <Dialog.Title className="dl-title">Your download has started</Dialog.Title>
           <Dialog.Description className="dl-text">
-            Open <b>Beatuploader-setup.exe</b> when it finishes to install. If
-            it didn't start, <a href={DOWNLOAD_URL}>download it again</a>.
+            Didn't start? <a href={DOWNLOAD_URL}>Download it again</a>.
           </Dialog.Description>
           {/* The installer isn't code-signed yet, so SmartScreen always warns.
               Saying so up front keeps it from reading as malware. */}
-          <div className="smartscreen">
-            <b>Windows will show a warning. That's expected.</b>
-            <p>
-              Beatuploader is still in development and isn't code-signed yet,
-              so Windows shows a blue "Windows protected your PC" screen.
-              Click <em>More info</em>, then <em>Run anyway</em>. You only do
-              this once. Updates install without it.
-            </p>
-          </div>
-          {access && <AccessStatus access={access} />}
-          {DONATE_URL && (
-            <p className="dl-text dl-small">
-              Beatuploader is free and has no ads. If it saves you time, a
-              small donation helps keep it going.
-            </p>
-          )}
+          <ol className="install-steps">
+            <li><span className="n" aria-hidden>1</span><span>Open <b>Beatuploader-setup.exe</b> when it finishes.</span></li>
+            <li>
+              <span className="n" aria-hidden>2</span>
+              <span>
+                Windows says it “protected your PC”. That's expected for a new
+                app that isn't code-signed yet. Click <span className="key">More info</span>{" "}
+                then <span className="key">Run anyway</span>. Only this once.
+              </span>
+            </li>
+            <li><span className="n" aria-hidden>3</span><span>Sign in to BeatStars in the app, and your first upload is ready to go.</span></li>
+          </ol>
+          <YouTubeAccessForm />
           <div className="dl-actions">
             {DONATE_URL && (
-              <a
-                className="dl-link"
-                href={DONATE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onOpenChange(false)}
-              >
-                Donate
-              </a>
+              <span className="dl-text dl-small">
+                Free and ad-free.{" "}
+                <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" onClick={() => onOpenChange(false)}>
+                  Donate
+                </a>{" "}
+                if it saves you time.
+              </span>
             )}
-            {/* Closing is the default action, so the ask never gets in the way. */}
-            <Dialog.Close className="btn">Got it</Dialog.Close>
+            {/* Closing is the default action, so the asks never get in the way. */}
+            <Dialog.Close className="btn btn-quiet">Got it</Dialog.Close>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -268,23 +375,67 @@ function DownloadStartedDialog({
   );
 }
 
-function AccessStatus({ access }: { access: NonNullable<AccessRequest> }) {
-  if (access.status === "failed") {
+/**
+ * During the beta, YouTube only works for Google accounts added to the app's
+ * tester list by hand, so the download dialog asks for that account. The
+ * backend emails the producer (and the owner) about it.
+ */
+function YouTubeAccessForm() {
+  const inputId = useId();
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [error, setError] = useState("");
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setState("sending");
+    try {
+      await api.waitlist.join(email.trim(), "download");
+      setState("done");
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 422
+          ? "That doesn't look like an email address."
+          : "Couldn't save it. Email the Google account you use for YouTube to hello@beatuploader.app and we'll add you.",
+      );
+      setState("error");
+    }
+  };
+
+  if (state === "done") {
     return (
-      <p role="alert" className="dl-text dl-small">
-        We couldn't save your email for YouTube access. Send the Google account
-        you use for YouTube to{" "}
-        <a href="mailto:hello@beatuploader.app">hello@beatuploader.app</a>{" "}
-        and we'll add you.
-      </p>
+      <div className="yt-access" role="status">
+        <b>You're on the list.</b>
+        <p>We'll add {email.trim()} and email you when YouTube is on, usually within a day or two. BeatStars works right away.</p>
+      </div>
     );
   }
+
   return (
-    <p role="status" className="dl-text dl-small">
-      <b>YouTube access:</b>{" "}
-      {access.status === "saving"
-        ? "saving your email…"
-        : `we'll add ${access.email} by hand and email you within a day or two. BeatStars works right away.`}
-    </p>
+    <form className="yt-access" onSubmit={onSubmit}>
+      <b>Want YouTube uploads too?</b>
+      <p>
+        During the beta we add YouTube accounts by hand. Tell us the Google
+        account you post with and we'll email you when it's on.
+      </p>
+      <label htmlFor={inputId}>Google account</label>
+      <div className="early-form">
+        <input
+          id={inputId}
+          type="email"
+          required
+          maxLength={254}
+          autoComplete="email"
+          placeholder="you@gmail.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-invalid={state === "error" || undefined}
+        />
+        <button className="btn" type="submit" disabled={state === "sending"}>
+          {state === "sending" ? "Saving…" : "Add my account"}
+        </button>
+      </div>
+      {state === "error" && <p role="alert" className="yt-error">{error}</p>}
+    </form>
   );
 }
