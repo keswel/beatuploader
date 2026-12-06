@@ -5,19 +5,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 select-none",
+  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[9px] text-sm font-medium transition-[box-shadow,background-color,color,transform,filter] duration-150 ease-out-spring active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac/70 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 select-none",
   {
     variants: {
       variant: {
+        // The one solid lilac control on a screen: its main action.
         default:
-          "bg-zinc-50 text-zinc-950 hover:bg-zinc-200 shadow-[0_1px_0_0_rgba(255,255,255,0.1)_inset,0_-1px_0_0_rgba(0,0,0,0.2)_inset,0_4px_12px_-2px_rgba(0,0,0,0.4)]",
+          "bg-lilac text-on-lilac font-semibold shadow-lilac hover:brightness-105 active:shadow-lilac-pressed",
         secondary:
-          "bg-zinc-900 text-zinc-100 hover:bg-zinc-800 border border-zinc-800",
+          "bg-raised text-foreground shadow-raised hover:shadow-raised-hi active:shadow-pressed",
         outline:
-          "border border-zinc-800 bg-transparent hover:bg-zinc-900 hover:text-zinc-50 text-zinc-300",
-        ghost: "hover:bg-zinc-900 text-zinc-300 hover:text-zinc-50",
-        destructive: "bg-red-950 text-red-100 hover:bg-red-900 border border-red-900/50",
-        link: "text-zinc-100 underline-offset-4 hover:underline",
+          "bg-raised text-zinc-200 shadow-raised hover:text-foreground hover:shadow-raised-hi active:shadow-pressed",
+        ghost:
+          "text-zinc-400 hover:text-foreground hover:bg-raised hover:shadow-raised active:shadow-pressed",
+        destructive:
+          "bg-raised text-red-400 shadow-raised hover:shadow-raised-hi active:shadow-pressed",
+        link: "text-foreground underline-offset-4 hover:underline active:translate-y-0",
       },
       size: {
         default: "h-9 px-4 py-2",
@@ -57,10 +60,10 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       );
     }
     return (
+      // Presses down 1px (active:translate-y-px) instead of scaling: the soft
+      // material reads as a physical key, and text never blurs mid-scale.
       <motion.button
         ref={ref}
-        whileTap={{ scale: 0.97 }}
-        transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }}
         className={cn(buttonVariants({ variant, size, className }))}
         {...props}
       />

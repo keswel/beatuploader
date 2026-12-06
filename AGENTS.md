@@ -140,15 +140,22 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `<AuthedImage>` for images behind auth.
 - Import animation from `motion/react` (not framer-motion). Keep the
   sidebar's `layoutId="sidebar-pill"`.
-- **App look:** dark and monochrome (zinc-950), iOS spring easing, `.lift` /
-  `.glass`. The one accent is the logo lilac (`lilac` in `index.css`), used
-  subtly for focus, selection, progress and the active nav item. Other colour
-  only means state (done, working, error). Don't add colour for decoration.
+- **App look:** soft material, light and dark. Surfaces are raised
+  (`bg-raised shadow-raised`: cards, buttons) or sunken (`bg-sunken
+  shadow-pressed`: inputs, wells, toggle groups), with crisp 1-2px shadows.
+  No gradients, blur or glow. The one accent is the logo lilac (`lilac`, and
+  `lilac-ink` for lilac text), used for focus, selection, progress, the active
+  nav item and a screen's one primary button. Other colour only means state
+  (done, working, error). Don't add colour for decoration.
+- **Light mode** swaps tokens and flips the `zinc`, `red`, `emerald` and
+  `amber` scales under `[data-theme="light"]` in `index.css`. Use those scales
+  or the theme tokens for colour; never literal `white`/`black` or other
+  scales, which won't follow the theme.
 - **Website look:** the light cut-paper collage, styled in
   `pages/landing.css` under `.landing`, with chrome from
-  `components/site-chrome.tsx`. Don't mix it with the app's dark styles.
-- A new top-level app page needs a nav entry in both `components/sidebar.tsx`
-  and `components/mobile-nav.tsx`.
+  `components/site-chrome.tsx`. Don't mix it with the app's styles.
+- A new top-level app page needs a nav entry in `components/sidebar.tsx` (the
+  icon rail).
 - The desktop app's home page is `/upload`. Link there (or to `/dashboard`
   for Overview), never to `/`.
 

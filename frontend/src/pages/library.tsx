@@ -79,7 +79,7 @@ export function LibraryPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search title or tag..."
-                className="w-full h-9 rounded-md border border-zinc-800/80 bg-zinc-900/30 pl-9 pr-3 text-sm placeholder:text-zinc-500 focus:outline-none focus:border-zinc-700 focus:bg-zinc-900/60 transition-colors"
+                className="w-full h-9 rounded-[9px] bg-sunken shadow-pressed outline-offset-0 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-lilac/70 pl-9 pr-3 text-sm"
               />
             </div>
             {SHOW_UNFINISHED && (
@@ -143,7 +143,7 @@ export function LibraryPage() {
                     >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-md bg-gradient-to-br from-zinc-800 to-zinc-900 ring-1 ring-zinc-800 flex items-center justify-center shrink-0">
+                          <div className="h-8 w-8 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0">
                             <Music2 className="h-3.5 w-3.5 text-zinc-500" />
                           </div>
                           <span className="font-medium">{beat.title}</span>

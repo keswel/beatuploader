@@ -135,7 +135,6 @@ export function OverviewPage() {
           return (
             <StaggerItem key={stat.label}>
               <Card interactive className="relative overflow-hidden">
-                <div className="absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-zinc-700/50 to-transparent" />
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between">
                     <div className="text-xs font-medium uppercase tracking-wider text-zinc-500">
@@ -229,7 +228,7 @@ export function OverviewPage() {
             {!SHOW_UNFINISHED && (
               <Link
                 to="/upload"
-                className="block w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group"
+                className="block w-full text-left p-3 rounded-xl bg-sunken shadow-pressed hover:outline-2 hover:outline-lilac/40 transition-[outline-color] group"
               >
                 <div className="flex items-center justify-between">
                   <div>
@@ -244,7 +243,7 @@ export function OverviewPage() {
             )}
             {SHOW_UNFINISHED && (
             <>
-            <button className="w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group">
+            <button className="w-full text-left p-3 rounded-xl bg-sunken shadow-pressed hover:outline-2 hover:outline-lilac/40 transition-[outline-color] group">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium">Watch FL Studio folder</div>
@@ -259,7 +258,7 @@ export function OverviewPage() {
             </button>
             <Link
               to="/upload"
-              className="block w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group"
+              className="block w-full text-left p-3 rounded-xl bg-sunken shadow-pressed hover:outline-2 hover:outline-lilac/40 transition-[outline-color] group"
             >
               <div className="flex items-center justify-between">
                 <div>
@@ -271,7 +270,7 @@ export function OverviewPage() {
                 <ArrowUpRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-300 transition-colors" />
               </div>
             </Link>
-            <button className="w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group">
+            <button className="w-full text-left p-3 rounded-xl bg-sunken shadow-pressed hover:outline-2 hover:outline-lilac/40 transition-[outline-color] group">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium">Schedule release</div>
@@ -284,7 +283,7 @@ export function OverviewPage() {
             )}
             <Link
               to="/platforms"
-              className="block w-full text-left p-3 rounded-lg border border-zinc-800/60 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors group"
+              className="block w-full text-left p-3 rounded-xl bg-sunken shadow-pressed hover:outline-2 hover:outline-lilac/40 transition-[outline-color] group"
             >
               <div className="flex items-center justify-between">
                 <div>

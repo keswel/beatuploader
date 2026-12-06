@@ -116,7 +116,7 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
         </DialogHeader>
 
         {!isSms && (
-          <div className="rounded-md border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5 flex items-start gap-2.5 text-xs text-zinc-400">
+          <div className="rounded-[10px] bg-sunken shadow-pressed px-3 py-2.5 flex items-start gap-2.5 text-xs text-zinc-400">
             <Lock className="h-3.5 w-3.5 mt-0.5 text-zinc-500 shrink-0" />
             <div>
               If BeatStars challenges us with SMS 2FA, we'll prompt you for the
@@ -126,7 +126,7 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
         )}
 
         {isSms && (
-          <div className="rounded-md border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5 flex items-start gap-2.5 text-xs text-zinc-400">
+          <div className="rounded-[10px] bg-sunken shadow-pressed px-3 py-2.5 flex items-start gap-2.5 text-xs text-zinc-400">
             <Smartphone className="h-3.5 w-3.5 mt-0.5 text-zinc-500 shrink-0" />
             <div>
               Enter the 6-digit code BeatStars just sent you. The live login

@@ -86,7 +86,7 @@ function YouTubeTesterHelp() {
   };
 
   return (
-    <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-4 space-y-3">
+    <div className="rounded-xl bg-sunken shadow-pressed p-4 space-y-3">
       <div className="text-sm font-medium text-zinc-200">
         Google says Beatuploader “has not completed the Google verification
         process”?

@@ -2,43 +2,76 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The app is one soft material: raised surfaces (cards, buttons), sunken wells
+   (inputs, drop zones, toggle groups) and crisp 1-2px shadows, never blur.
+   Dark is the default; lib/theme.ts sets data-theme="light" on <html> for light
+   mode, which swaps these tokens AND the zinc/red/emerald/amber scales below, so
+   pages written with those scales follow the theme without changes. */
 @theme {
   --font-sans:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-background: #09090b;
-  --color-foreground: #fafafa;
+  --color-background: #0e0d11;
+  --color-foreground: #f4f3f6;
 
-  --color-card: #0c0c0e;
-  --color-card-foreground: #fafafa;
+  /* Soft material */
+  --color-raised: #17161b;
+  --color-sunken: #0a090c;
+  --color-hair: rgb(255 255 255 / 0.06);
 
-  --color-popover: #0c0c0e;
-  --color-popover-foreground: #fafafa;
+  --color-card: #17161b;
+  --color-card-foreground: #f4f3f6;
 
-  --color-primary: #fafafa;
-  --color-primary-foreground: #09090b;
+  --color-popover: #17161b;
+  --color-popover-foreground: #f4f3f6;
 
-  --color-secondary: #18181b;
-  --color-secondary-foreground: #fafafa;
+  --color-primary: #c3a2ee;
+  --color-primary-foreground: #1b1424;
 
-  --color-muted: #18181b;
-  --color-muted-foreground: #a1a1aa;
+  --color-secondary: #17161b;
+  --color-secondary-foreground: #f4f3f6;
 
-  --color-accent: #1f1f23;
-  --color-accent-foreground: #fafafa;
+  --color-muted: #17161b;
+  --color-muted-foreground: #9a96a3;
+
+  --color-accent: #1f1e24;
+  --color-accent-foreground: #f4f3f6;
 
   --color-destructive: #7f1d1d;
   --color-destructive-foreground: #fafafa;
 
-  --color-border: #1f1f23;
-  --color-input: #1f1f23;
+  --color-border: rgb(255 255 255 / 0.06);
+  --color-input: rgb(255 255 255 / 0.06);
   --color-ring: rgb(195 162 238 / 0.5);
 
   /* The logo's lilac, shared with the website. The app's only accent: focus,
-     selection, progress and the active nav item. Never for status. */
+     selection, progress, the active nav item and the primary button. Never for
+     status. lilac-ink is lilac readable as text on the current background. */
   --color-lilac: #c3a2ee;
+  --color-lilac-ink: #c3a2ee;
+  --color-on-lilac: #1b1424;
+  /* The deeper lilac inside the Upload button: its icon well. */
+  --color-lilac-deep: #8f6ac8;
+  --color-on-lilac-deep: #ffffff;
+
+  --shadow-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.05),
+    0 1px 2px rgb(0 0 0 / 0.6);
+  --shadow-raised-hi:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 2px 4px -1px rgb(0 0 0 / 0.7);
+  --shadow-pressed:
+    inset 0 1px 2px rgb(0 0 0 / 0.7), inset 0 0 0 1px rgb(255 255 255 / 0.045);
+  --shadow-pop:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 16px 36px -12px rgb(0 0 0 / 0.6);
+  --shadow-lilac:
+    inset 0 1px 0 rgb(255 255 255 / 0.45), 0 0 0 1px rgb(60 30 110 / 0.25),
+    0 1px 2px rgb(40 20 80 / 0.25);
+  --shadow-lilac-pressed:
+    inset 0 1px 3px rgb(40 20 80 / 0.35), 0 0 0 1px rgb(60 30 110 / 0.25);
 
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
@@ -49,6 +82,88 @@
   --ease-out-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-out-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out-smooth: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-background: #ecebef;
+  --color-foreground: #18161d;
+  --color-raised: #f7f6f9;
+  --color-sunken: #e3e1e8;
+  --color-hair: rgb(24 18 40 / 0.08);
+  --color-card: #f7f6f9;
+  --color-card-foreground: #18161d;
+  --color-popover: #f7f6f9;
+  --color-popover-foreground: #18161d;
+  --color-secondary: #f7f6f9;
+  --color-secondary-foreground: #18161d;
+  --color-muted: #e3e1e8;
+  --color-muted-foreground: #6b6775;
+  --color-accent: #e3e1e8;
+  --color-accent-foreground: #18161d;
+  --color-border: rgb(24 18 40 / 0.08);
+  --color-input: rgb(24 18 40 / 0.08);
+  --color-lilac-ink: #7b52c4;
+
+  --shadow-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(24 18 40 / 0.07),
+    0 1px 2px rgb(24 18 40 / 0.1);
+  --shadow-raised-hi:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(24 18 40 / 0.09),
+    0 2px 4px -1px rgb(24 18 40 / 0.14);
+  --shadow-pressed:
+    inset 0 1px 2px rgb(24 18 40 / 0.14), inset 0 0 0 1px rgb(24 18 40 / 0.06);
+  --shadow-pop:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(24 18 40 / 0.09),
+    0 16px 36px -12px rgb(24 18 40 / 0.28);
+
+  /* Neutral scale flipped: zinc-50 is the darkest text, zinc-950 the lightest
+     surface, so "text-zinc-400 on bg-zinc-900" means the same thing in both. */
+  --color-zinc-50: #18161d;
+  --color-zinc-100: #1f1d25;
+  --color-zinc-200: #2c2933;
+  --color-zinc-300: #3f3b47;
+  --color-zinc-400: #5d5967;
+  --color-zinc-500: #6b6775;
+  --color-zinc-600: #8a8693;
+  --color-zinc-700: #b9b5c0;
+  --color-zinc-800: #d6d3dc;
+  --color-zinc-900: #e3e1e8;
+  --color-zinc-950: #f4f3f6;
+
+  /* State scales flipped the same way: dark tints become pale washes, light
+     text shades become readable dark ones. */
+  --color-red-100: #7a1d17;
+  --color-red-200: #8f241d;
+  --color-red-300: #a3281f;
+  --color-red-400: #b42d24;
+  --color-red-500: #c2413a;
+  --color-red-600: #c2413a;
+  --color-red-700: #e3a5a0;
+  --color-red-800: #ebb0ac;
+  --color-red-900: #f3c9c6;
+  --color-red-950: #fdeceb;
+
+  --color-emerald-200: #1f5e3c;
+  --color-emerald-300: #256f47;
+  --color-emerald-400: #2d8655;
+  --color-emerald-500: #2d8655;
+  --color-emerald-900: #bfe3cd;
+  --color-emerald-950: #e6f4ec;
+
+  --color-amber-100: #6b4106;
+  --color-amber-200: #7a4b07;
+  --color-amber-300: #8a5508;
+  --color-amber-400: #9a5f0a;
+  --color-amber-500: #b26f0c;
+  --color-amber-700: #e0b766;
+  --color-amber-900: #f1d9a8;
+  --color-amber-950: #fdf3e1;
 }
 
 html,
@@ -69,18 +184,9 @@ body {
   letter-spacing: -0.011em;
   background-color: var(--color-background);
   color: var(--color-foreground);
-  background-image:
-    radial-gradient(
-      ellipse 80% 50% at 50% -20%,
-      rgba(195, 162, 238, 0.07),
-      transparent
-    ),
-    radial-gradient(
-      ellipse 60% 50% at 100% 100%,
-      rgba(255, 255, 255, 0.02),
-      transparent
-    );
-  background-attachment: fixed;
+  transition:
+    background-color 300ms var(--ease-out-spring),
+    color 300ms var(--ease-out-spring);
 }
 
 h1,
@@ -89,27 +195,12 @@ h3 {
   letter-spacing: -0.025em;
 }
 
-/* Card hover lift — applied via .lift class */
+/* Card hover: a little more edge and depth, no movement. */
 .lift {
-  transition:
-    transform 400ms var(--ease-out-spring),
-    border-color 300ms var(--ease-out-smooth),
-    box-shadow 400ms var(--ease-out-smooth);
+  transition: box-shadow 200ms var(--ease-out-smooth);
 }
 .lift:hover {
-  transform: translateY(-2px);
-  border-color: rgb(63 63 70 / 0.8);
-  box-shadow:
-    0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
-    0 20px 40px -20px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.02);
-}
-
-/* Glass surface */
-.glass {
-  background: rgba(12, 12, 14, 0.6);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-raised-hi);
 }
 
 * {
@@ -130,51 +221,15 @@ h3 {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--color-zinc-800);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--color-zinc-700);
   background-clip: padding-box;
   border: 2px solid transparent;
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(195, 162, 238, 0.06),
-    transparent
-  );
-  background-size: 200% 100%;
-  animation: shimmer 2.5s linear infinite;
-}
-
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.15);
-  }
-  70% {
-    box-shadow: 0 0 0 8px rgba(255, 255, 255, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
-  }
-}
-
-.pulse-ring {
-  animation: pulse-ring 2s var(--ease-out-smooth) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
