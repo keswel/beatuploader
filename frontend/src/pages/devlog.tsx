@@ -11,6 +11,13 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.2.1",
+    date: "2026-12-06",
+    fixed: [
+      "A failed YouTube upload showed \"The process cannot access the file because it is being used by another process\" instead of the real error, and left the temporary video behind.",
+    ],
+  },
+  {
     version: "0.2.0",
     date: "2026-12-05",
     added: [

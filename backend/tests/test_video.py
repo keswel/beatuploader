@@ -151,3 +151,39 @@ async def test_youtube_without_audio_says_so(tmp_path, recorder):
     stems = tmp_path / "stems.zip"
     with pytest.raises(RuntimeError, match="WAV or MP3"):
         await youtube.YouTubeConnector().upload(None, file_path=stems, meta=_meta(stems_path=stems))
+
+
+async def test_failed_youtube_upload_still_cleans_up_the_temporary_video(tmp_path, monkeypatch):
+    # The upload library keeps the file open; on Windows that made deleting the
+    # temp video fail with WinError 32, hiding the real upload error.
+    made: list[Path] = []
+
+    def make(image, audio, out):
+        out.write_bytes(b"mp4")
+        made.append(out)
+        return out
+
+    class _Request:
+        def next_chunk(self):
+            raise ConnectionError("network dropped")
+
+    class _Videos:
+        def insert(self, **kwargs):
+            return _Request()
+
+    class _YouTube:
+        def videos(self):
+            return _Videos()
+
+    connector = youtube.YouTubeConnector()
+    monkeypatch.setattr(youtube, "make_still_video", make)
+    monkeypatch.setattr(youtube, "build", lambda *a, **k: _YouTube())
+    creds = type("Creds", (), {"token": "t", "refresh_token": None})()
+    monkeypatch.setattr(connector, "_credentials", lambda connection: creds)
+    monkeypatch.setattr(connector, "_persist_refreshed_credentials", lambda *a: None)
+    wav = tmp_path / "beat.wav"
+
+    with pytest.raises(ConnectionError, match="network dropped"):
+        await connector.upload(None, file_path=wav, meta=_meta(master_path=wav))
+
+    assert made and not made[0].parent.exists()
