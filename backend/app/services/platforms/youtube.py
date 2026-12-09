@@ -225,9 +225,9 @@ class YouTubeConnector(PlatformConnector):
             youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
             body = {
                 "snippet": {
-                    "title": meta.title[:100],
+                    "title": _title(meta.title),
                     "description": _description(meta),
-                    "tags": meta.tags[:30],
+                    "tags": _tags(meta.tags),
                     "categoryId": "10",  # Music
                 },
                 "status": {
@@ -350,16 +350,63 @@ def _mimetype_for(path: Path) -> str:
     return "video/mp4"
 
 
+# YouTube's snippet limits. The API rejects the whole upload (HTTP 400,
+# "invalid video description") for any of these, so trim here rather than fail.
+_TITLE_MAX_CHARS = 100
+_DESCRIPTION_MAX_BYTES = 5000  # bytes of UTF-8, not characters
+_TAGS_MAX_CHARS = 500
+
+
+def _youtube_safe(text: str) -> str:
+    """Swap the angle brackets YouTube refuses in titles, descriptions and tags
+    for look-alikes, so ">midnight<" still reads the same on the video."""
+    return text.replace("<", "‹").replace(">", "›")
+
+
+def _trim_utf8(text: str, max_bytes: int) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    # Cutting mid-character leaves a partial sequence; drop it.
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
+
+
+def _title(title: str) -> str:
+    return _youtube_safe(title).strip()[:_TITLE_MAX_CHARS]
+
+
+def _tags(tags: list[str]) -> list[str]:
+    """Keep tags, in order, within YouTube's 500-character total.
+
+    YouTube counts the comma between tags, and the quotes it puts around a tag
+    that contains a space.
+    """
+    out: list[str] = []
+    used = 0
+    for raw in tags:
+        tag = _youtube_safe(raw).strip()
+        if not tag:
+            continue
+        cost = len(tag) + (2 if " " in tag else 0) + (1 if out else 0)
+        if used + cost > _TAGS_MAX_CHARS:
+            continue  # a shorter tag further on may still fit
+        out.append(tag)
+        used += cost
+    return out
+
+
 def _description(meta: BeatMetadata) -> str:
     # Per-upload override (already rendered by jobs.py — placeholders substituted)
     if meta.description:
-        return meta.description[:5000]
-    # Fallback: legacy BPM/Key/Tags blurb so empty descriptions don't look bare.
-    parts: list[str] = []
-    if meta.bpm:
-        parts.append(f"BPM: {meta.bpm}")
-    if meta.music_key:
-        parts.append(f"Key: {meta.music_key}")
-    if meta.tags:
-        parts.append("Tags: " + ", ".join(meta.tags))
-    return "\n".join(parts) if parts else ""
+        text = meta.description
+    else:
+        # Fallback: legacy BPM/Key/Tags blurb so empty descriptions don't look bare.
+        parts: list[str] = []
+        if meta.bpm:
+            parts.append(f"BPM: {meta.bpm}")
+        if meta.music_key:
+            parts.append(f"Key: {meta.music_key}")
+        if meta.tags:
+            parts.append("Tags: " + ", ".join(meta.tags))
+        text = "\n".join(parts)
+    return _trim_utf8(_youtube_safe(text), _DESCRIPTION_MAX_BYTES)
