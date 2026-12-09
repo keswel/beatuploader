@@ -20,7 +20,7 @@ import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
-import { BarPopover, PageBar } from "@/components/page-bar";
+import { BarPopover, PageBar, useDismiss } from "@/components/page-bar";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
@@ -1129,19 +1129,7 @@ function YouTubeRequestToggle({
     if (sentTo) onClosed();
   }, [sentTo, onClosed]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, close]);
+  useDismiss(ref, open, close);
 
   return (
     <div ref={ref} className="relative">

@@ -122,3 +122,10 @@ def read_prefs() -> PrefsOut:
 
 def write_prefs(prefs: PrefsOut) -> None:
     _write_json(_data_dir() / "prefs.json", prefs.model_dump(mode="json"))
+
+
+def update_prefs(**changes) -> PrefsOut:
+    """Merge `changes` into the saved prefs and write them back."""
+    prefs = read_prefs().model_copy(update=changes)
+    write_prefs(prefs)
+    return prefs

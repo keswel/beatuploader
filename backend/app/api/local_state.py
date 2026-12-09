@@ -93,6 +93,4 @@ async def get_prefs() -> PrefsOut:
 
 @router.patch("/prefs", response_model=PrefsOut)
 async def patch_prefs(update: PrefsUpdate) -> PrefsOut:
-    merged = local_state.read_prefs().model_copy(update=update.model_dump(exclude_unset=True))
-    local_state.write_prefs(merged)
-    return merged
+    return local_state.update_prefs(**update.model_dump(exclude_unset=True))

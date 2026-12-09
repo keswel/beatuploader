@@ -226,10 +226,9 @@ async def youtube_access_request(
         )
 
     requested_at = datetime.now(UTC)
-    prefs = local_state.read_prefs().model_copy(
-        update={"youtube_access_email": email, "youtube_access_requested_at": requested_at}
+    local_state.update_prefs(
+        youtube_access_email=email, youtube_access_requested_at=requested_at
     )
-    local_state.write_prefs(prefs)
     return YouTubeAccessOut(email=email, requested_at=requested_at)
 
 
