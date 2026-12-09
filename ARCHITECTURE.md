@@ -151,7 +151,7 @@ platform.
 
 | Platform | Status |
 |---|---|
-| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. |
+| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. YouTube rejects the whole upload over bad metadata, so the connector fixes it first: `<`/`>` become `‹`/`›` in the title, description and tags; the title is cut to 100 characters, the description to 5000 UTF-8 **bytes**, the tags to 500 characters in total. |
 | BeatStars | Working, verified live from the desktop app. HTTP connector (`_beatstars_http.py`) by default; a legacy Playwright connector (`beatstars.py`) sits behind `BEATSTARS_USE_HTTP=false`. |
 | SoundCloud | Built, not live: needs app credentials, which need an Artist Pro account. Not yet checked against the live API. |
 | Spotify / Audiomack / Bandcamp | Enum entries only. |
