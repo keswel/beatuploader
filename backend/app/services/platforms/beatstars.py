@@ -50,6 +50,7 @@ from app.services.platforms.base import (
     PlatformConnector,
     PlatformSessionExpired,
     ProgressCallback,
+    SessionCallback,
     UploadHandle,
     UploadProgress,
 )
@@ -1111,6 +1112,7 @@ class BeatStarsConnector(PlatformConnector):
         file_path: Path,
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None = None,
+        session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
         # Default path: drive BeatStars over its private HTTP API (no browser).
         # Falls back to the Playwright flow below when BEATSTARS_USE_HTTP=false.
@@ -1120,7 +1122,8 @@ class BeatStarsConnector(PlatformConnector):
             from app.services.platforms import _beatstars_http
 
             return await _beatstars_http.upload(
-                connection, file_path=file_path, meta=meta, progress_cb=progress_cb
+                connection, file_path=file_path, meta=meta,
+                progress_cb=progress_cb, session_cb=session_cb,
             )
 
         storage: dict[str, Any] | None = None

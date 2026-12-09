@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.db import AsyncSessionLocal
 from app.models.beat import Beat, BeatPlatformStatus
@@ -302,6 +302,24 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
 
                 pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
 
+            async def _save_session(session_data: dict, connection_id=connection.id) -> None:
+                # Its own session and a targeted UPDATE: this lands mid-upload,
+                # and must neither wait on nor break the job's session.
+                from app.security import encrypt_token
+                from app.services.platforms._browser import serialize_storage_state
+
+                async with AsyncSessionLocal() as s:
+                    await s.execute(
+                        update(PlatformConnection)
+                        .where(PlatformConnection.id == connection_id)
+                        .values(
+                            session_data_encrypted=encrypt_token(
+                                serialize_storage_state(session_data)
+                            )
+                        )
+                    )
+                    await s.commit()
+
             try:
                 try:
                     handle = await connector.upload(
@@ -309,6 +327,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                         file_path=primary_path,
                         meta=meta,
                         progress_cb=_on_progress,
+                        session_cb=_save_session,
                     )
                 finally:
                     await asyncio.gather(

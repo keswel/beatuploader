@@ -38,6 +38,7 @@ from app.services.platforms.base import (
     BeatMetadata,
     PlatformSessionExpired,
     ProgressCallback,
+    SessionCallback,
     UploadHandle,
     human_size,
 )
@@ -831,9 +832,14 @@ async def upload(
     file_path: Path,
     meta: BeatMetadata,
     progress_cb: ProgressCallback | None = None,
+    session_cb: SessionCallback | None = None,
 ) -> UploadHandle:
     """Run the full HTTP upload flow. Returns an UploadHandle with the refreshed
-    session in ``session_data`` so the job processor persists rotated tokens."""
+    session in ``session_data`` so the job processor persists rotated tokens.
+
+    A refresh also goes to ``session_cb`` straight away, before any file is
+    uploaded: the old refresh token is dead from that moment, and if the app
+    quits mid-upload nothing after this point runs."""
     from app.security import decrypt_token
 
     # Load the persisted session + password.
@@ -853,7 +859,13 @@ async def upload(
 
     try:
         async with _new_client() as client:
+            refresh_before = session.get("refresh_token")
             token = await _ensure_token(client, session)
+            if session_cb and session.get("refresh_token") != refresh_before:
+                try:
+                    await session_cb(dict(session))
+                except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
+                    log.exception("Couldn't save the refreshed BeatStars session early")
 
             # Plan gate — surfaces "you've hit your upload limit" clearly.
             try:

@@ -179,7 +179,10 @@ platform.
   user reconnects.
 - **The refresh token rotates on every refresh**, so a failed upload must
   still hand back its session (`exc.session_data`) for `jobs.py` to persist.
-  Dropping it forces a reconnect.
+  Dropping it forces a reconnect. The refresh is also saved the moment it
+  happens, before any file goes up: the connector awaits `session_cb`, and
+  `jobs.py` writes it with its own short session. Quitting mid-upload runs no
+  cleanup, so the end-of-upload hand-back alone would lose it.
 - **Connecting can require an SMS code.** The code is relayed through
   `SmsHandler` and `POST /platforms/beatstars/sms` while the login waits.
   BeatStars caps codes per account per day; hitting the cap shows "try

@@ -22,6 +22,19 @@ class ProgressCallback(Protocol):
     def __call__(self, pct: int, detail: str | None = None) -> None: ...
 
 
+class SessionCallback(Protocol):
+    """Saves a connector's session the moment it rotates, mid-upload.
+
+    For platforms whose refresh tokens are single-use (BeatStars): once a
+    refresh succeeds the stored token is dead, and quitting the app runs no
+    cleanup, so the new one must be saved before the long part of the upload,
+    not only handed back at the end. Async and awaited, unlike
+    ``ProgressCallback``: the save has to land before the upload goes on.
+    """
+
+    async def __call__(self, session_data: dict) -> None: ...
+
+
 def human_size(n: int) -> str:
     """File size for progress lines; matches the frontend's formatBytes."""
     size = float(n)
@@ -141,6 +154,7 @@ class PlatformConnector(ABC):
         file_path: Path,
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None = None,
+        session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
         """Kick off an upload. Should not block on completion — return a handle.
 
@@ -150,6 +164,11 @@ class PlatformConnector(ABC):
         run inside Playwright). Always called from a worker thread for the sync
         platform SDKs we use — the supplied callback handles the hop back to
         the asyncio loop.
+
+        ``session_cb`` (see ``SessionCallback``): a connector that rotates its
+        session during the upload awaits it with the new session right away.
+        Others ignore it. The end-of-upload hand-back (``session_data``) still
+        applies either way.
         """
 
     @abstractmethod

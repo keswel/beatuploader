@@ -116,8 +116,10 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `registry.py` entry. Override `is_configured()` if it needs operator
   credentials, so the UI shows "Coming soon" instead of a broken button.
 - Connectors that refresh or rotate sessions must hand back `session_data`,
-  even on failure (`exc.session_data`). BeatStars refresh tokens rotate, and
-  losing one forces a reconnect.
+  even on failure (`exc.session_data`), and await `session_cb` with the new
+  session as soon as it rotates, before the long part of the upload.
+  BeatStars refresh tokens rotate, losing one forces a reconnect, and a quit
+  mid-upload runs no cleanup.
 - BeatStars: follow the "BeatStars rules" in `ARCHITECTURE.md` (wait for
   processing, genre required, server clock, never send Basic). The default is
   the HTTP connector; the Playwright path is only a fallback. **BeatStars caps
