@@ -201,9 +201,11 @@ the tagged MP3.
    platform has the beat, the job's stored audio, stems and video are
    deleted (nothing will retry them); the cover art stays for the upload
    list. While any platform has failed, everything is kept.
-   The upload's description (or the Settings template) is the **YouTube**
-   description: `meta.description` is set for YouTube only, rendered after
-   BeatStars so `{beatstars_link}` can resolve.
+   The upload's description is the **YouTube** description:
+   `meta.description` is set for YouTube only, rendered after BeatStars so
+   `{beatstars_link}` can resolve. The Upload page sends it as typed, so `""`
+   uploads with no description; only a missing one (`None`, older jobs) falls
+   back to the Settings template. Nothing is made up for an empty one.
 5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
 6. **Retry re-runs only the platforms that failed.** `POST
    /api/uploads/{id}/retry` resets failed targets to queued and leaves done
@@ -284,6 +286,12 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   it. If a copy fails, the page says the file wouldn't survive a restart.
   Restored files are marked "Saved copy · <time>", with a notice to drop
   re-exported files in, so an old export isn't uploaded by mistake.
+- **The YouTube description starts as the producer's template**, as real,
+  editable text (placeholders included; they're filled in at upload). A new
+  draft holds `description: null` until the template loads, then takes it.
+  While the field still matches the template it was filled with, saving a
+  new template in Settings replaces it; once edited or emptied, it's the
+  producer's. "Reset to template" puts the template back.
 - **Re-uploads are confirmed.** If the title matches an earlier upload that
   reached any platform (`UploadOut.title`, from `payload_json`), Upload asks
   first: it would make a second listing and video, not replace them.

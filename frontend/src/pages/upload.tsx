@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
@@ -26,6 +27,7 @@ import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { useConnectPlatform } from "@/components/connect-platform";
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -134,6 +136,7 @@ export function UploadPage() {
     resolveFiles,
     clear: clearDraft,
   } = useUploadDraft();
+  const template = useAuth().user?.youtube_description_template ?? "";
   // Set when the title matches a beat that's already up, until confirmed.
   const [duplicate, setDuplicate] = useState<UploadOut | null>(null);
   // A changed title is a different beat; ask again on the next press.
@@ -441,7 +444,9 @@ export function UploadPage() {
               : undefined,
           license_type: meta.license_type,
           genre: meta.genre || undefined,
-          description: meta.description || undefined,
+          // Sent as typed, so an emptied field uploads with no description.
+          // Null (the template hasn't loaded) lets the backend use the template.
+          description: meta.description ?? undefined,
         },
       });
       clearDraft();
@@ -771,16 +776,41 @@ export function UploadPage() {
               {LICENSE_OPTIONS.find((o) => o.value === meta.license_type)?.hint}.
               {!SHOW_UNFINISHED && " Prices come from your license settings on BeatStars."}
             </div>
-            <Field label="YouTube description" htmlFor="up-desc">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <label htmlFor="up-desc" className="text-xs font-medium text-zinc-500">
+                  YouTube description
+                </label>
+                {template && meta.description !== template && (
+                  <button
+                    type="button"
+                    onClick={() => setMeta({ ...meta, description: template })}
+                    className="focus-ring rounded text-[11.5px] text-zinc-500 transition-colors hover:text-foreground"
+                  >
+                    Reset to template
+                  </button>
+                )}
+              </div>
               <textarea
                 id="up-desc"
-                placeholder={"Blank uses your template from Settings. Placeholders: {title} {bpm} {key} {tags} {beatstars_link}"}
-                value={meta.description}
+                placeholder="No description"
+                value={meta.description ?? ""}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
-                rows={3}
+                rows={5}
+                maxLength={5000}
                 className={cn("flex w-full resize-y px-3 py-2", fieldClass)}
               />
-            </Field>
+              <div className="text-[11px] leading-relaxed text-zinc-500">
+                {"{title} {bpm} {key} {tags} {beatstars_link}"} fill in when it uploads.{" "}
+                <Link
+                  to="/settings"
+                  className="focus-ring rounded underline decoration-zinc-600 underline-offset-2 transition-colors hover:text-foreground"
+                >
+                  {template ? "Edit your template" : "Save a template"}
+                </Link>{" "}
+                {template ? "in Settings." : "in Settings to start every upload with it."}
+              </div>
+            </div>
             {SHOW_UNFINISHED && (
               <Button variant="outline" size="sm" className="w-full">
                 <Plus className="h-3.5 w-3.5" />

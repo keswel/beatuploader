@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { IS_DESKTOP } from "@/lib/target";
 import type { DraftMeta, DraftRole, PlatformProvider } from "@/lib/types";
 
@@ -55,7 +56,7 @@ export const emptyMeta: Metadata = {
   price: "",
   license_type: "AUTO",
   genre: "",
-  description: "",
+  description: null,
 };
 
 interface UploadDraft {
@@ -171,6 +172,23 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
     }
     synced.current = files;
   }, [files, restored, enqueue]);
+
+  // A new draft's description starts as the producer's template, as real text
+  // they can edit line by line. Until they do, a template saved in Settings
+  // replaces it; once they've changed it (or emptied it), it's theirs.
+  const { user } = useAuth();
+  const template = user?.youtube_description_template ?? "";
+  const filledWith = useRef<string | null>(null);
+  useEffect(() => {
+    if (!restored || !user) return;
+    const current = meta.description;
+    if (current === null || (current === filledWith.current && current !== template)) {
+      filledWith.current = template;
+      setMeta({ ...meta, description: template });
+    } else if (current === template) {
+      filledWith.current = template; // a restored draft still on the template
+    }
+  }, [restored, user, template, meta]);
 
   // Fields save shortly after typing stops.
   useEffect(() => {

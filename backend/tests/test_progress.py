@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
@@ -157,3 +158,53 @@ async def test_only_youtube_gets_the_youtube_description(db_engine, monkeypatch,
 
     assert connectors[PlatformProvider.beatstars].description is None
     assert connectors[PlatformProvider.youtube].description == "nothing too crazy for today"
+
+
+@pytest.mark.parametrize(
+    ("sent", "expected"),
+    [
+        # The Upload page fills in the template, so what's sent is final,
+        # even when the producer emptied the field.
+        ("Prod. by me {title}", "Prod. by me Midnight"),
+        ("", None),
+        # Nothing sent (a job from before the page filled the field in): the
+        # template still applies.
+        (None, "My template for Midnight"),
+    ],
+)
+async def test_youtube_description_is_what_the_upload_sent(
+    db_engine, monkeypatch, tmp_path, sent, expected
+):
+    sm = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(jobs, "AsyncSessionLocal", sm)
+    tagged = tmp_path / "beat.mp3"
+    tagged.write_bytes(b"x")
+
+    async with sm() as db:
+        user = User(
+            email="p@example.com", handle="producer", password_hash="x",
+            youtube_description_template="My template for {title}",
+        )
+        db.add(user)
+        await db.flush()
+        db.add(PlatformConnection(
+            user_id=user.id, provider=PlatformProvider.youtube,
+            status=PlatformStatus.connected,
+        ))
+        job = UploadJob(
+            user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
+            status=UploadStatus.queued, description=sent,
+            targets={"youtube": {"status": "queued", "progress": 0}},
+        )
+        db.add(job)
+        await db.commit()
+        job_id, user_id = job.id, user.id
+
+    connector = _ReportingConnector(PlatformProvider.youtube, sm, job_id)
+    monkeypatch.setattr(jobs, "get_connector", lambda provider: connector)
+    payload = UploadCreate(
+        filename="beat.mp3", size_bytes=1, targets=["youtube"], title="Midnight",
+    )
+    await jobs._process(job_id, user_id, payload)
+
+    assert connector.description == expected

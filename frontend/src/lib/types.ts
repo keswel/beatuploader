@@ -84,7 +84,7 @@ export interface UploadCreate {
   price_cents?: number;
   license_type?: LicenseType;
   genre?: string;
-  description?: string;  // per-upload YouTube description override
+  description?: string;  // the YouTube description as typed; "" = none, omitted = template
 }
 
 export interface UploadFiles {
@@ -153,7 +153,8 @@ export interface DraftMeta {
   price: string;
   license_type: LicenseType;
   genre: string;
-  description: string;
+  /** Null until the form fills in the producer's template; "" is an emptied field. */
+  description: string | null;
   targets: PlatformProvider[];
 }
 

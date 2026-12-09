@@ -25,9 +25,9 @@ def test_angle_brackets_are_swapped_everywhere():
     assert "<" not in desc and ">" not in desc
 
 
-def test_fallback_description_is_sanitized_too():
-    desc = youtube._description(_meta(bpm=140, tags=["<trap>"]))
-    assert desc == "BPM: 140\nTags: ‹trap›"
+def test_an_empty_description_stays_empty():
+    # Some producers want no description; nothing is made up in its place.
+    assert youtube._description(_meta(bpm=140, music_key="Am", tags=["trap"])) == ""
 
 
 def test_description_is_trimmed_by_utf8_bytes_not_characters():

@@ -296,7 +296,7 @@ function YouTubeSection({
   return (
     <Section
       title="YouTube description template"
-      description="Default description for YouTube uploads. Override per-upload from the Upload page."
+      description="Every new upload's YouTube description starts as this. Change it per upload on the Upload page."
     >
       <div className="space-y-4">
         <Field

@@ -62,9 +62,8 @@ class UploadJob(Base):
     def stored_paths(self) -> list[str | None]:
         return [getattr(self, column) for column in self.FILE_COLUMNS.values()]
 
-    # Per-upload override for the YouTube description. If None, the user's
-    # template (User.youtube_description_template) is used, falling back to a
-    # built-in BPM/Key blurb.
+    # The YouTube description as sent from the Upload page ("" = none). If
+    # None, the user's template (User.youtube_description_template) is used.
     description: Mapped[str | None] = mapped_column(String(5000), nullable=True)
 
     # Which platforms this upload targets, plus per-platform state
