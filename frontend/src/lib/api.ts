@@ -17,6 +17,7 @@ import type {
   UploadFiles,
   UploadOut,
   User,
+  YouTubeAccessOut,
 } from "./types";
 import { IS_DESKTOP } from "./target";
 
@@ -200,6 +201,12 @@ export const api = {
     // Gmail draft in the system browser. Nothing is sent from the app.
     requestYoutubeAccess: () =>
       request<void>("/platforms/youtube/request-access", { method: "POST" }),
+    /** Desktop: send the Google account to the tester list (the hosted waitlist). */
+    youtubeAccessRequest: (email: string) =>
+      request<YouTubeAccessOut>("/platforms/youtube/access-request", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
     beatstarsCredentials: (payload: { username: string; password: string }) =>
       request<
         | { status: "connected"; account_label: string }
@@ -274,6 +281,7 @@ export const api = {
   },
   /** Desktop: theme and dismissed notices, kept across restarts. */
   prefs: {
+    get: () => request<Prefs>("/prefs"),
     update: (prefs: Partial<Prefs>) =>
       request<Prefs>("/prefs", { method: "PATCH", body: JSON.stringify(prefs) }),
   },

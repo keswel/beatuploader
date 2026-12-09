@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     smtp_from: str = "Beatuploader <noreply@example.com>"
     # Where new waitlist/download signups are announced. Empty = no notice.
     waitlist_notify_to: str = ""
+    # Desktop: where a YouTube tester request is sent (the hosted waitlist).
+    waitlist_url: str = "https://api.beatuploader.app/api/waitlist"
 
     # Sentry error tracking. Empty DSN = disabled (no-op). Don't fail-soft on
     # the DSN format — sentry-sdk raises a clean error on init if it's bad.

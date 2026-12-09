@@ -20,11 +20,16 @@ import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
-import { BarPopover, PageBar } from "@/components/page-bar";
+import { BarPopover, PageBar, useDismiss } from "@/components/page-bar";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { useConnectPlatform } from "@/components/connect-platform";
+import {
+  GmailFallback,
+  useYouTubeAccess,
+  YouTubeAccessForm,
+} from "@/components/youtube-access";
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -1028,6 +1033,26 @@ function TargetToggle({
 }) {
   const { connect, connecting, dialogs } = useConnectPlatform(platform);
   const label = PROVIDER_LABEL[platform.provider] ?? platform.provider;
+  const access = useYouTubeAccess();
+  // Kept up after a request so the popover can say it worked.
+  const [showRequested, setShowRequested] = useState(false);
+
+  // YouTube only lets testers connect: ask for the Google account first.
+  if (
+    platform.provider === "youtube" &&
+    platform.status === "disconnected" &&
+    access.loaded &&
+    (!access.requestedFor || showRequested)
+  ) {
+    return (
+      <YouTubeRequestToggle
+        onRequested={() => setShowRequested(true)}
+        onClosed={() => setShowRequested(false)}
+        onConnect={() => void connect()}
+        dialogs={dialogs}
+      />
+    );
+  }
 
   if (platform.status !== "connected") {
     return (
@@ -1076,6 +1101,111 @@ function TargetToggle({
       </span>
       {label}
     </button>
+  );
+}
+
+/**
+ * YouTube in Send to before the producer has asked for tester access: opens a
+ * popover above the bar that asks for their Google account. Once sent, it says
+ * so; closing it leaves the usual Connect button.
+ */
+function YouTubeRequestToggle({
+  onRequested,
+  onClosed,
+  onConnect,
+  dialogs,
+}: {
+  onRequested: () => void;
+  onClosed: () => void;
+  onConnect: () => void;
+  dialogs: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    if (sentTo) onClosed();
+  }, [sentTo, onClosed]);
+
+  useDismiss(ref, open, close);
+
+  return (
+    <div ref={ref} className="relative">
+      <BarPopover
+        open={open}
+        className="bottom-[calc(100%+12px)] right-0 w-[360px] max-w-[calc(100vw-2rem)] rounded-xl p-4"
+      >
+        <div role="dialog" aria-labelledby="yt-access-title" className="space-y-2.5">
+          {sentTo ? (
+            <>
+              <div id="yt-access-title" className="flex items-center gap-2 text-sm font-semibold">
+                <Check className="h-4 w-4 text-emerald-400" strokeWidth={2.5} />
+                Request sent
+              </div>
+              <p className="text-[12.5px] leading-relaxed text-zinc-500">
+                We'll add {sentTo} and email you once it's done, usually within a
+                day. Then connect YouTube here.
+              </p>
+              <div className="flex justify-end">
+                <Button size="sm" variant="secondary" onClick={close}>
+                  Done
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div id="yt-access-title" className="text-sm font-semibold">
+                Get YouTube access first
+              </div>
+              <p className="text-[12.5px] leading-relaxed text-zinc-500">
+                While Google reviews Beatuploader, only testers can connect
+                YouTube. Send us the Google account you use for YouTube and we'll
+                add you, usually within a day.
+              </p>
+              <YouTubeAccessForm
+                autoFocus
+                onRequested={(out) => {
+                  setSentTo(out.email);
+                  onRequested();
+                }}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <GmailFallback />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onConnect();
+                  }}
+                  className="focus-ring rounded text-[12px] text-zinc-500 transition-colors hover:text-foreground"
+                >
+                  Already added? Connect
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <span className="absolute -bottom-[5px] right-8 h-2.5 w-2.5 rotate-45 bg-raised" />
+      </BarPopover>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => (open ? close() : setOpen(true))}
+        className={cn(
+          "flex h-[34px] items-center gap-2 rounded-[9px] border border-dashed px-3 text-[13px] font-medium transition-colors focus-ring",
+          open
+            ? "border-lilac text-foreground"
+            : "border-zinc-700 text-zinc-500 hover:border-zinc-500 hover:text-foreground",
+        )}
+      >
+        YouTube
+        <span className="text-[11.5px] font-semibold text-lilac-ink">Request access</span>
+      </button>
+      {dialogs}
+    </div>
   );
 }
 

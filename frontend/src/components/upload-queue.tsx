@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BarPopover } from "@/components/page-bar";
+import { BarPopover, useDismiss } from "@/components/page-bar";
 import { PROVIDER_LABEL, UploadJobRow, failedPlatforms } from "@/components/upload-job-row";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -40,19 +40,8 @@ export function UploadQueue({ jobs }: { jobs: UploadOut[] }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(ref, open, close);
 
   const recent = jobs.slice(0, 5);
   const latest = recent[0];
