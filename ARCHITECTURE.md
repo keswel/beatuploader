@@ -264,7 +264,9 @@ a producer would. Opening a project (FL closed):
    (missing plugins) with Enter. The main window title gains the project
    name once it has loaded.
 4. Ctrl+R → Windows' Save As (matched by class `#32770`, not its localized
-   title) → type `<out>\<project>.wav`.
+   title) → `<out>\<project>.wav` goes into its focused file name box in one
+   `WM_SETTEXT` and is read back, so keys the producer presses meanwhile can't
+   change it. Typing it is only the fallback.
 5. In "Rendering to…", MP3 and Split mixer tracks **don't** follow the saved
    settings, so they're clicked. Positions are measured on FL 2025's dialog
    and scaled to its real size; each LED is checked by pixel colour (pink =

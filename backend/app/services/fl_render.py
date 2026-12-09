@@ -179,6 +179,26 @@ if sys.platform == "win32":
     _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     _gdi32.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
     _gdi32.GetPixel.restype = wintypes.DWORD
+    _user32.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
+    ]
+    _user32.SendMessageTimeoutW.restype = wintypes.LPARAM
+
+    class _GUITHREADINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("hwndActive", wintypes.HWND),
+            ("hwndFocus", wintypes.HWND),
+            ("hwndCapture", wintypes.HWND),
+            ("hwndMenuOwner", wintypes.HWND),
+            ("hwndMoveSize", wintypes.HWND),
+            ("hwndCaret", wintypes.HWND),
+            ("rcCaret", wintypes.RECT),
+        ]
+
+    _user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
 
     class _KEYBDINPUT(ctypes.Structure):
         _fields_ = [
@@ -235,6 +255,50 @@ def _type(text: str) -> None:
             _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wScan=code, dwFlags=_UNICODE))),
             _INPUT(type=1, u=_INPUTUNION(ki=_KEYBDINPUT(wScan=code, dwFlags=_UNICODE | _KEYUP))),
         )
+
+
+_WM_SETTEXT, _WM_GETTEXT = 0x000C, 0x000D
+_SMTO_ABORTIFHUNG = 0x0002
+
+
+def _message(hwnd: int, msg: int, wparam: int, lparam: int) -> bool:
+    """SendMessage that gives up after 2 s instead of hanging on a stuck FL."""
+    result = ctypes.c_size_t()
+    return bool(_user32.SendMessageTimeoutW(
+        hwnd, msg, wparam, lparam, _SMTO_ABORTIFHUNG, 2000, ctypes.byref(result)
+    ))
+
+
+def _focused_control(hwnd: int) -> int | None:
+    """The control with keyboard focus in ``hwnd``'s thread (another process's)."""
+    thread = _user32.GetWindowThreadProcessId(hwnd, None)
+    info = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+    if not thread or not _user32.GetGUIThreadInfo(thread, ctypes.byref(info)):
+        return None
+    return info.hwndFocus
+
+
+def _fill_focused_field(dialog: int, text: str) -> None:
+    """Put ``text`` in the dialog's focused text box in one step.
+
+    Typing it key by key took a second or two, and any key the producer pressed
+    meanwhile went into the path. WM_SETTEXT replaces the whole text at once
+    without the keyboard or the clipboard; reading it back confirms it took.
+    If the focused control isn't a text box, fall back to typing."""
+    field = _focused_control(dialog)
+    if field:
+        cls = ctypes.create_unicode_buffer(64)
+        _user32.GetClassNameW(field, cls, 64)
+        if cls.value == "Edit":
+            value = ctypes.create_unicode_buffer(text)
+            _message(field, _WM_SETTEXT, 0, ctypes.addressof(value))
+            back = ctypes.create_unicode_buffer(len(text) + 2)
+            _message(field, _WM_GETTEXT, len(back), ctypes.addressof(back))
+            if back.value == text:
+                return
+    log.warning("Couldn't set the export path directly; typing it instead")
+    _press(ord("A"), ctrl=True)
+    _type(text)
 
 
 def _click(x: int, y: int) -> None:
@@ -502,8 +566,7 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     if not save_as:
         raise FlRenderError("FL Studio's export window didn't open. Check its window.")
     _focus(save_as)
-    _press(ord("A"), ctrl=True)
-    _type(str(out_dir / f"{stem}.wav"))
+    _fill_focused_field(save_as, str(out_dir / f"{stem}.wav"))
     _press(_VK_RETURN)
 
     dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
