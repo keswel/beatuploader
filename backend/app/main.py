@@ -20,6 +20,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.api.router import api_router
 from app.config import get_settings
 from app.db import init_db
+from app.models.platform import PlatformProvider
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
 
@@ -156,7 +157,9 @@ class LocalSessionMiddleware(BaseHTTPMiddleware):
     without the token, and their signed `state` JWT is the credential.
     """
 
-    _CALLBACKS = ("/api/platforms/youtube/callback", "/api/platforms/soundcloud/callback")
+    # Every platform's path, so a new OAuth platform needs no change here. The
+    # route itself refuses platforms that don't use OAuth.
+    _CALLBACKS = frozenset(f"/api/platforms/{p.value}/callback" for p in PlatformProvider)
 
     async def dispatch(self, request: Request, call_next):
         port = settings.local_port

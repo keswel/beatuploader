@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import secrets
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,11 +11,11 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
-from jose import jwt as jose_jwt
 
 from app.config import get_settings
 from app.models.platform import PlatformConnection, PlatformProvider
 from app.security import decrypt_token, encrypt_token
+from app.services.platforms import _oauth_state
 from app.services.platforms.base import (
     AuthMethod,
     BeatMetadata,
@@ -46,20 +45,7 @@ def _callback_url() -> str:
 
 
 def make_state(user_id: int) -> str:
-    settings = get_settings()
-    payload = {
-        "uid": user_id,
-        "provider": "youtube",
-        "nonce": secrets.token_urlsafe(16),
-        "exp": datetime.now(UTC) + timedelta(seconds=settings.oauth_state_expire_seconds),
-    }
-    return jose_jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
-
-
-def verify_state(state: str) -> int:
-    settings = get_settings()
-    payload = jose_jwt.decode(state, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    return int(payload["uid"])
+    return _oauth_state.make_state(user_id, PlatformProvider.youtube)
 
 
 class YouTubeConnector(PlatformConnector):

@@ -115,6 +115,9 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 - A new platform is one file implementing `PlatformConnector`, plus a
   `registry.py` entry. Override `is_configured()` if it needs operator
   credentials, so the UI shows "Coming soon" instead of a broken button.
+  An OAuth platform signs its `state` with `_oauth_state.make_state` and
+  points its redirect URI at `/api/platforms/<provider>/callback`; the shared
+  callback route does the rest, so don't add a per-platform callback.
 - Connectors that refresh or rotate sessions must hand back `session_data`,
   even on failure (`exc.session_data`), and await `session_cb` with the new
   session as soon as it rotates, before the long part of the upload.
