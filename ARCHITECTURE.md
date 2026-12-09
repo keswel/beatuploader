@@ -90,6 +90,19 @@ to hello@beatuploader.app. The owner adds the account under Google Auth
 Platform → Audience → Test users, in the project that owns the client ID the
 release was built with.
 
+**Asking for tester access in the app.** Until the producer has asked, the
+Upload page's YouTube toggle reads "Request access" and opens a popover for
+their Google account, and a one-time welcome (`components/welcome-dialog.tsx`,
+not shown once YouTube is connected or access requested) asks the same up
+front. Both use `components/youtube-access.tsx`. The form posts to the
+sidecar's `POST /platforms/youtube/access-request` (local mode only,
+rate-limited), which forwards it to the hosted waitlist (`WAITLIST_URL`,
+`source="app"`, up to 75 s for Render's cold start) and only on success saves
+`youtube_access_email`/`youtube_access_requested_at` in the prefs; the
+toggle then shows the usual Connect. This is the **only** user data the app
+sends us, and only when the producer presses Request. "Email us from Gmail
+instead" stays as the path that sends nothing.
+
 **Bundle.** Playwright is excluded from the PyInstaller build (its imports
 are optional), so the desktop app uses only the BeatStars HTTP connector.
 ffmpeg comes from the pinned `imageio-ffmpeg` package (its binary, collected
@@ -374,10 +387,13 @@ Step-by-step deployment: `DEPLOY.md`.
 The default when `LOCAL_MODE` is unset: a multi-user API with JWT accounts on
 Postgres, Google sign-in, and email. **Don't build new features on it.** The
 one part in use is the waitlist (`POST /api/waitlist`,
-`GET /api/waitlist/count`), fed by the website's download form and
-`/early-access`. During the beta it's also the list of emails waiting for
-YouTube tester access. New addresses notify the owner at `WAITLIST_NOTIFY_TO`
-and get a short note from hello@; both are sent as background tasks.
+`GET /api/waitlist/count`), fed by the website's download form, the desktop
+app's YouTube access request (`source="app"`) and `/early-access`. During the
+beta it's also the list of emails waiting for YouTube tester access. New
+addresses notify the owner at `WAITLIST_NOTIFY_TO`; tester requests
+(`download`, `app`) also get a short note from hello@. Both are sent as
+background tasks. Render deploys `main` automatically, so a new `source` must
+be merged before a desktop release that sends it.
 
 Google Cloud: YouTube Data API v3 with scopes `youtube.upload` and
 `youtube.readonly` (plus `openid email profile` for hosted sign-in). The

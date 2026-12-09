@@ -7,6 +7,7 @@ import webbrowser
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
@@ -21,7 +22,10 @@ from app.schemas.platform import (
     BeatStarsCredentials,
     BeatStarsSmsSubmit,
     PlatformOut,
+    YouTubeAccessOut,
+    YouTubeAccessRequest,
 )
+from app.services import local_state
 from app.services.platforms import get_connector, list_connectors
 from app.services.platforms._challenges import (
     cancel_challenge as cancel_bs_challenge,
@@ -41,6 +45,7 @@ from app.services.rate_limit import (
     beatstars_credentials_limiter,
     beatstars_sms_limiter,
     limit_dependency,
+    youtube_access_limiter,
 )
 
 # Per-user worker stays parked on the SMS page for this long before timing out.
@@ -169,6 +174,63 @@ async def request_youtube_access(_: CurrentUser) -> Response:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     webbrowser.open(_YOUTUBE_ACCESS_EMAIL_URL)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# The hosted API sleeps on Render's free tier and takes up to ~50 s to wake.
+_WAITLIST_TIMEOUT_S = 75
+# Tests swap in an httpx.MockTransport; None is the real network.
+_waitlist_transport: httpx.AsyncBaseTransport | None = None
+
+
+@router.post(
+    "/youtube/access-request",
+    response_model=YouTubeAccessOut,
+    dependencies=[Depends(limit_dependency(youtube_access_limiter))],
+)
+async def youtube_access_request(
+    payload: YouTubeAccessRequest, _: CurrentUser
+) -> YouTubeAccessOut:
+    """Desktop: ask to be added to the YouTube tester list.
+
+    The one thing the app sends us, and only when the producer types their
+    Google account and asks: it goes to the hosted waitlist, which tells the
+    owner to add them and emails them about the wait. Saved locally only once
+    the waitlist has it, so a failed send still shows the request form.
+    """
+    if not get_settings().local_mode:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    email = str(payload.email).strip().lower()
+    try:
+        async with httpx.AsyncClient(
+            transport=_waitlist_transport, timeout=_WAITLIST_TIMEOUT_S
+        ) as client:
+            res = await client.post(
+                get_settings().waitlist_url, json={"email": email, "source": "app"}
+            )
+    except httpx.HTTPError:
+        log.exception("YouTube access request didn't reach the waitlist")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Couldn't reach Beatuploader. Check your connection and try again.",
+        ) from None
+    if res.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many tries. Wait a few minutes and try again.",
+        )
+    if not res.is_success:
+        log.warning("Waitlist refused a YouTube access request: HTTP %s", res.status_code)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Couldn't send your request. Try again, or email us from Gmail.",
+        )
+
+    requested_at = datetime.now(UTC)
+    prefs = local_state.read_prefs().model_copy(
+        update={"youtube_access_email": email, "youtube_access_requested_at": requested_at}
+    )
+    local_state.write_prefs(prefs)
+    return YouTubeAccessOut(email=email, requested_at=requested_at)
 
 
 @router.get("/youtube/callback")

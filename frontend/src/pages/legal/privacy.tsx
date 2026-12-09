@@ -2,7 +2,7 @@ import { LegalLayout } from "./layout";
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy" updated="2026-12-03">
+    <LegalLayout title="Privacy policy" updated="2026-12-09">
       <p>
         Beatuploader is a desktop app that runs on your own computer. It has
         no accounts and no servers of ours in the middle: your files, your
@@ -13,14 +13,16 @@ export function PrivacyPage() {
 
       <h2>What we collect</h2>
       <p>
-        Nothing from the app. We don't run analytics, crash reporting or
-        tracking in the app, and the app never sends your data to us. This
-        website counts visits anonymously (see "This website" below). The
-        one other exception is the email you give us when you download (or
-        on the early-release form). We use it to add that Google account to
-        YouTube access during the beta and email you when it's done, to tell
-        you about early releases and Premium, and to track founding
-        membership, and nothing else. To be removed, email{" "}
+        Almost nothing. We don't run analytics, crash reporting or tracking
+        in the app, and the app sends us nothing on its own. This website
+        counts visits anonymously (see "This website" below). The one
+        exception is an email address you choose to give us: when you
+        download, on the early-release form, or when you ask for YouTube
+        access in the app (only after you type it and press Request). We
+        use it to add that Google account to YouTube access during the beta
+        and email you when it's done, to tell you about early releases and
+        Premium, and to track founding membership, and nothing else. To be
+        removed, email{" "}
         <a href="mailto:hello@beatuploader.app">hello@beatuploader.app</a>.
       </p>
 
@@ -120,7 +122,8 @@ export function PrivacyPage() {
         doesn't identify you or follow you across sites, and we only see
         totals. The site's typefaces load from Google Fonts, so Google
         sees your IP address when you visit. Emails left on the download or
-        early-release forms are stored in our database (hosted by Render and
+        early-release forms, or sent from the app's YouTube access request,
+        are stored in our database (hosted by Render and
         Neon), emailed through Resend, and never shared or sold. To give a
         beta tester YouTube access, we add their email to our Google Cloud
         project's tester list.

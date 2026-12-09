@@ -173,4 +173,13 @@ export interface DraftOut {
 export interface Prefs {
   theme: "light" | "dark" | null;
   dev_notice_dismissed: boolean;
+  welcome_seen: boolean;
+  /** Set once the hosted waitlist took the producer's YouTube tester request. */
+  youtube_access_email: string | null;
+  youtube_access_requested_at: string | null;
+}
+
+export interface YouTubeAccessOut {
+  email: string;
+  requested_at: string;
 }

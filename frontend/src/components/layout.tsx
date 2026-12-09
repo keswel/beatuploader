@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "./sidebar";
 import { VerifyEmailBanner } from "./verify-email-banner";
 import { DevNotice } from "./dev-notice";
+import { WelcomeDialog } from "./welcome-dialog";
 import { PageBarContext } from "./page-bar";
 import { IS_DESKTOP } from "@/lib/target";
 import { UploadDraftProvider } from "@/lib/upload-draft";
@@ -15,6 +16,7 @@ export function Layout() {
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       <Sidebar />
+      {IS_DESKTOP && <WelcomeDialog />}
       {/* Owns the Upload form, so leaving the page doesn't throw it away. */}
       <UploadDraftProvider>
         <PageBarContext.Provider value={barSlot}>

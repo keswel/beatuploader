@@ -98,12 +98,27 @@ async def test_draft_fields_are_validated(local, bad):
 
 async def test_prefs_merge_and_persist(local):
     client, data_dir = local
-    assert (await client.get("/api/prefs")).json() == {"theme": None, "dev_notice_dismissed": False}
+    defaults = {
+        "theme": None,
+        "dev_notice_dismissed": False,
+        "welcome_seen": False,
+        "youtube_access_email": None,
+        "youtube_access_requested_at": None,
+    }
+    assert (await client.get("/api/prefs")).json() == defaults
 
     await client.patch("/api/prefs", json={"theme": "light"})
     await client.patch("/api/prefs", json={"dev_notice_dismissed": True})
+    await client.patch("/api/prefs", json={"welcome_seen": True})
 
     prefs = (await client.get("/api/prefs")).json()
-    assert prefs == {"theme": "light", "dev_notice_dismissed": True}
+    assert prefs == defaults | {"theme": "light", "dev_notice_dismissed": True, "welcome_seen": True}
     assert (data_dir / "prefs.json").is_file()
     assert (await client.patch("/api/prefs", json={"theme": "blue"})).status_code == 422
+
+
+async def test_prefs_patch_cant_fake_a_youtube_access_request(local):
+    # Only the access-request endpoint sets these, once the waitlist has it.
+    client, _ = local
+    await client.patch("/api/prefs", json={"youtube_access_email": "x@example.com"})
+    assert (await client.get("/api/prefs")).json()["youtube_access_email"] is None

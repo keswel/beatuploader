@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.platform import PlatformProvider, PlatformStatus
 
@@ -42,3 +42,13 @@ class BeatStarsSmsSubmit(BaseModel):
     challenge_id: str = Field(min_length=1, max_length=64)
     # SMS codes are typically 4-8 digits. Cap conservatively.
     code: str = Field(min_length=1, max_length=16)
+
+
+class YouTubeAccessRequest(BaseModel):
+    # The Google account the producer uses for YouTube (RFC 5321 max length).
+    email: EmailStr = Field(max_length=254)
+
+
+class YouTubeAccessOut(BaseModel):
+    email: str
+    requested_at: datetime

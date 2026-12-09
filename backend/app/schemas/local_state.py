@@ -40,8 +40,15 @@ class DraftOut(BaseModel):
 class PrefsOut(BaseModel):
     theme: Literal["light", "dark"] | None = None
     dev_notice_dismissed: bool = False
+    # The first-launch welcome was closed.
+    welcome_seen: bool = False
+    # Set by POST /platforms/youtube/access-request once the hosted waitlist
+    # took the request; not writable through PATCH /prefs.
+    youtube_access_email: str | None = None
+    youtube_access_requested_at: datetime | None = None
 
 
 class PrefsUpdate(BaseModel):
     theme: Literal["light", "dark"] | None = None
     dev_notice_dismissed: bool | None = None
+    welcome_seen: bool | None = None

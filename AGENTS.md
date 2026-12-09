@@ -75,8 +75,11 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 ### Product rules
 - **Desktop first.** New features target the desktop app. Don't build on
   hosted-only paths (accounts, email, Google sign-in). That code is legacy.
-- **Privacy is a promise.** The app must never send user data to us: no
-  analytics, telemetry or crash reporting in the desktop build. The website
+- **Privacy is a promise.** The app must never send user data to us on its
+  own: no analytics, telemetry or crash reporting in the desktop build. The
+  only thing it may send is what the producer types and explicitly sends
+  (today: their Google account for YouTube tester access, through
+  `POST /platforms/youtube/access-request`). The website
   may use Vercel Web Analytics only. If what we collect changes, update
   `frontend/src/pages/legal/privacy.tsx` (and its `updated` date) in the
   same change.

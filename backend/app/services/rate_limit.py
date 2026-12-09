@@ -109,6 +109,12 @@ email_verify_resend_limiter = RateLimiter(
 # only writes one row per address, so this just blunts scripted spam.
 waitlist_limiter = RateLimiter(max_requests=5, window_seconds=300, name="waitlist")
 
+# Desktop: the YouTube tester request is forwarded to the hosted waitlist, so
+# a stuck button or a script on the machine can't hammer it.
+youtube_access_limiter = RateLimiter(
+    max_requests=5, window_seconds=300, name="youtube_access"
+)
+
 # BeatStars: each call spins up a real Playwright browser — much tighter cap
 # both to prevent abuse and to keep the box from OOMing.
 beatstars_credentials_limiter = RateLimiter(

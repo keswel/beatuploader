@@ -1,9 +1,10 @@
 """Early-release signup from the public landing page. Stores the email only.
 
-The landing page's download form posts here too (`source="download"`): during
-the beta the owner adds each of those addresses to the Google tester list by
-hand. So a new signup emails the owner, and a new download signup also gets a
-short note explaining the wait.
+The landing page's download form (`source="download"`) and the desktop app's
+YouTube access request (`source="app"`) post here too: during the beta the
+owner adds each of those addresses to the Google tester list by hand. So a new
+signup emails the owner, and a new tester request also gets a short note
+explaining the wait.
 """
 
 from typing import Literal
@@ -45,7 +46,17 @@ class WaitlistJoin(BaseModel):
     email: EmailStr
     # Where the signup came from. Older clients send no source; they were the
     # early-release form.
-    source: Literal["download", "early_access"] = "early_access"
+    source: Literal["download", "app", "early_access"] = "early_access"
+
+
+_SOURCE_NAMES = {
+    "download": "download form",
+    "app": "desktop app",
+    "early_access": "early access form",
+}
+
+# Sources that are asking for YouTube tester access, not just early releases.
+_TESTER_SOURCES = {"download", "app"}
 
 
 class WaitlistCount(BaseModel):
@@ -88,23 +99,25 @@ async def join_waitlist(
     # holds up the download. send_email logs failures instead of raising.
     notify_to = get_settings().waitlist_notify_to
     if notify_to:
-        kind = "Download" if payload.source == "download" else "Early-release signup"
+        kind = {"download": "Download", "app": "App request"}.get(
+            payload.source, "Early-release signup"
+        )
         background.add_task(
             send_email,
             to=notify_to,
             subject=f"{kind}: {email} (#{count})",
             body=(
-                f"{email} just joined from the {payload.source.replace('_', ' ')} form.\n"
+                f"{email} just joined from the {_SOURCE_NAMES[payload.source]}.\n"
                 f"Signups so far: {count}\n"
                 + (
                     "\nAdd them to the Google tester list, then email them that "
                     "YouTube is ready.\n"
-                    if payload.source == "download"
+                    if payload.source in _TESTER_SOURCES
                     else ""
                 )
             ),
         )
-    if payload.source == "download":
+    if payload.source in _TESTER_SOURCES:
         background.add_task(
             send_email,
             to=email,

@@ -102,3 +102,15 @@ async def test_join_rejects_unknown_source(client) -> None:
         "/api/waitlist", json={"email": "a@example.com", "source": "spam"}
     )
     assert res.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_app_request_is_a_tester_request(client, sent) -> None:
+    # The desktop app's YouTube access request: same follow-up as a download.
+    res = await client.post("/api/waitlist", json={"email": "a@gmail.com", "source": "app"})
+    assert res.status_code == 204
+    owner, user = sent
+    assert owner["subject"] == "App request: a@gmail.com (#1)"
+    assert "desktop app" in owner["body"] and "tester list" in owner["body"]
+    assert user["to"] == "a@gmail.com"
+    assert user["subject"] == waitlist_api.DOWNLOAD_SUBJECT
