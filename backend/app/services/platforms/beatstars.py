@@ -52,7 +52,6 @@ from app.services.platforms.base import (
     ProgressCallback,
     SessionCallback,
     UploadHandle,
-    UploadProgress,
 )
 
 log = logging.getLogger(__name__)
@@ -1155,9 +1154,6 @@ class BeatStarsConnector(PlatformConnector):
         if handle is None:
             raise RuntimeError("BeatStars upload returned no handle")
         return handle
-
-    async def poll(self, connection: PlatformConnection, handle: UploadHandle) -> UploadProgress:
-        return UploadProgress(progress=100, status="done", public_url=handle.public_url)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -67,7 +67,7 @@ class OAuthRedirect:
 
 @dataclass
 class UploadHandle:
-    """Returned after kicking off an upload — used to poll status.
+    """Returned by a finished upload: the platform's id and link for the beat.
 
     For headless connectors, `session_data` carries the post-upload storage_state
     so the caller can write it back to the PlatformConnection. This means the
@@ -78,14 +78,6 @@ class UploadHandle:
     external_id: str
     public_url: str | None = None
     session_data: dict | None = None
-
-
-@dataclass
-class UploadProgress:
-    progress: int  # 0–100
-    status: str  # 'uploading' | 'done' | 'failed'
-    error: str | None = None
-    public_url: str | None = None
 
 
 @dataclass
@@ -156,7 +148,7 @@ class PlatformConnector(ABC):
         progress_cb: ProgressCallback | None = None,
         session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
-        """Kick off an upload. Should not block on completion — return a handle.
+        """Upload the beat and return a handle once the platform has it.
 
         ``progress_cb`` (see ``ProgressCallback``) is optional; connectors may
         call it as the upload makes forward progress. Safe to ignore
@@ -170,7 +162,3 @@ class PlatformConnector(ABC):
         Others ignore it. The end-of-upload hand-back (``session_data``) still
         applies either way.
         """
-
-    @abstractmethod
-    async def poll(self, connection: PlatformConnection, handle: UploadHandle) -> UploadProgress:
-        """Poll status of an in-flight upload."""

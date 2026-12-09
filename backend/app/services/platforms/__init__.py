@@ -3,7 +3,6 @@ from app.services.platforms.base import (
     OAuthRedirect,
     PlatformConnector,
     UploadHandle,
-    UploadProgress,
 )
 from app.services.platforms.registry import get_connector, list_connectors
 
@@ -12,7 +11,6 @@ __all__ = [
     "OAuthRedirect",
     "PlatformConnector",
     "UploadHandle",
-    "UploadProgress",
     "get_connector",
     "list_connectors",
 ]
