@@ -396,17 +396,6 @@ def _tags(tags: list[str]) -> list[str]:
 
 
 def _description(meta: BeatMetadata) -> str:
-    # Per-upload override (already rendered by jobs.py — placeholders substituted)
-    if meta.description:
-        text = meta.description
-    else:
-        # Fallback: legacy BPM/Key/Tags blurb so empty descriptions don't look bare.
-        parts: list[str] = []
-        if meta.bpm:
-            parts.append(f"BPM: {meta.bpm}")
-        if meta.music_key:
-            parts.append(f"Key: {meta.music_key}")
-        if meta.tags:
-            parts.append("Tags: " + ", ".join(meta.tags))
-        text = "\n".join(parts)
-    return _trim_utf8(_youtube_safe(text), _DESCRIPTION_MAX_BYTES)
+    # Already rendered by jobs.py (placeholders substituted). Empty stays empty:
+    # some producers want no description at all.
+    return _trim_utf8(_youtube_safe(meta.description or ""), _DESCRIPTION_MAX_BYTES)

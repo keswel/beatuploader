@@ -19,7 +19,8 @@ class DraftMeta(BaseModel):
     price: str = Field(default="", max_length=16)
     license_type: str = Field(default="AUTO", max_length=32)
     genre: str = Field(default="", max_length=64)
-    description: str = Field(default="", max_length=5000)
+    # None until the form fills in the producer's template; "" is an emptied field.
+    description: str | None = Field(default=None, max_length=5000)
     targets: list[PlatformProvider] = Field(default_factory=list, max_length=10)
 
 

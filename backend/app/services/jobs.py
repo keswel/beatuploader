@@ -145,12 +145,15 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             genre=job.genre,
         )
 
-        # Load the user's saved YouTube description template (if any). Per-upload
-        # job.description overrides this when set.
-        user = await db.get(User, user_id)
-        description_template = job.description or (
-            user.youtube_description_template if user else None
-        )
+        # The Upload page fills the field with the producer's template and sends
+        # what's in it, so an empty description is a choice: keep it empty.
+        # None means no description was sent (jobs from before the page did
+        # this), and those still get the template.
+        if job.description is not None:
+            description_template = job.description
+        else:
+            user = await db.get(User, user_id)
+            description_template = user.youtube_description_template if user else None
 
         # Snapshot targets — we'll mutate this and write back
         targets: dict = dict(job.targets or {})
