@@ -252,8 +252,8 @@ function PlatformCard({
   };
 
   return (
-    <Card interactive className="relative overflow-hidden group h-full">
-      <CardContent className="relative p-5">
+    <Card interactive className="relative overflow-hidden group h-full flex flex-col">
+      <CardContent className="relative p-5 flex flex-1 flex-col">
         <div className="flex items-start justify-between mb-4">
           <div className="h-10 w-10 rounded-xl bg-sunken shadow-pressed flex items-center justify-center">
             <Icon className="h-5 w-5 text-zinc-200" />
@@ -294,7 +294,7 @@ function PlatformCard({
           )}
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-auto pt-4 flex items-center gap-2">
           {comingSoon && (
             <Button size="sm" className="flex-1" disabled>
               Coming soon
