@@ -258,3 +258,29 @@ async def test_startup_recovers_interrupted_jobs(monkeypatch) -> None:
         pass
 
     assert calls == ["recover"]
+
+
+async def test_job_without_files_fails_its_unfinished_targets(sm, connectors, tmp_path) -> None:
+    # A retry of a job whose stored audio is gone (or a video-only upload):
+    # BeatStars already has it, YouTube was reset to queued by the retry.
+    job_id, user_id = await _job(
+        sm, tmp_path, status=UploadStatus.queued,
+        targets={
+            "beatstars": {"status": "done", "progress": 100, "external_id": "bs-1"},
+            "youtube": {"status": "queued", "progress": 0},
+        },
+    )
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        job.tagged_storage_path = None
+        await db.commit()
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["beatstars"]["status"] == "done"
+        assert job.targets["youtube"]["status"] == "failed"
+        assert "No audio files" in job.targets["youtube"]["error"]
+        assert job.status == UploadStatus.done  # partial: BeatStars has it, so Retry shows
+    assert connectors[PlatformProvider.youtube].descriptions == []

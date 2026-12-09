@@ -80,6 +80,11 @@ _INTERRUPTED = (
 )
 
 
+# A video-only upload, or stored files that went missing (e.g. the hosted
+# server's disk was wiped by a redeploy).
+_NO_FILES = "No audio files attached. Upload the beat again."
+
+
 def _fail_unfinished(job: UploadJob, error: str) -> None:
     """End a job no worker will finish: every target still queued or
     uploading becomes failed, so the Upload list offers Retry, and Retry
@@ -153,8 +158,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             job.storage_path or job.tagged_storage_path or job.stems_storage_path
         ):
             log.warning("Job %s has no files attached", job_id)
-            job.status = UploadStatus.failed
-            job.error = "No files attached"
+            _fail_unfinished(job, _NO_FILES)
             await db.commit()
             return
 
@@ -168,8 +172,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
 
         primary_path = master_path or tagged_path or stems_path
         if primary_path is None:
-            job.status = UploadStatus.failed
-            job.error = "No files attached"
+            _fail_unfinished(job, _NO_FILES)
             await db.commit()
             return
 
