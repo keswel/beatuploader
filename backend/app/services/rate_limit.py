@@ -23,6 +23,8 @@ from collections import deque
 
 from fastapi import HTTPException, Request, status
 
+from app.config import get_settings
+
 
 class RateLimiter:
     def __init__(self, *, max_requests: int, window_seconds: float, name: str):
@@ -50,9 +52,21 @@ class RateLimiter:
 
 
 def _client_ip(request: Request) -> str:
-    """Best-effort client IP. Behind a reverse proxy you MUST run uvicorn with
-    --proxy-headers (or equivalent) so request.client reflects the real source
-    rather than the proxy. Fallback handles tests where client is None."""
+    """Best-effort client IP.
+
+    Hosted, the API sits behind Cloudflare (then Render), and every route to it
+    goes through Cloudflare, which sets CF-Connecting-IP to the address that
+    connected to it and overwrites any value the client sent. request.client
+    can't be used there: uvicorn runs with --forwarded-allow-ips '*', so it
+    holds the leftmost X-Forwarded-For entry, which the client chooses, and a
+    random value per request would get a fresh quota every time.
+
+    Local mode has no Cloudflare in front, so the header is ignored there.
+    Fallback handles tests where client is None."""
+    if not get_settings().local_mode:
+        cf_ip = request.headers.get("cf-connecting-ip", "").strip()
+        if cf_ip:
+            return cf_ip
     if request.client and request.client.host:
         return request.client.host
     return "anonymous"

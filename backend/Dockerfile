@@ -37,11 +37,13 @@ VOLUME ["/app/storage"]
 
 EXPOSE 8000
 
-# --proxy-headers: trust X-Forwarded-{For,Proto} so the rate limiter sees the
-#   real client IP and HSTS/HTTPS detection works when behind a reverse proxy.
+# --proxy-headers: trust X-Forwarded-Proto so HTTPS detection works behind a
+#   reverse proxy.
 # --forwarded-allow-ips: which upstream IPs we trust the headers from. "*" is
 #   fine inside a managed PaaS where the only inbound is the platform's proxy;
-#   tighten if you run on bare metal.
+#   tighten if you run on bare metal. It also makes request.client the
+#   leftmost X-Forwarded-For entry, which the client controls, so the rate
+#   limiter keys on Cloudflare's CF-Connecting-IP instead (rate_limit.py).
 # Single worker — see header comment.
 #
 # PORT env var: Render/Fly/Railway inject a port at container start. Default
