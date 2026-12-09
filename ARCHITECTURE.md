@@ -143,6 +143,10 @@ fixed-name `Beatuploader-setup.exe` that the website links to.
 - `config._validate_secrets` warns about weak secrets when `DEBUG=true` and
   refuses to boot when `DEBUG=false`. Dev runs on defaults with no `.env`.
 - The rate limiter (`services/rate_limit.py`) is in-memory and per-process.
+  Hosted, it keys on Cloudflare's `CF-Connecting-IP` (Cloudflare fronts every
+  route to the Render service), never `request.client`, which uvicorn fills
+  from the client-controlled leftmost `X-Forwarded-For` entry. Local mode
+  keys on `request.client`.
 - SQLAlchemy doesn't notice in-place changes to JSON columns: always reassign
   (`job.targets = dict(targets)`). SQLite drops tzinfo on round-trip, so
   coerce naive datetimes to UTC before comparing.
