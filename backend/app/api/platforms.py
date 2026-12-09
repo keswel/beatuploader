@@ -354,8 +354,8 @@ async def _persist_beatstars_connection(
         db.add(existing)
 
     existing.account_label = label
-    # None on the default HTTP transport (password never stored); only the
-    # legacy Playwright fallback puts an encrypted password here.
+    # Always None: the BeatStars password is never stored. Writing it clears
+    # anything an older version left here.
     existing.access_token_encrypted = password_enc
     existing.session_data_encrypted = session_enc
     existing.status = PlatformStatus.connected

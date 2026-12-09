@@ -48,6 +48,7 @@ from app.services.platforms.base import (
     BeatMetadata,
     OAuthRedirect,
     PlatformConnector,
+    PlatformSessionExpired,
     ProgressCallback,
     UploadHandle,
     UploadProgress,
@@ -637,7 +638,7 @@ def _do_upload(
 ) -> tuple[UploadHandle | None, dict | None, bool]:
     """Returns (handle, fresh_storage, session_expired_flag).
 
-    If session expired, returns (None, None, True) so caller can re-login + retry.
+    If session expired, returns (None, None, True) so the caller can ask for a reconnect.
     """
     with browser_session(storage_state=storage_state) as (_, context):
         page = context.new_page()
@@ -1142,20 +1143,11 @@ class BeatStarsConnector(PlatformConnector):
             ) from exc
 
         if expired:
-            if not connection.account_label or not connection.access_token_encrypted:
-                raise RuntimeError(
-                    "BeatStars session expired and no stored credentials to re-login."
-                )
-            username = connection.account_label
-            password = decrypt_token(connection.access_token_encrypted)
-            login = await self.login_and_capture_session(
-                username=username, password=password
+            # No stored password to log in again with (we never keep one), so
+            # the Platforms page has to ask the producer to reconnect.
+            raise PlatformSessionExpired(
+                "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
             )
-            handle, _fresh, expired = await asyncio.to_thread(
-                _do_upload, login.storage_state, file_path, meta
-            )
-            if expired or handle is None:
-                raise RuntimeError("BeatStars rejected the upload after re-login")
 
         if handle is None:
             raise RuntimeError("BeatStars upload returned no handle")
@@ -1176,10 +1168,10 @@ async def connect_with_credentials(
     password: str,
     sms_handler: SmsHandler | None = None,
 ) -> tuple[str | None, str, str]:
-    """Validate credentials by logging in. Returns (encrypted_password, encrypted_session, label).
+    """Validate credentials by logging in. Returns (None, encrypted_session, label).
 
-    The default HTTP transport returns None for the password — it's never
-    stored. Only the legacy Playwright fallback still keeps it.
+    The first slot is always None: the password is never stored, on either
+    transport.
 
     If ``sms_handler`` is provided and BeatStars challenges us with 2FA, the
     handler bridges the code between the API endpoint and this login thread.
@@ -1200,7 +1192,7 @@ async def connect_with_credentials(
         username=username, password=password, sms_handler=sms_handler
     )
     return (
-        encrypt_token(password),
+        None,
         encrypt_token(serialize_storage_state(result.storage_state)),
         result.account_label or username,
     )
