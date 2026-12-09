@@ -23,6 +23,7 @@ from app.services.platforms.base import (
     OAuthRedirect,
     PlatformConnector,
     ProgressCallback,
+    SessionCallback,
     UploadHandle,
     UploadProgress,
     human_size,
@@ -188,6 +189,7 @@ class YouTubeConnector(PlatformConnector):
         file_path: Path,
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None = None,
+        session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
         if meta.video_path is not None:
             return await self._upload_video(connection, meta.video_path, meta, progress_cb)

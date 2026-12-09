@@ -37,6 +37,7 @@ from app.services.platforms.base import (
     OAuthRedirect,
     PlatformConnector,
     ProgressCallback,
+    SessionCallback,
     UploadHandle,
     UploadProgress,
 )
@@ -233,6 +234,7 @@ class SoundCloudConnector(PlatformConnector):
         file_path: Path,
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None = None,
+        session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
         # Promote the streamable preview if there is one, else the master.
         audio = meta.tagged_path or meta.master_path or file_path

@@ -95,7 +95,7 @@ class _Recorder(PlatformConnector):
     async def poll(self, connection, handle):  # pragma: no cover
         raise NotImplementedError
 
-    async def upload(self, connection, *, file_path, meta, progress_cb=None):
+    async def upload(self, connection, *, file_path, meta, progress_cb=None, session_cb=None):
         self.calls.append(meta.description)
         return UploadHandle(external_id="yt-1", public_url="https://youtu.be/yt-1")
 
@@ -171,7 +171,7 @@ async def test_worker_skips_done_platforms_and_keeps_one_library_entry(
 
 
 class _Failing(_Recorder):
-    async def upload(self, connection, *, file_path, meta, progress_cb=None):
+    async def upload(self, connection, *, file_path, meta, progress_cb=None, session_cb=None):
         raise RuntimeError("Daily upload limit reached")
 
 

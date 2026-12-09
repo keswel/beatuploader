@@ -62,7 +62,7 @@ class _ReportingConnector(PlatformConnector):
     async def poll(self, connection, handle):  # pragma: no cover
         raise NotImplementedError
 
-    async def upload(self, connection, *, file_path, meta, progress_cb=None):
+    async def upload(self, connection, *, file_path, meta, progress_cb=None, session_cb=None):
         self.description = meta.description
         progress_cb(10, "Uploading stems (3 MB)")
         progress_cb(40)  # no detail: the previous line stays

@@ -46,7 +46,7 @@ class _Connector(PlatformConnector):
     async def poll(self, connection, handle):  # pragma: no cover
         raise NotImplementedError
 
-    async def upload(self, connection, *, file_path, meta, progress_cb=None):
+    async def upload(self, connection, *, file_path, meta, progress_cb=None, session_cb=None):
         self.descriptions.append(meta.description)
         return UploadHandle(
             external_id=f"{self.provider.value}-1",
