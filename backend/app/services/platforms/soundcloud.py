@@ -26,11 +26,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from jose import jwt as jose_jwt
 
 from app.config import get_settings
 from app.models.platform import PlatformConnection, PlatformProvider
 from app.security import decrypt_token, encrypt_token
+from app.services.platforms import _oauth_state
 from app.services.platforms.base import (
     AuthMethod,
     BeatMetadata,
@@ -83,21 +83,12 @@ def make_state(user_id: int, code_verifier: str) -> str:
     we're a confidential client (we also send client_secret) — so exposing it in
     the round-tripped state doesn't weaken the exchange.
     """
-    settings = get_settings()
-    payload = {
-        "uid": user_id,
-        "provider": "soundcloud",
-        "cv": code_verifier,
-        "nonce": secrets.token_urlsafe(16),
-        "exp": datetime.now(UTC) + timedelta(seconds=settings.oauth_state_expire_seconds),
-    }
-    return jose_jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return _oauth_state.make_state(user_id, PlatformProvider.soundcloud, cv=code_verifier)
 
 
 def verify_state(state: str) -> tuple[int, str]:
     """Return (user_id, code_verifier) from a state JWT. Raises on bad/expired."""
-    settings = get_settings()
-    payload = jose_jwt.decode(state, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    payload = _oauth_state.read_state(state, PlatformProvider.soundcloud)
     return int(payload["uid"]), str(payload["cv"])
 
 

@@ -366,8 +366,13 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 - Every user-controlled string has a `max_length`; uploads are checked
   against an extension allowlist and per-role size limits.
 - OAuth `state` JWTs carry a nonce and short `exp`. Platform-connect state
-  carries `uid`; hosted sign-in state carries `purpose=signin`. Don't confuse
-  them in callbacks.
+  (`services/platforms/_oauth_state.py`) carries `uid` and `provider`, and is
+  only accepted for that provider; hosted sign-in state carries
+  `purpose=signin`. Don't confuse them in callbacks.
+- Every OAuth platform returns to one route, `GET
+  /platforms/{provider}/callback`: it refuses non-OAuth providers, checks the
+  state, calls the connector's `complete_authorize` and saves the connection
+  with `_upsert_connection` (which BeatStars' password connect uses too).
 
 **Hosted only:** bcrypt directly (not passlib), constant-time login, JWTs
 older than `password_changed_at` rejected (keep `iat`), token in

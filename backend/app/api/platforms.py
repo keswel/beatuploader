@@ -26,7 +26,8 @@ from app.schemas.platform import (
     YouTubeAccessRequest,
 )
 from app.services import local_state
-from app.services.platforms import get_connector, list_connectors
+from app.services.platforms import AuthMethod, get_connector, list_connectors
+from app.services.platforms._oauth_state import read_state
 from app.services.platforms._challenges import (
     cancel_challenge as cancel_bs_challenge,
     create_challenge as create_bs_challenge,
@@ -39,8 +40,6 @@ from app.services.platforms.beatstars import (
     SmsHandler,
     connect_with_credentials as beatstars_connect_with_credentials,
 )
-from app.services.platforms.soundcloud import verify_state as soundcloud_verify_state
-from app.services.platforms.youtube import verify_state
 from app.services.rate_limit import (
     beatstars_credentials_limiter,
     beatstars_sms_limiter,
@@ -232,135 +231,93 @@ async def youtube_access_request(
     return YouTubeAccessOut(email=email, requested_at=requested_at)
 
 
-@router.get("/youtube/callback")
-async def youtube_callback(
+async def _upsert_connection(
+    db, *, user_id: int, provider: PlatformProvider, **fields
+) -> PlatformConnection:
+    """Create or update the user's connection to ``provider`` as connected,
+    with ``fields`` (encrypted tokens, session, label) set on it. The caller
+    commits."""
+    connection = await db.scalar(
+        select(PlatformConnection).where(
+            PlatformConnection.user_id == user_id,
+            PlatformConnection.provider == provider,
+        )
+    )
+    if connection is None:
+        connection = PlatformConnection(user_id=user_id, provider=provider)
+        db.add(connection)
+    for name, value in fields.items():
+        setattr(connection, name, value)
+    connection.status = PlatformStatus.connected
+    connection.last_error = None
+    connection.connected_at = datetime.now(UTC)
+    return connection
+
+
+@router.get("/{provider}/callback")
+async def oauth_callback(
+    provider: PlatformProvider,
     db: DbSession,
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     error: str | None = Query(default=None),
 ) -> Response:
-    _redirect = _oauth_return
+    """Where every OAuth platform's consent screen sends the user back.
 
-    if error:
-        return _redirect({"status": "error", "provider": "youtube", "detail": error})
+    No session reaches it (the system browser lands here), so the signed
+    ``state`` is the credential: it names the user and must have been issued
+    for this platform."""
 
-    if not code or not state:
-        return _redirect({"status": "error", "provider": "youtube", "detail": "missing_code"})
+    def fail(detail: str) -> Response:
+        return _oauth_return({"status": "error", "provider": provider.value, "detail": detail})
 
     try:
-        user_id = verify_state(state)
+        connector = get_connector(provider)
+    except ValueError:
+        return fail("unsupported")
+    if connector.method != AuthMethod.oauth:
+        return fail("unsupported")
+    if error:
+        return fail(error)
+    if not code or not state:
+        return fail("missing_code")
+    try:
+        user_id = int(read_state(state, provider)["uid"])
     except Exception:
-        return _redirect({"status": "error", "provider": "youtube", "detail": "invalid_state"})
+        return fail("invalid_state")
 
-    connector = get_connector(PlatformProvider.youtube)
     try:
         token_data = await connector.complete_authorize(code=code, state=state, redirect_uri="")
     except Exception:
-        log.exception("YouTube OAuth complete_authorize failed")
-        return _redirect(
-            {"status": "error", "provider": "youtube", "detail": "exchange_failed"}
-        )
+        log.exception("%s OAuth complete_authorize failed", connector.display_name)
+        return fail("exchange_failed")
 
-    # Upsert connection
-    existing = await db.scalar(
-        select(PlatformConnection).where(
-            PlatformConnection.user_id == user_id,
-            PlatformConnection.provider == PlatformProvider.youtube,
-        )
+    await _upsert_connection(
+        db,
+        user_id=user_id,
+        provider=provider,
+        access_token_encrypted=token_data["access_token_encrypted"],
+        refresh_token_encrypted=token_data.get("refresh_token_encrypted"),
+        expires_at=token_data.get("expires_at"),
+        account_label=token_data.get("account_label"),
     )
-    if existing is None:
-        existing = PlatformConnection(
-            user_id=user_id, provider=PlatformProvider.youtube
-        )
-        db.add(existing)
-
-    existing.access_token_encrypted = token_data["access_token_encrypted"]
-    existing.refresh_token_encrypted = token_data.get("refresh_token_encrypted")
-    existing.expires_at = token_data.get("expires_at")
-    existing.account_label = token_data.get("account_label")
-    existing.status = PlatformStatus.connected
-    existing.last_error = None
-    existing.connected_at = datetime.now(UTC)
-
     await db.commit()
-    return _redirect({"status": "connected", "provider": "youtube"})
-
-
-@router.get("/soundcloud/callback")
-async def soundcloud_callback(
-    db: DbSession,
-    code: str | None = Query(default=None),
-    state: str | None = Query(default=None),
-    error: str | None = Query(default=None),
-) -> Response:
-    _redirect = _oauth_return
-
-    if error:
-        return _redirect({"status": "error", "provider": "soundcloud", "detail": error})
-    if not code or not state:
-        return _redirect({"status": "error", "provider": "soundcloud", "detail": "missing_code"})
-
-    try:
-        user_id, _verifier = soundcloud_verify_state(state)
-    except Exception:
-        return _redirect({"status": "error", "provider": "soundcloud", "detail": "invalid_state"})
-
-    connector = get_connector(PlatformProvider.soundcloud)
-    try:
-        token_data = await connector.complete_authorize(code=code, state=state, redirect_uri="")
-    except Exception:
-        log.exception("SoundCloud OAuth complete_authorize failed")
-        return _redirect(
-            {"status": "error", "provider": "soundcloud", "detail": "exchange_failed"}
-        )
-
-    existing = await db.scalar(
-        select(PlatformConnection).where(
-            PlatformConnection.user_id == user_id,
-            PlatformConnection.provider == PlatformProvider.soundcloud,
-        )
-    )
-    if existing is None:
-        existing = PlatformConnection(
-            user_id=user_id, provider=PlatformProvider.soundcloud
-        )
-        db.add(existing)
-
-    existing.access_token_encrypted = token_data["access_token_encrypted"]
-    existing.refresh_token_encrypted = token_data.get("refresh_token_encrypted")
-    existing.expires_at = token_data.get("expires_at")
-    existing.account_label = token_data.get("account_label")
-    existing.status = PlatformStatus.connected
-    existing.last_error = None
-    existing.connected_at = datetime.now(UTC)
-
-    await db.commit()
-    return _redirect({"status": "connected", "provider": "soundcloud"})
+    return _oauth_return({"status": "connected", "provider": provider.value})
 
 
 async def _persist_beatstars_connection(
     *, db, user_id: int, password_enc: str | None, session_enc: str, label: str
 ) -> None:
-    existing = await db.scalar(
-        select(PlatformConnection).where(
-            PlatformConnection.user_id == user_id,
-            PlatformConnection.provider == PlatformProvider.beatstars,
-        )
+    await _upsert_connection(
+        db,
+        user_id=user_id,
+        provider=PlatformProvider.beatstars,
+        account_label=label,
+        # Always None: the BeatStars password is never stored. Writing it
+        # clears anything an older version left here.
+        access_token_encrypted=password_enc,
+        session_data_encrypted=session_enc,
     )
-    if existing is None:
-        existing = PlatformConnection(
-            user_id=user_id, provider=PlatformProvider.beatstars
-        )
-        db.add(existing)
-
-    existing.account_label = label
-    # Always None: the BeatStars password is never stored. Writing it clears
-    # anything an older version left here.
-    existing.access_token_encrypted = password_enc
-    existing.session_data_encrypted = session_enc
-    existing.status = PlatformStatus.connected
-    existing.last_error = None
-    existing.connected_at = datetime.now(UTC)
     if get_settings().local_mode:
         user = await db.get(User, user_id)
         if user is not None and user.handle == LOCAL_USER_HANDLE and _usable_name(label):
