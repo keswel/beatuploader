@@ -395,8 +395,10 @@ one part in use is the waitlist (`POST /api/waitlist`,
 app's YouTube access request (`source="app"`) and `/early-access`. During the
 beta it's also the list of emails waiting for YouTube tester access. New
 addresses notify the owner at `WAITLIST_NOTIFY_TO`; tester requests
-(`download`, `app`) also get a short note from hello@. Both are sent as
-background tasks. Render deploys `main` automatically, so a new `source` must
+(`download`, `app`) also get a short note from hello@. An address's first
+tester request (`tester_requested_at`) sends both even when it's already on
+the list, e.g. from `/early-access`; any other repeat sends nothing, and the
+response is the same 204 either way. Both are sent as background tasks. Render deploys `main` automatically, so a new `source` must
 be merged before a desktop release that sends it.
 
 Google Cloud: YouTube Data API v3 with scopes `youtube.upload` and

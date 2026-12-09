@@ -1,17 +1,20 @@
-"""Early-release signup from the public landing page. Stores the email only.
+"""Early-release signup from the public landing page. Stores the email, and
+when it asked for YouTube tester access.
 
 The landing page's download form (`source="download"`) and the desktop app's
 YouTube access request (`source="app"`) post here too: during the beta the
 owner adds each of those addresses to the Google tester list by hand. So a new
 signup emails the owner, and a new tester request also gets a short note
-explaining the wait.
+explaining the wait. That includes an address already on the list from the
+early-release form that asks for tester access later.
 """
 
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
@@ -79,19 +82,38 @@ async def join_waitlist(
 ) -> None:
     # Same response whether or not the address was already on the list, so the
     # endpoint can't be used to check who signed up. Emails go out only for a
-    # new address, which also means nobody can make us mail someone twice.
+    # new address or an address's first tester request, so nobody can make us
+    # send someone the tester note twice.
     email = payload.email.strip().lower()
-    exists = await db.scalar(
+    tester = payload.source in _TESTER_SOURCES
+    now = datetime.now(UTC)
+    existing_id = await db.scalar(
         select(WaitlistSignup.id).where(WaitlistSignup.email == email)
     )
-    if exists:
-        return
-    db.add(WaitlistSignup(email=email))
-    try:
+    if existing_id is None:
+        db.add(WaitlistSignup(email=email, tester_requested_at=now if tester else None))
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Concurrent signup with the same address won the insert.
+            await db.rollback()
+            return
+    elif tester:
+        # On the list already (e.g. from the early-release form) but asking for
+        # tester access for the first time. The conditional UPDATE claims that
+        # first request, so concurrent requests can't both send the emails.
+        claimed = await db.execute(
+            update(WaitlistSignup)
+            .where(
+                WaitlistSignup.id == existing_id,
+                WaitlistSignup.tester_requested_at.is_(None),
+            )
+            .values(tester_requested_at=now)
+        )
         await db.commit()
-    except IntegrityError:
-        # Concurrent signup with the same address won the insert.
-        await db.rollback()
+        if claimed.rowcount == 0:
+            return
+    else:
         return
 
     count = await db.scalar(select(func.count()).select_from(WaitlistSignup))
@@ -107,17 +129,22 @@ async def join_waitlist(
             to=notify_to,
             subject=f"{kind}: {email} (#{count})",
             body=(
-                f"{email} just joined from the {_SOURCE_NAMES[payload.source]}.\n"
-                f"Signups so far: {count}\n"
+                (
+                    f"{email} just joined from the {_SOURCE_NAMES[payload.source]}.\n"
+                    if existing_id is None
+                    else f"{email} asked for YouTube access from the "
+                    f"{_SOURCE_NAMES[payload.source]}. They were already on the list.\n"
+                )
+                + f"Signups so far: {count}\n"
                 + (
                     "\nAdd them to the Google tester list, then email them that "
                     "YouTube is ready.\n"
-                    if payload.source in _TESTER_SOURCES
+                    if tester
                     else ""
                 )
             ),
         )
-    if payload.source in _TESTER_SOURCES:
+    if tester:
         background.add_task(
             send_email,
             to=email,

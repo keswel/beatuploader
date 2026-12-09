@@ -114,3 +114,57 @@ async def test_app_request_is_a_tester_request(client, sent) -> None:
     assert "desktop app" in owner["body"] and "tester list" in owner["body"]
     assert user["to"] == "a@gmail.com"
     assert user["subject"] == waitlist_api.DOWNLOAD_SUBJECT
+
+
+@pytest.mark.asyncio
+async def test_tester_request_from_early_access_address_emails_both(
+    client, sent, db_session
+) -> None:
+    # Joined the early-release list first, then asked for YouTube access from
+    # the app: the owner must hear about it and the producer gets the note.
+    await client.post("/api/waitlist", json={"email": "a@gmail.com"})
+    sent.clear()
+
+    res = await client.post("/api/waitlist", json={"email": "A@gmail.com", "source": "app"})
+
+    assert res.status_code == 204
+    owner, user = sent
+    assert owner["subject"] == "App request: a@gmail.com (#1)"
+    assert "already on the list" in owner["body"] and "tester list" in owner["body"]
+    assert user["to"] == "a@gmail.com"
+    assert user["subject"] == waitlist_api.DOWNLOAD_SUBJECT
+    row = await db_session.scalar(select(WaitlistSignup))
+    assert row.tester_requested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_tester_request_sends_email(client, sent) -> None:
+    await client.post("/api/waitlist", json={"email": "a@gmail.com"})
+    await client.post("/api/waitlist", json={"email": "a@gmail.com", "source": "app"})
+    sent.clear()
+
+    for source in ("app", "download", "early_access"):
+        res = await client.post("/api/waitlist", json={"email": "a@gmail.com", "source": source})
+        assert res.status_code == 204
+    assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_repeat_early_access_signup_sends_nothing(client, sent) -> None:
+    await client.post("/api/waitlist", json={"email": "a@example.com"})
+    sent.clear()
+    res = await client.post("/api/waitlist", json={"email": "a@example.com"})
+    assert res.status_code == 204
+    assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_tester_request_after_signup_from_old_version(client, sent, db_session) -> None:
+    # Rows from before tester_requested_at existed have it unset, whatever
+    # form they came from; a tester request from one of them still goes out.
+    db_session.add(WaitlistSignup(email="old@example.com"))
+    await db_session.commit()
+
+    await client.post("/api/waitlist", json={"email": "old@example.com", "source": "download"})
+
+    assert [m["to"] for m in sent] == ["owner@example.com", "old@example.com"]
