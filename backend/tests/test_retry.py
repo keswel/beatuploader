@@ -92,9 +92,6 @@ class _Recorder(PlatformConnector):
     async def disconnect(self, connection):  # pragma: no cover
         return None
 
-    async def poll(self, connection, handle):  # pragma: no cover
-        raise NotImplementedError
-
     async def upload(self, connection, *, file_path, meta, progress_cb=None, session_cb=None):
         self.calls.append(meta.description)
         return UploadHandle(external_id="yt-1", public_url="https://youtu.be/yt-1")

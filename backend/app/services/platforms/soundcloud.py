@@ -39,7 +39,6 @@ from app.services.platforms.base import (
     ProgressCallback,
     SessionCallback,
     UploadHandle,
-    UploadProgress,
 )
 
 SC_AUTH_URL = "https://secure.soundcloud.com/authorize"
@@ -291,9 +290,3 @@ class SoundCloudConnector(PlatformConnector):
             external_id=str(track.get("id") or ""),
             public_url=track.get("permalink_url"),
         )
-
-    async def poll(self, connection: PlatformConnection, handle: UploadHandle) -> UploadProgress:
-        # /tracks returns synchronously with the finished track, so by the time we
-        # have a handle the upload is done. (Transcoding continues server-side but
-        # the track is already live at permalink_url.)
-        return UploadProgress(progress=100, status="done", public_url=handle.public_url)

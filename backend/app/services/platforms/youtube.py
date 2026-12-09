@@ -25,7 +25,6 @@ from app.services.platforms.base import (
     ProgressCallback,
     SessionCallback,
     UploadHandle,
-    UploadProgress,
     human_size,
 )
 from app.services.video import make_still_video
@@ -293,48 +292,6 @@ class YouTubeConnector(PlatformConnector):
             external_id=video_id,
             public_url=f"https://www.youtube.com/watch?v={video_id}",
         )
-
-    async def poll(self, connection: PlatformConnection, handle: UploadHandle) -> UploadProgress:
-        creds = self._credentials(connection)
-        original_access = creds.token
-        original_refresh = creds.refresh_token
-
-        def _check() -> dict:
-            youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
-            res = (
-                youtube.videos()
-                .list(part="processingDetails,status", id=handle.external_id)
-                .execute()
-            )
-            items = res.get("items", [])
-            return items[0] if items else {}
-
-        try:
-            item = await asyncio.to_thread(_check)
-        except HttpError as exc:
-            return UploadProgress(progress=0, status="failed", error=str(exc))
-        finally:
-            self._persist_refreshed_credentials(
-                connection, creds, original_access, original_refresh
-            )
-
-        if not item:
-            return UploadProgress(progress=0, status="failed", error="Video not found")
-
-        processing = item.get("processingDetails", {}).get("processingStatus", "")
-        if processing in ("succeeded", "terminated"):
-            upload_status = item.get("status", {}).get("uploadStatus", "")
-            if upload_status == "processed":
-                return UploadProgress(
-                    progress=100, status="done", public_url=handle.public_url
-                )
-        if processing == "failed":
-            return UploadProgress(
-                progress=0,
-                status="failed",
-                error=item.get("processingDetails", {}).get("processingFailureReason"),
-            )
-        return UploadProgress(progress=50, status="uploading")
 
 
 _VIDEO_MIMETYPES: dict[str, str] = {
