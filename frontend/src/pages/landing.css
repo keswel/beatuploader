@@ -170,7 +170,7 @@
 
 
 /* Early-release signup: a second sheet pasted below and offset from the first. */
-.landing .early { max-width: 520px; margin: 28px 0 0 clamp(0px, 8vw, 120px); padding: clamp(22px, 2.6vw, 32px); display: grid; gap: 14px; }
+.landing .early { max-width: 520px; margin: 28px 0 0 clamp(0px, 8vw, 120px); padding: clamp(22px, 2.6vw, 32px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .landing .early h2 { font-size: clamp(1.9rem, 3.2vw, 2.6rem); font-style: italic; }
 .landing .early p { margin: 0; color: var(--ink-soft); }
 .landing .early-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
