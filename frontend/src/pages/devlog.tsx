@@ -11,6 +11,19 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.2.2",
+    date: "2026-12-09",
+    added: [
+      "YouTube access can be requested from inside the app, from a welcome screen on first launch or from Request access on the YouTube toggle in the Send to bar. While Google reviews the app, only accounts on its tester list can connect YouTube.",
+    ],
+    changed: [
+      "The YouTube description starts as your template, as text you can edit for each beat. Reset to template brings the template back, and an emptied description uploads with no description.",
+    ],
+    fixed: [
+      "YouTube rejected uploads whose title, description or tags contained < or >, or went over its length limits, while BeatStars went through.",
+    ],
+  },
+  {
     version: "0.2.1",
     date: "2026-12-06",
     fixed: [
