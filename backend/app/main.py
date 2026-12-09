@@ -21,6 +21,7 @@ from app.api.router import api_router
 from app.config import get_settings
 from app.db import init_db
 from app.services.diagnostics_cleanup import prune_diagnostics
+from app.services.jobs import recover_interrupted_jobs
 
 # Hosted: uvicorn only configures its own loggers, so the app's INFO lines
 # ("Sent email to …" and friends) never reached Render's logs; only errors
@@ -92,6 +93,12 @@ async def lifespan(_: FastAPI):
         prune_diagnostics()
     except Exception:
         log.exception("diagnostics cleanup failed at startup")
+    # Upload jobs run in this process, so any left queued/uploading were cut
+    # off by the last shutdown. Best-effort, like the prune.
+    try:
+        await recover_interrupted_jobs()
+    except Exception:
+        log.exception("recovering interrupted uploads failed at startup")
     yield
 
 

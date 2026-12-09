@@ -1,0 +1,263 @@
+"""Upload jobs must always end in a state the producer can act on.
+
+#46: a YouTube description with a stray brace crashed the job after BeatStars
+had already published.
+#47: a job cut off by quitting or an update stayed "uploading" forever and
+could never be retried.
+#48: an unexpected error left targets "uploading"/"queued", so the Upload list
+showed no Retry.
+
+Connectors are fakes that record calls; nothing touches a platform API.
+"""
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app import main as app_main
+from app.api import uploads as uploads_api
+from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
+from app.models.upload import UploadJob, UploadStatus
+from app.models.user import User
+from app.schemas.upload import UploadCreate
+from app.services import jobs
+from app.services.platforms.base import AuthMethod, PlatformConnector, UploadHandle
+
+BOTH = ("beatstars", "youtube")
+
+
+class _Connector(PlatformConnector):
+    method = AuthMethod.oauth
+    display_name = "test"
+
+    def __init__(self, provider):
+        self.provider = provider
+        self.descriptions: list[str | None] = []
+
+    async def start_authorize(self, *, user_id, redirect_uri):  # pragma: no cover
+        raise NotImplementedError
+
+    async def complete_authorize(self, *, code, state, redirect_uri):  # pragma: no cover
+        raise NotImplementedError
+
+    async def disconnect(self, connection):  # pragma: no cover
+        return None
+
+    async def poll(self, connection, handle):  # pragma: no cover
+        raise NotImplementedError
+
+    async def upload(self, connection, *, file_path, meta, progress_cb=None):
+        self.descriptions.append(meta.description)
+        return UploadHandle(
+            external_id=f"{self.provider.value}-1",
+            public_url=f"https://example.com/{self.provider.value}",
+        )
+
+
+@pytest.fixture
+def sm(db_engine, monkeypatch):
+    sm = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(jobs, "AsyncSessionLocal", sm)
+    return sm
+
+
+@pytest.fixture
+def connectors(monkeypatch):
+    fakes = {PlatformProvider(p): _Connector(PlatformProvider(p)) for p in BOTH}
+    monkeypatch.setattr(jobs, "get_connector", lambda provider: fakes[provider])
+    return fakes
+
+
+async def _job(sm, tmp_path, *, description=None, status=UploadStatus.queued, targets=None):
+    tagged = tmp_path / "beat.mp3"
+    tagged.write_bytes(b"x")
+    async with sm() as db:
+        user = User(email="p@example.com", handle="producer", password_hash="x")
+        db.add(user)
+        await db.flush()
+        for p in BOTH:
+            db.add(PlatformConnection(
+                user_id=user.id, provider=PlatformProvider(p), status=PlatformStatus.connected,
+            ))
+        job = UploadJob(
+            user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
+            status=status, description=description,
+            targets=targets or {p: {"status": "queued", "progress": 0} for p in BOTH},
+            payload_json={"filename": "beat.mp3", "size_bytes": 1, "targets": list(BOTH)},
+        )
+        db.add(job)
+        await db.commit()
+        return job.id, user.id
+
+
+def _payload(title="Midnight"):
+    return UploadCreate(filename="beat.mp3", size_bytes=1, targets=list(BOTH), title=title)
+
+
+# ─── #46: braces in the description ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("template", "rendered"),
+    [
+        ("Prod by me :}", "Prod by me :}"),
+        ("{}", "{}"),
+        ("{0} and {title:x}", "{0} and {title:x}"),
+        ('{"a":1}', '{"a":1}'),
+        ("{unknown} stays", "{unknown} stays"),
+        (
+            "{title} {bpm} {key} {tags} {beatstars_link}",
+            "Midnight 140 F min dark, trap https://bs.example/1",
+        ),
+    ],
+)
+def test_description_only_replaces_known_placeholders(template, rendered) -> None:
+    meta = jobs.BeatMetadata(
+        title="Midnight", tags=["dark", "trap"], bpm=140, music_key="F min", price_cents=None,
+    )
+    assert jobs._render_description(
+        template, meta=meta, beatstars_url="https://bs.example/1"
+    ) == rendered
+
+
+async def test_brace_in_description_does_not_crash_after_beatstars(
+    sm, connectors, tmp_path
+) -> None:
+    job_id, user_id = await _job(sm, tmp_path, description="Prod by me :}")
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    assert connectors[PlatformProvider.youtube].descriptions == ["Prod by me :}"]
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.status == UploadStatus.done
+        assert {p: t["status"] for p, t in job.targets.items()} == {
+            "beatstars": "done", "youtube": "done",
+        }
+        assert job.beat_id is not None  # the beat shows in Library
+
+
+# ─── #48: unexpected errors leave every target finished ─────────────────────
+
+
+async def test_unexpected_error_fails_unfinished_targets(
+    sm, connectors, tmp_path, monkeypatch
+) -> None:
+    # Any bug outside a connector's own try: here, once YouTube is marked
+    # "uploading" and BeatStars has already published.
+    def boom(*args, **kwargs):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(jobs, "_render_description", boom)
+    job_id, user_id = await _job(sm, tmp_path, description="desc")
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        # BeatStars has the beat, so the job is a partial success the Upload
+        # list offers to retry, and only YouTube is retried.
+        assert job.targets["beatstars"]["status"] == "done"
+        assert job.targets["youtube"]["status"] == "failed"
+        assert job.targets["youtube"]["error"]
+        assert "unexpected" not in job.targets["youtube"]["error"]  # no exception text
+        assert job.status == UploadStatus.done
+
+
+async def test_unexpected_error_before_any_upload_fails_the_job(
+    sm, connectors, tmp_path, monkeypatch
+) -> None:
+    def boom(*args, **kwargs):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(jobs, "_target_sort_key", boom)
+    job_id, user_id = await _job(sm, tmp_path)
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.status == UploadStatus.failed
+        assert {t["status"] for t in job.targets.values()} == {"failed"}
+
+
+# ─── #47: jobs cut off by quitting or an update ─────────────────────────────
+
+
+async def test_interrupted_job_can_be_retried_after_restart(
+    sm, tmp_path, monkeypatch
+) -> None:
+    started = []
+    monkeypatch.setattr(uploads_api, "start_job", lambda *args: started.append(args))
+    # What a quit mid-YouTube leaves behind: BeatStars done, YouTube stuck.
+    job_id, user_id = await _job(
+        sm, tmp_path, status=UploadStatus.uploading,
+        targets={
+            "beatstars": {"status": "done", "progress": 100, "external_id": "bs-1"},
+            "youtube": {"status": "uploading", "progress": 40, "detail": "Uploading video"},
+        },
+    )
+
+    # No worker is running it any more, yet Retry refuses: this is the stuck
+    # state the producer sees after a restart.
+    async with sm() as db:
+        user = await db.get(User, user_id)
+        with pytest.raises(HTTPException) as refused:
+            await uploads_api.retry_upload(job_id, user, db)
+        assert refused.value.status_code == 409
+
+    await jobs.recover_interrupted_jobs()
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.status == UploadStatus.done  # partial: BeatStars has it
+        assert job.targets["beatstars"]["status"] == "done"
+        yt = job.targets["youtube"]
+        assert yt["status"] == "failed"
+        assert "closed" in yt["error"]
+        assert "detail" not in yt
+
+        user = await db.get(User, user_id)
+        retried = await uploads_api.retry_upload(job_id, user, db)
+    assert retried.targets["youtube"] == {"status": "queued", "progress": 0}
+    assert retried.targets["beatstars"]["status"] == "done"  # not published twice
+    assert len(started) == 1
+
+
+async def test_interrupted_job_with_nothing_done_is_failed(sm, tmp_path) -> None:
+    job_id, _ = await _job(sm, tmp_path, status=UploadStatus.queued)
+
+    await jobs.recover_interrupted_jobs()
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.status == UploadStatus.failed
+        assert {t["status"] for t in job.targets.values()} == {"failed"}
+
+
+async def test_recovery_leaves_finished_jobs_alone(sm, tmp_path) -> None:
+    done = {p: {"status": "done", "progress": 100} for p in BOTH}
+    job_id, _ = await _job(sm, tmp_path, status=UploadStatus.done, targets=done)
+
+    await jobs.recover_interrupted_jobs()
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.status == UploadStatus.done
+        assert job.targets == done
+
+
+async def test_startup_recovers_interrupted_jobs(monkeypatch) -> None:
+    calls = []
+
+    async def fake_recover():
+        calls.append("recover")
+
+    monkeypatch.setattr(app_main, "recover_interrupted_jobs", fake_recover)
+    monkeypatch.setattr(app_main.settings, "run_migrations_on_boot", False)
+    monkeypatch.setattr(app_main, "prune_diagnostics", lambda: None)
+
+    async with app_main.lifespan(app_main.app):
+        pass
+
+    assert calls == ["recover"]

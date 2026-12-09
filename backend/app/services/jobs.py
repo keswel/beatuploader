@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -55,22 +56,68 @@ def _render_description(
 ) -> str | None:
     if not template:
         return None
-    return template.format_map(
-        _SafeFormatDict(
-            title=meta.title,
-            bpm=str(meta.bpm) if meta.bpm is not None else "",
-            key=meta.music_key or "",
-            tags=", ".join(meta.tags) if meta.tags else "",
-            beatstars_link=beatstars_url or "",
-        )
-    )
+    values = {
+        "title": meta.title,
+        "bpm": str(meta.bpm) if meta.bpm is not None else "",
+        "key": meta.music_key or "",
+        "tags": ", ".join(meta.tags) if meta.tags else "",
+        "beatstars_link": beatstars_url or "",
+    }
+    # Only the exact known placeholders are replaced. str.format would raise
+    # on text producers really write (a lone "}", "{}", "{0}") and mangle
+    # anything that looks like a format spec.
+    return _PLACEHOLDER.sub(lambda m: values[m.group(1)], template)
 
 
-class _SafeFormatDict(dict):
-    """Leaves unknown {placeholders} in the rendered string instead of raising."""
+_PLACEHOLDER = re.compile(r"\{(title|bpm|key|tags|beatstars_link)\}")
 
-    def __missing__(self, key: str) -> str:
-        return "{" + key + "}"
+# What a target shows when its upload never finished. Neither names the cause
+# (that's in the log); both say why to check the platform before retrying.
+_CRASHED = "Something went wrong during this upload. Check the platform, then retry."
+_INTERRUPTED = (
+    "Beatuploader closed before this upload finished. "
+    "Check the platform in case it went through, then retry."
+)
+
+
+def _fail_unfinished(job: UploadJob, error: str) -> None:
+    """End a job no worker will finish: every target still queued or
+    uploading becomes failed, so the Upload list offers Retry, and Retry
+    re-runs only those. A job where a platform already has the beat is a
+    partial success, as when a platform fails normally."""
+    targets = dict(job.targets or {})
+    for provider, target in targets.items():
+        if (target or {}).get("status") not in ("done", "failed"):
+            targets[provider] = {"status": "failed", "progress": 0, "error": error}
+    job.targets = targets
+    job.progress = _overall_progress(targets)
+    if any((t or {}).get("status") == "done" for t in targets.values()):
+        job.status = UploadStatus.done
+        job.error = None
+    else:
+        job.status = UploadStatus.failed
+        job.error = error
+
+
+async def recover_interrupted_jobs() -> None:
+    """At startup, end jobs the last run left queued or uploading.
+
+    Jobs run as tasks in this process, so a quit, crash or update kills them
+    and nothing resumes them. Left as they were, Retry refuses them ("already
+    in progress") and the Upload list shows a bar that never moves."""
+    async with AsyncSessionLocal() as db:
+        stuck = (
+            await db.scalars(
+                select(UploadJob).where(
+                    UploadJob.status.in_([UploadStatus.queued, UploadStatus.uploading])
+                )
+            )
+        ).all()
+        for job in stuck:
+            _fail_unfinished(job, _INTERRUPTED)
+        await db.commit()
+    if stuck:
+        log.warning("Marked %d interrupted upload job(s) as failed", len(stuck))
 
 
 def start_job(job_id: int, user_id: int, payload: UploadCreate) -> None:
@@ -85,13 +132,15 @@ async def _run_job(job_id: int, user_id: int, payload: UploadCreate) -> None:
         await _process(job_id, user_id, payload)
     except Exception:
         log.exception("Job %s failed unexpectedly", job_id)
-        # Mark failed in DB
-        async with AsyncSessionLocal() as db:
-            job = await db.get(UploadJob, job_id)
-            if job is not None:
-                job.status = UploadStatus.failed
-                job.error = "Internal worker error"
-                await db.commit()
+        # A fresh session: the worker's own may be the thing that broke.
+        try:
+            async with AsyncSessionLocal() as db:
+                job = await db.get(UploadJob, job_id)
+                if job is not None:
+                    _fail_unfinished(job, _CRASHED)
+                    await db.commit()
+        except Exception:
+            log.exception("Couldn't record the failure of job %s", job_id)
 
 
 async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:

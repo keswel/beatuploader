@@ -209,7 +209,14 @@ the tagged MP3.
    `payload_json` (used by retry). **Keep the producer's file names**:
    connectors upload under the stored name, and BeatStars shows it.
 2. `start_job` runs the job as an `asyncio` task. **There is no worker queue:
-   quitting the app loses in-flight uploads.**
+   quitting the app loses in-flight uploads.** On the next start,
+   `recover_interrupted_jobs` (in the lifespan) marks jobs left `queued` or
+   `uploading` as ended: unfinished targets become `failed` with a "closed
+   before this upload finished" note, so Retry works. A job no worker will
+   finish must never stay `queued`/`uploading`: the worker's catch-all does
+   the same (`_fail_unfinished`) for an unexpected error, with a generic
+   message. Either way a job where a platform already has the beat is a
+   partial success.
 3. Each connector reports `progress_cb(pct, detail)`. The callback hops back
    to the event loop and commits only when the percentage moves a whole point
    or the detail line changes. `job.progress` averages all targets.
@@ -220,7 +227,9 @@ the tagged MP3.
    list. While any platform has failed, everything is kept.
    The upload's description is the **YouTube** description:
    `meta.description` is set for YouTube only, rendered after BeatStars so
-   `{beatstars_link}` can resolve. The Upload page sends it as typed, so `""`
+   `{beatstars_link}` can resolve. Rendering replaces only the exact
+   placeholders (`{title}`, `{bpm}`, `{key}`, `{tags}`, `{beatstars_link}`)
+   and leaves every other brace as typed; never use `str.format` on it. The Upload page sends it as typed, so `""`
    uploads with no description; only a missing one (`None`, older jobs) falls
    back to the Settings template. Nothing is made up for an empty one.
 5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
@@ -416,7 +425,8 @@ Roughly by impact.
 - **Real YouTube upload from the desktop app** not yet confirmed live (the made video is verified locally).
 - **Windows code signing.** The installer is unsigned, so SmartScreen warns.
 - **`VITE_DONATE_URL`** isn't set in Vercel, so donate links are hidden.
-- **No worker queue**: quitting loses in-flight uploads.
+- **No worker queue**: quitting loses in-flight uploads (they're marked
+  failed on the next start, so they can be retried).
 - **More platforms**: SoundCloud needs credentials; the rest aren't started.
 - **macOS build**: possible, but the shell's dev path assumes `.venv/Scripts`.
 - **FL Studio render:** it reuses the project's own Mode and Tail, and the
