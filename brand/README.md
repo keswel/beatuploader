@@ -14,6 +14,7 @@ with the lilac → pink gradient `#C3A2EE → #F0A8E0`.
 | `frontend/public/logo-wave.svg` | the wave alone, transparent | `<Logo />` in the app, website and legal pages |
 | `desktop/src-tauri/app-icon.svg` | the wave on a rounded dark tile (1024², tile inset 40 px, `rx` 216, transparent corners) | app, installer and tray icons |
 | `frontend/public/favicon.svg` | a copy of `app-icon.svg` | browser tab icon |
+| `frontend/public/og-image.png` | `favicon.svg` rendered at 512² | link previews (`og:image`, `twitter:image`) |
 
 After changing `app-icon.svg`, copy it over `favicon.svg` and regenerate the
 desktop icons with `cd desktop && npx tauri icon src-tauri/app-icon.svg`.
