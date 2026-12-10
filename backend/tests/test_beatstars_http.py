@@ -671,3 +671,129 @@ async def test_an_unreachable_beatstars_isnt_blamed_on_the_draft(tmp_path, monke
     meta.draft_id = "TK7"
     with pytest.raises(bh.BeatStarsUnreachable, match="Couldn't reach BeatStars"):
         await bh.upload(conn, file_path=tagged, meta=meta)
+
+
+# ─── #51: only a refused refresh token asks for a reconnect ──────────────────
+
+
+def _expired_session() -> dict:
+    return {
+        "access_token": _fake_jwt(ttl=-10), "refresh_token": "r-old",
+        "expires_at": int(time.time()) - 10, "member_id": "MR123",
+    }
+
+
+@pytest.mark.parametrize("answer", [503, 504, 429, "offline"])
+async def test_a_refresh_blip_isnt_an_expired_sign_in(monkeypatch, answer):
+    from app.services.platforms.base import PlatformSessionExpired
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if answer == "offline":
+            raise httpx.ConnectError("no network")
+        return httpx.Response(answer)
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(bh.BeatStarsUnreachable) as err:
+            await bh._ensure_token(client, _expired_session())
+    assert not isinstance(err.value, PlatformSessionExpired)
+
+
+@pytest.mark.parametrize("status", [400, 401])
+async def test_a_refused_refresh_token_is_an_expired_sign_in(status):
+    transport = httpx.MockTransport(lambda r: httpx.Response(status, json={"error": "invalid_grant"}))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(bh.BeatStarsSessionExpired):
+            await bh._ensure_token(client, _expired_session())
+
+
+# ─── #56: a long upload renews the token instead of failing late ─────────────
+
+
+async def test_a_token_too_short_for_the_wait_is_renewed_before_it(tmp_path, monkeypatch):
+    fresh = _fake_jwt(ttl=3600)
+    inner = _make_handler([], {})
+    auth_headers: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/auth/oauth/token" in str(request.url):
+            return httpx.Response(200, json={"access_token": fresh, "refresh_token": "r-new"})
+        if "s3-accelerate" not in str(request.url):
+            op = json.loads(request.content).get("operationName")
+            auth_headers[op] = request.headers.get("authorization", "")
+        return inner(request)
+
+    _client_with(monkeypatch, handler)
+    conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
+    # Valid now, but not through a processing wait of up to five minutes.
+    short = {
+        "access_token": _fake_jwt(ttl=200), "refresh_token": "r-old",
+        "expires_at": int(time.time()) + 200, "member_id": "MR123",
+    }
+    conn = _FakeConn(short, None, "k")
+    saved: list[dict] = []
+
+    async def session_cb(session: dict) -> None:
+        saved.append(dict(session))
+
+    await bh.upload(conn, file_path=tagged, meta=meta, session_cb=session_cb)
+
+    assert auth_headers["AddTrack"] != f"Bearer {fresh}"  # started on the old one
+    assert auth_headers["PublishTrackForm"] == f"Bearer {fresh}"
+    assert saved and saved[-1]["refresh_token"] == "r-new"  # rotation saved at once
+
+
+# ─── #57: a mistyped SMS code can be typed again ─────────────────────────────
+
+
+async def test_a_wrong_sms_code_can_be_retyped(monkeypatch):
+    from app.services.platforms.beatstars import SmsHandler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "auth/graphql" in str(request.url):
+            body = json.loads(request.content)
+            op = body.get("operationName")
+            if op == "identifierAvailable":
+                return httpx.Response(200, json={"data": {"identifierAvailable": {
+                    "available": False, "profileDetails": {"username": "keswel"}}}})
+            if op == "verifyMfa":
+                pin = body["variables"]["verifyMfaRequest"]["pin"]
+                if pin != "4821":
+                    return httpx.Response(200, json={"errors": [{"message": "Invalid pin"}]})
+                return httpx.Response(200, json={"data": {"verifyMfa": "OTC-xyz"}})
+        if b"code=" not in request.content:
+            return httpx.Response(400, json={"code": "MFA_VERIFICATION_ACTION", "message": "Sent"})
+        return httpx.Response(200, json={"access_token": _fake_jwt("MR777"), "refresh_token": "r2"})
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(bh, "_new_client", lambda: httpx.AsyncClient(transport=transport))
+    codes = iter(["1234", "4821"])
+    rejected: list[int] = []
+    sms = SmsHandler(
+        on_detected=lambda hint: None, get_code=lambda: next(codes), on_rejected=rejected.append,
+    )
+
+    session = await bh.login("real@example.com", "pw", sms_handler=sms)
+    assert session["member_id"] == "MR777"
+    assert rejected == [2]
+
+
+async def test_sms_tries_run_out(monkeypatch):
+    from app.services.platforms.beatstars import SmsHandler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "auth/graphql" in str(request.url):
+            if json.loads(request.content).get("operationName") == "verifyMfa":
+                return httpx.Response(200, json={"errors": [{"message": "Invalid pin"}]})
+            return httpx.Response(200, json={"data": {"identifierAvailable": {"available": False}}})
+        return httpx.Response(400, json={"code": "MFA_VERIFICATION_ACTION", "message": "Sent"})
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(bh, "_new_client", lambda: httpx.AsyncClient(transport=transport))
+    rejected: list[int] = []
+    sms = SmsHandler(on_detected=lambda hint: None, get_code=lambda: "0000",
+                     on_rejected=rejected.append)
+
+    with pytest.raises(bh.BeatStarsApiError, match="didn't accept that code"):
+        await bh.login("real@example.com", "pw", sms_handler=sms)
+    assert rejected == [2, 1]

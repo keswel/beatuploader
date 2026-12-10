@@ -129,6 +129,8 @@ class _MfaRequired(Exception):
 
 # Substring that marks an MFA-required response.
 _MFA_SIGNAL = "MFA_VERIFICATION_ACTION"
+# Codes a producer can try against one SMS before the login ends.
+_SMS_TRIES = 3
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -360,9 +362,15 @@ async def _refresh_grant(client: httpx.AsyncClient, refresh_token: str) -> dict:
             headers={"Origin": STUDIO_ORIGIN},
         )
     except httpx.HTTPError as exc:
-        raise BeatStarsApiError("Couldn't reach BeatStars to refresh the session") from exc
+        raise BeatStarsUnreachable(_REFRESH_UNREACHABLE) from exc
+    if resp.status_code in (400, 401):
+        # The refresh token itself was refused (spent or revoked).
+        raise BeatStarsSessionExpired(_SESSION_EXPIRED)
     if resp.status_code != 200:
-        raise BeatStarsApiError("BeatStars session expired")
+        # 5xx, 429, a gateway timeout: BeatStars didn't refuse the token, so
+        # the sign-in still works once it's back. Never ask for a reconnect
+        # (that costs an SMS code) over this.
+        raise BeatStarsUnreachable(_REFRESH_UNREACHABLE)
     return resp.json()
 
 
@@ -425,28 +433,41 @@ async def _complete_mfa(
     # The API layer returns sms_required to the client; then wait, off the event
     # loop, for the code to arrive via /beatstars/sms.
     sms_handler.on_detected(hint)
-    pin = await asyncio.to_thread(sms_handler.get_code)
-    if not pin or not str(pin).strip():
-        raise SmsCancelled("SMS challenge was cancelled or timed out")
-    pin = str(pin).strip()
-
-    # The pin goes to verifyMfa. Re-posting the grant with the pin just sends a
-    # new SMS. verifyMfa returns either a one-time code for the grant or a
-    # boolean (MFA satisfied via the shared cookie jar), so keep the same client.
     identifier = verify_identifier or username
-    try:
-        data = await _graphql(
-            client, None, AUTH_GRAPHQL, "verifyMfa", M_VERIFY_MFA,
-            {"verifyMfaRequest": {"identifier": identifier, "pin": pin}},
-            origin=OAUTH_ORIGIN,
-        )
-    except (BeatStarsApiError, _MfaRequired) as exc:
-        # Not yet exercised live (home IPs rarely trigger it), so keep the real
-        # rejection in the local log.
-        log.warning("BeatStars verifyMfa rejected (identifier=%r): %s", identifier, exc)
-        raise BeatStarsApiError(
-            "BeatStars didn't accept that code. Check it and try connecting again."
-        ) from exc
+    tries_left = _SMS_TRIES
+    while True:
+        pin = await asyncio.to_thread(sms_handler.get_code)
+        if not pin or not str(pin).strip():
+            raise SmsCancelled("SMS challenge was cancelled or timed out")
+        pin = str(pin).strip()
+
+        # The pin goes to verifyMfa. Re-posting the grant with the pin just
+        # sends a new SMS. verifyMfa returns either a one-time code for the
+        # grant or a boolean (MFA satisfied via the shared cookie jar), so keep
+        # the same client.
+        try:
+            data = await _graphql(
+                client, None, AUTH_GRAPHQL, "verifyMfa", M_VERIFY_MFA,
+                {"verifyMfaRequest": {"identifier": identifier, "pin": pin}},
+                origin=OAUTH_ORIGIN,
+            )
+            break
+        except BeatStarsUnreachable as exc:
+            raise BeatStarsApiError(
+                "Couldn't reach BeatStars to check the code. Try connecting again."
+            ) from exc
+        except (BeatStarsApiError, _MfaRequired) as exc:
+            # Not yet exercised live (home IPs rarely trigger it), so keep the
+            # real rejection in the local log.
+            log.warning("BeatStars verifyMfa rejected (identifier=%r): %s", identifier, exc)
+            tries_left -= 1
+            if tries_left <= 0 or sms_handler.on_rejected is None:
+                raise BeatStarsApiError(
+                    "BeatStars didn't accept that code. Check it and try connecting again."
+                ) from exc
+            # A typo shouldn't cost another SMS (BeatStars caps them per day):
+            # keep this login waiting and ask for the code again.
+            sms_handler.on_rejected(tries_left)
 
     verified = data.get("verifyMfa")
     grant_code = verified if isinstance(verified, str) and verified.strip() else None
@@ -463,28 +484,34 @@ class BeatStarsSessionExpired(BeatStarsApiError, PlatformSessionExpired):
     """The stored BeatStars session can't be renewed — reconnect needed."""
 
 
-async def _ensure_token(client: httpx.AsyncClient, session: dict) -> str:
-    """Return a valid access token, refreshing it if needed.
+_SESSION_EXPIRED = "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
+_REFRESH_UNREACHABLE = (
+    "Couldn't reach BeatStars to renew your sign-in. Check your connection, then retry."
+)
+
+
+async def _ensure_token(
+    client: httpx.AsyncClient, session: dict, *, valid_for_s: float = _TOKEN_SKEW_S
+) -> str:
+    """Return an access token good for at least ``valid_for_s`` more seconds,
+    refreshing it if needed.
 
     Writes new tokens into ``session`` in place so the caller can persist the
-    rotated refresh token. With no stored password, a dead refresh token means
-    the user must reconnect.
+    rotated refresh token. Raises BeatStarsSessionExpired only when BeatStars
+    refuses the refresh token (the user must reconnect), and
+    BeatStarsUnreachable when it can't be asked (the sign-in is fine).
     """
-    now = time.time()
-    if session.get("access_token") and session.get("expires_at", 0) - _TOKEN_SKEW_S > now:
+    if session.get("access_token") and session.get("expires_at", 0) - valid_for_s > time.time():
         return session["access_token"]
-
-    if session.get("refresh_token"):
-        try:
-            tokens = await _refresh_grant(client, session["refresh_token"])
-            session.update(_session_from_tokens(tokens, account_label=session.get("account_label")))
-            return session["access_token"]
-        except BeatStarsApiError as exc:
-            log.warning("BeatStars token refresh failed: %s", exc)
-
-    raise BeatStarsSessionExpired(
-        "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
-    )
+    if not session.get("refresh_token"):
+        raise BeatStarsSessionExpired(_SESSION_EXPIRED)
+    try:
+        tokens = await _refresh_grant(client, session["refresh_token"])
+    except BeatStarsApiError as exc:
+        log.warning("BeatStars token refresh failed: %s", exc)
+        raise
+    session.update(_session_from_tokens(tokens, account_label=session.get("account_label")))
+    return session["access_token"]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -845,13 +872,22 @@ async def upload(
 
     try:
         async with _new_client() as client:
-            refresh_before = session.get("refresh_token")
-            token = await _ensure_token(client, session)
-            if session_cb and session.get("refresh_token") != refresh_before:
-                try:
-                    await session_cb(dict(session))
-                except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
-                    log.exception("Couldn't save the refreshed BeatStars session early")
+            token = ""
+
+            async def _fresh_token(valid_for_s: float = _TOKEN_SKEW_S) -> None:
+                # A big upload can outlive the access token, so it's renewed
+                # before each phase. A refresh also goes to ``session_cb`` at
+                # once: the old refresh token is dead from that moment.
+                nonlocal token
+                before = session.get("refresh_token")
+                token = await _ensure_token(client, session, valid_for_s=valid_for_s)
+                if session_cb and session.get("refresh_token") != before:
+                    try:
+                        await session_cb(dict(session))
+                    except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
+                        log.exception("Couldn't save the refreshed BeatStars session early")
+
+            await _fresh_token()
 
             # Gives a clear "you've hit your upload limit" error up front.
             try:
@@ -924,6 +960,7 @@ async def upload(
             async def _send(path: Path | None, label: str) -> str | None:
                 if path is None:
                     return None
+                await _fresh_token()
                 _progress(
                     5 + 70 * sent[0] // total_bytes,
                     f"Uploading {label} ({human_size(path.stat().st_size)})",
@@ -939,6 +976,8 @@ async def upload(
             artwork_asset = await _send(artwork, "artwork")
 
             _progress(75, "Waiting for BeatStars to process the files")
+            # The processing polls reuse one token for up to the whole wait.
+            await _fresh_token(_ASSET_PROCESS_TIMEOUT_S + _TOKEN_SKEW_S)
 
             # Wait until every upload is processed before attaching any; see
             # _wait_until_processed. Earlier files process while later ones upload.
@@ -956,6 +995,7 @@ async def upload(
                 )
             )
             _progress(80, "Attaching files to the track")
+            await _fresh_token()
 
             if stream_asset:
                 await _on_track(
@@ -992,6 +1032,7 @@ async def upload(
                 log.warning("Contract lookup failed (publishing with defaults): %s", exc)
 
             save_vars = {"id": track_id, "track": track_input, "contracts": contracts}
+            await _fresh_token()
             await _on_track("SaveTrackForm", M_SAVE_TRACK, save_vars)
             _progress(92, "Publishing")
 
