@@ -300,7 +300,8 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
     goes in `WEBSITE_PAGES` and in `public/sitemap.xml`. Code that runs at
     import must not touch `document` or `window` on the website build.
   - Desktop: `/upload` (home), `/dashboard`, `/platforms`, `/library`,
-    `/settings`. No analytics. Hosted account UI is hidden.
+    `/settings`. No analytics. No account UI in either build; the hosted
+    API's account endpoints have no frontend.
 - **Beta simple mode:** `SHOW_UNFINISHED` (`false`) hides every control that
   doesn't work yet. When a feature works, delete its gate.
 - On desktop, `lib/api.ts` sends `X-Beatuploader-Session`, read from the
@@ -382,9 +383,8 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   with `_upsert_connection` (which BeatStars' password connect uses too).
 
 **Hosted only:** bcrypt directly (not passlib), constant-time login, JWTs
-older than `password_changed_at` rejected (keep `iat`), token in
-`localStorage` (acceptable while there's no user-rendered HTML or third-party
-script), CORS with explicit origins only.
+older than `password_changed_at` rejected (keep `iat`), CORS with explicit
+origins only.
 
 ## Hosting & infrastructure
 

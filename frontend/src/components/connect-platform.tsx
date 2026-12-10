@@ -60,9 +60,10 @@ export function useConnectPlatform(platform: PlatformOut | undefined) {
     }
     setConnecting(true);
     try {
-      const { authorize_url, external } = await api.platforms.connect(platform.provider);
-      if (external) setAwaitingBrowser({ since: platform.connected_at });
-      else window.location.href = authorize_url;
+      // The backend opens the consent page in the system browser; poll until
+      // the connection shows up.
+      await api.platforms.connect(platform.provider);
+      setAwaitingBrowser({ since: platform.connected_at });
     } catch (err) {
       setConnecting(false);
       alert(err instanceof Error ? err.message : `${displayName} integration isn't wired up yet`);

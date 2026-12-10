@@ -31,9 +31,14 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
+        {/* Only the desktop app has a (local) user; the website has none. */}
+        {IS_DESKTOP ? (
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        ) : (
           <App />
-        </AuthProvider>
+        )}
         {/* Website visitor counts (Vercel Web Analytics: cookieless, bots
             filtered). Never in the desktop app, which promises no tracking. */}
         {!IS_DESKTOP && <Analytics />}

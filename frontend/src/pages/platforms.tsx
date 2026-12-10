@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
   Youtube,
   Music,
@@ -10,9 +8,7 @@ import {
   ExternalLink,
   Settings2,
   Loader2,
-  X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -95,11 +91,6 @@ const statusMap = {
 
 export function PlatformsPage() {
   const qc = useQueryClient();
-  const [params, setParams] = useSearchParams();
-  const [banner, setBanner] = useState<
-    | { kind: "success" | "error"; provider: string; detail?: string }
-    | null
-  >(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["platforms"],
@@ -110,29 +101,6 @@ export function PlatformsPage() {
     mutationFn: (provider: PlatformProvider) => api.platforms.disconnect(provider),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platforms"] }),
   });
-
-  // Handle OAuth callback return: ?status=connected&provider=youtube OR ?status=error&detail=...
-  useEffect(() => {
-    const statusParam = params.get("status");
-    const provider = params.get("provider");
-    if (!statusParam || !provider) return;
-    if (statusParam === "connected") {
-      setBanner({ kind: "success", provider });
-      qc.invalidateQueries({ queryKey: ["platforms"] });
-    } else {
-      setBanner({
-        kind: "error",
-        provider,
-        detail: params.get("detail") ?? undefined,
-      });
-    }
-    // Clean URL
-    const next = new URLSearchParams(params);
-    next.delete("status");
-    next.delete("provider");
-    next.delete("detail");
-    setParams(next, { replace: true });
-  }, [params, qc, setParams]);
 
   return (
     <>
@@ -147,50 +115,6 @@ export function PlatformsPage() {
           )
         }
       />
-
-      <AnimatePresence>
-        {banner && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
-            className={cn(
-              "mb-6 rounded-lg border px-4 py-3 flex items-center gap-3 text-sm",
-              banner.kind === "success"
-                ? "border-emerald-900/60 bg-emerald-950/40 text-emerald-200"
-                : "border-amber-900/60 bg-amber-950/40 text-amber-200",
-            )}
-          >
-            {banner.kind === "success" ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
-            )}
-            <div className="flex-1">
-              {banner.kind === "success" ? (
-                <>
-                  <span className="font-medium capitalize">{banner.provider}</span>{" "}
-                  connected successfully.
-                </>
-              ) : (
-                <>
-                  Couldn't connect{" "}
-                  <span className="font-medium capitalize">{banner.provider}</span>
-                  {banner.detail ? `: ${banner.detail}` : "."}
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              className="opacity-60 hover:opacity-100 transition-opacity"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {isLoading && (
         <div className="flex justify-center py-16">

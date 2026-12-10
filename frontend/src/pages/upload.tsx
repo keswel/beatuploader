@@ -33,7 +33,7 @@ import {
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { IS_DESKTOP, SHOW_UNFINISHED } from "@/lib/target";
+import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
   isSaved,
@@ -168,7 +168,6 @@ export function UploadPage() {
   const { data: flStudio } = useQuery({
     queryKey: ["fl-studio"],
     queryFn: api.flStudio.get,
-    enabled: IS_DESKTOP,
     staleTime: Infinity,
   });
 
@@ -177,7 +176,7 @@ export function UploadPage() {
   const { data: flOpen } = useQuery({
     queryKey: ["fl-studio", "open"],
     queryFn: api.flStudio.open,
-    enabled: IS_DESKTOP && !!flStudio?.installed,
+    enabled: !!flStudio?.installed,
     refetchInterval: 4000,
   });
 

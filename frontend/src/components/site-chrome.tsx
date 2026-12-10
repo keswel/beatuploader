@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { paintSky, SKY_PRESETS } from "@/lib/collage-sky";
 import "@/pages/landing.css";
 
-// Shared pieces of the public website (landing + legal pages): fonts, header,
+// Shared pieces of every public website page: fonts, header,
 // footer and the generated-sky section. Styles live in pages/landing.css.
 
 const FONTS_URL =

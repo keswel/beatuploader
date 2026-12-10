@@ -30,8 +30,8 @@ interface Props {
 }
 
 /**
- * <img> that fetches with auth header and shows via blob URL. Used for endpoints
- * that require Bearer auth (browsers can't attach headers to a plain <img src>).
+ * <img> that fetches with the session header and shows via blob URL. Used for
+ * endpoints behind auth (browsers can't attach headers to a plain <img src>).
  *
  * Falls back to `fallback` when src is null or the fetch fails.
  */
