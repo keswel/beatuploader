@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { api } from "./api";
+import { IS_DESKTOP } from "./target";
 
 /**
  * Light / dark mode for the desktop app. An explicit choice is remembered;
@@ -16,9 +17,10 @@ export type Theme = "light" | "dark";
 const EVENT = "beatuploader:theme";
 const media = () => window.matchMedia("(prefers-color-scheme: light)");
 
-const injected = document
-  .querySelector<HTMLMetaElement>('meta[name="beatuploader-theme"]')
-  ?.content;
+// Gated so the website's build-time prerender, which has no `document`, can load this module.
+const injected = IS_DESKTOP
+  ? document.querySelector<HTMLMetaElement>('meta[name="beatuploader-theme"]')?.content
+  : undefined;
 let choice: Theme | null = injected === "light" || injected === "dark" ? injected : null;
 
 function apply(theme: Theme) {

@@ -31,10 +31,12 @@ const TOKEN_KEY = "beatuploader.token";
 
 // Desktop: per-launch secret the local backend injects into index.html. Every
 // API call echoes it — that's what stops other sites from driving the local API.
-const DESKTOP_SESSION =
-  document
-    .querySelector<HTMLMetaElement>('meta[name="beatuploader-session"]')
-    ?.content ?? "";
+// Gated so the website's build-time prerender, which has no `document`, can load this module.
+const DESKTOP_SESSION = IS_DESKTOP
+  ? (document
+      .querySelector<HTMLMetaElement>('meta[name="beatuploader-session"]')
+      ?.content ?? "")
+  : "";
 
 /** Credentials header for a backend call (Bearer JWT hosted, session token desktop). */
 export function authHeaders(): Record<string, string> {

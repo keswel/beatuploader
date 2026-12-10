@@ -291,7 +291,12 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   separate trees in `App.tsx`.
   - Website: `/`, `/early-access`, `/privacy`, `/terms`, `/devlog`. Vercel Web
     Analytics runs here only. **Add a `pages/devlog.tsx` entry with every
-    release.**
+    release.** `npm run build` prerenders each route to `dist/<route>.html`
+    (`src/entry-server.tsx` + `scripts/prerender.mjs`, served by `cleanUrls`)
+    so crawlers that don't run JavaScript can read it; the client then renders
+    over it. A new website route goes in `ROUTES` there and in
+    `public/sitemap.xml`. Code that runs at import must not touch `document`
+    or `window` on the website build.
   - Desktop: `/upload` (home), `/dashboard`, `/platforms`, `/library`,
     `/settings`. No analytics. Hosted account UI is hidden.
 - **Beta simple mode:** `SHOW_UNFINISHED` (`false`) hides every control that
