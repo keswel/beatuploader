@@ -97,7 +97,7 @@ class _Recorder:
         out.write_bytes(b"mp4")
         return out
 
-    async def upload(self, connection, upload_file, meta, progress_cb):
+    async def upload(self, connection, creds, upload_file, meta, progress_cb):
         self.uploaded = upload_file
         assert upload_file.read_bytes() in (b"mp4", b"own video")
         return UploadHandle(external_id="vid", public_url="https://youtu.be/vid")
@@ -108,7 +108,12 @@ def recorder(monkeypatch):
     rec = _Recorder()
     monkeypatch.setattr(youtube, "make_still_video", rec.make)
     monkeypatch.setattr(youtube.YouTubeConnector, "_upload_video", rec.upload)
+    monkeypatch.setattr(youtube.YouTubeConnector, "_fresh_credentials", _fake_fresh)
     return rec
+
+
+async def _fake_fresh(self, connection):
+    return object()
 
 
 def _meta(**paths) -> BeatMetadata:
@@ -179,7 +184,11 @@ async def test_failed_youtube_upload_still_cleans_up_the_temporary_video(tmp_pat
     monkeypatch.setattr(youtube, "make_still_video", make)
     monkeypatch.setattr(youtube, "build", lambda *a, **k: _YouTube())
     creds = type("Creds", (), {"token": "t", "refresh_token": None})()
-    monkeypatch.setattr(connector, "_credentials", lambda connection: creds)
+
+    async def fresh(connection):
+        return creds
+
+    monkeypatch.setattr(connector, "_fresh_credentials", fresh)
     monkeypatch.setattr(connector, "_persist_refreshed_credentials", lambda *a: None)
     wav = tmp_path / "beat.wav"
 
