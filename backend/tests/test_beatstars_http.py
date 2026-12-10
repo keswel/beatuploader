@@ -653,7 +653,7 @@ async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch):
     _client_with(monkeypatch, handler)
     conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
     meta.draft_id = "TK7"
-    with pytest.raises(bh.BeatStarsApiError, match="may already be published"):
+    with pytest.raises(bh.BeatStarsApiError, match="Track not editable.*may already be published"):
         await bh.upload(conn, file_path=tagged, meta=meta)
 
 

@@ -29,7 +29,7 @@ const WITH_APP = [
 ];
 
 const FEATURES = [
-  { title: "Stems from FL Studio in one click", body: "It renders the project you have open into the MP3, the WAV and a stem for every mixer track, named with the BPM and key and zipped for BeatStars. Your project is never saved over." },
+  { title: "Stems from FL Studio in one click", body: "It renders the project you have open into the MP3 and the WAV, named with the BPM and key, plus a stem for each mixer track, zipped for BeatStars. Your project is never saved over." },
   { title: "BeatStars and YouTube at once", body: "One upload publishes the beat on BeatStars and posts it to your channel." },
   { title: "Licenses from your files", body: "Add a WAV and stems and the matching license tiers turn on, at your own BeatStars prices." },
   { title: "A YouTube video, made for you", body: "No video? It makes one from your cover art and the WAV." },

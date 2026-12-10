@@ -537,3 +537,27 @@ async def test_an_expired_sign_in_stops_the_waiting_upload(sm, connectors, tmp_p
     async with sm() as db:
         second = await db.get(UploadJob, b)
         assert second.targets["beatstars"]["error"] == "Platform not connected"
+
+
+async def test_a_disconnect_while_waiting_fails_the_waiting_upload_cleanly(
+    sm, connectors, tmp_path
+) -> None:
+    from sqlalchemy import delete
+
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        # The producer disconnects the platform while the second upload waits.
+        async with sm() as db:
+            await db.execute(delete(PlatformConnection).where(PlatformConnection.id == connection.id))
+            await db.commit()
+        await asyncio.sleep(0.05)
+        return UploadHandle(external_id="bs", public_url="https://bs/1")
+
+    connectors[PlatformProvider.beatstars].upload = upload
+    (a, b), user_id = await _two_jobs_one_account(sm, tmp_path)
+    payload = UploadCreate(filename="beat.mp3", size_bytes=1, targets=["beatstars"])
+
+    await asyncio.gather(jobs._run_job(a, user_id, payload), jobs._run_job(b, user_id, payload))
+
+    async with sm() as db:
+        second = await db.get(UploadJob, b)
+        assert second.targets["beatstars"]["error"] == "Platform not connected"  # not a crash

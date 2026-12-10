@@ -37,9 +37,11 @@ for (const [route, title] of Object.entries(WEBSITE_PAGES)) {
     head += `\n    <script type="application/ld+json">${JSON.stringify(software)}</script>`;
   }
   const html = template
-    .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-    .replace("</head>", `    ${head}\n  </head>`)
-    .replace('<div id="root"></div>', `<div id="root">${render(route)}</div>`);
+    // Replacer functions: a string replacement would treat "$&", "$'" etc. in
+    // the page text as patterns.
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`)
+    .replace("</head>", () => `    ${head}\n  </head>`)
+    .replace('<div id="root"></div>', () => `<div id="root">${render(route)}</div>`);
   if (!html.includes(`<title>${title}</title>`) || html.includes('<div id="root"></div>')) {
     throw new Error(`prerender: couldn't fill the template for ${route}`);
   }

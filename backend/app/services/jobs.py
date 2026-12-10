@@ -299,9 +299,10 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 await db.commit()
             async with account_lock:
                 # The upload before this one may have rotated the session or
-                # flagged the account for a reconnect.
-                await db.refresh(connection)
-                if connection.status != PlatformStatus.connected:
+                # flagged the account for a reconnect, and the producer may have
+                # disconnected it meanwhile (the row is gone: None).
+                fresh = await db.get(PlatformConnection, connection.id, populate_existing=True)
+                if fresh is None or fresh.status != PlatformStatus.connected:
                     targets[provider_str] = keep_draft(
                         {"status": "failed", "progress": 0, "error": "Platform not connected"},
                         previous,
