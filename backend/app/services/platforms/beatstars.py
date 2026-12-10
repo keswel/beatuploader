@@ -210,10 +210,6 @@ def pick_licenses(
     return chosen
 
 
-# Back-compat alias in case anything still imports the old name
-pick_license = pick_licenses
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Login + outcome detection
 # ─────────────────────────────────────────────────────────────────────────────
