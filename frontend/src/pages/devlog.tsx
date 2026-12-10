@@ -11,6 +11,30 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "1.0.0",
+    date: "2026-12-10",
+    added: [
+      "A mistyped SMS code when connecting BeatStars can be typed again, up to three times, without waiting for a new code.",
+      "The app keeps a log of its own startup and updates next to the upload log, so problems can be traced. Both stay on your PC.",
+    ],
+    changed: [
+      "Uploads to the same account now take turns. Two at once could sign you out of BeatStars.",
+      "When your YouTube sign-in expires, the upload says so and the Platforms page asks you to reconnect, instead of showing Google's error. While Google reviews the app, this happens about once a week.",
+      "An upload that's still running can't be removed until it finishes.",
+      "A value the app can't accept, like a BPM of 500, shows a message saying what's wrong. Errors from BeatStars and YouTube show a plain message instead of technical details.",
+    ],
+    fixed: [
+      "Retrying a BeatStars upload could publish the beat a second time or leave an extra draft. A retry now finishes the draft from the first attempt.",
+      "Pressing Retry twice, or in two places at once, could upload a beat twice.",
+      "A finished upload could be marked as failed, inviting a Retry that posted it twice: when saving its progress or your BeatStars sign-in hit a problem, or when Windows briefly held the temporary YouTube video.",
+      "A YouTube upload that lost its connection right at the end failed even though YouTube had the video. It now checks with YouTube and finishes.",
+      "A network blip while renewing your BeatStars sign-in asked you to reconnect, which costs an SMS code. Now only a sign-in BeatStars actually refuses does.",
+      "A long upload could fail at the very end because the BeatStars sign-in ran out partway through.",
+      "Entering a value the app couldn't accept turned the whole window white.",
+      "The log file could contain temporary upload links. It no longer records them.",
+    ],
+  },
+  {
     version: "0.2.3",
     date: "2026-12-09",
     fixed: [
