@@ -18,14 +18,13 @@ Write-Host "  restart -> restart both"
 
 try {
     while ($true) {
-        $input = Read-Host "enter command"
+        $cmd = Read-Host "enter command"
 
-        if ($input -eq "kill") {
-            Stop-All $procs
+        if ($cmd -eq "kill") {
             break
         }
 
-        elseif ($input -eq "restart") {
+        elseif ($cmd -eq "restart") {
             Stop-All $procs
             $procs = Start-All
         }

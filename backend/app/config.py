@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24 * 7
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
-    backend_base_url: str = "http://localhost:8000"
+    backend_base_url: str = "http://localhost:8001"
     frontend_base_url: str = "http://localhost:5173"
 
     token_encryption_key: str = DEV_TOKEN_ENCRYPTION_KEY
