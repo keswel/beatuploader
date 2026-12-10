@@ -1,27 +1,8 @@
 import { motion, type Variants, type HTMLMotionProps } from "motion/react";
 import { type ReactNode } from "react";
 
-/** iOS spring — fast, settled, no overshoot */
-const spring = [0.32, 0.72, 0, 1] as const;
 /** Smooth ease — for distance-based moves */
 const smooth = [0.22, 1, 0.36, 1] as const;
-
-export const fadeUpVariants: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: smooth },
-  },
-};
-
-export const staggerContainer: Variants = {
-  hidden: { opacity: 1 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.04, delayChildren: 0.04 },
-  },
-};
 
 export const staggerItem: Variants = {
   hidden: { opacity: 0, y: 6 },
@@ -91,5 +72,3 @@ export function StaggerItem({ children, ...rest }: StaggerItemProps) {
     </motion.div>
   );
 }
-
-export { motion, spring, smooth };

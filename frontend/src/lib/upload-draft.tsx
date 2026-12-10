@@ -9,7 +9,6 @@ import {
 } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { IS_DESKTOP } from "@/lib/target";
 import type { DraftMeta, DraftRole, PlatformProvider } from "@/lib/types";
 
 /**
@@ -64,7 +63,7 @@ interface UploadDraft {
   setFiles: (update: (prev: PendingFiles) => PendingFiles) => void;
   meta: Metadata;
   setMeta: (meta: Metadata) => void;
-  /** False until the saved draft has been read (always true on the website). */
+  /** False until the saved draft has been read. */
   restored: boolean;
   /** Chosen platforms; null until the first platforms load picks the default. */
   targets: PlatformProvider[] | null;
@@ -97,7 +96,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   const closeRestoreNotice = useCallback(() => setRestoreNoticeClosed(true), []);
   // Nothing is written until the saved draft has been read, so an empty form
   // on startup can never overwrite it.
-  const [restored, setRestored] = useState(!IS_DESKTOP);
+  const [restored, setRestored] = useState(false);
 
   // Draft writes run one at a time, in order: a slot saved and then removed
   // must end up removed, and clearing must come after every save before it.
@@ -110,7 +109,6 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   const synced = useRef<PendingFiles>(emptyFiles);
 
   useEffect(() => {
-    if (!IS_DESKTOP) return;
     let cancelled = false;
     api.draft
       .get()
@@ -150,7 +148,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   // Mirror slot changes to disk: a new File is copied in, an emptied slot removed.
   useEffect(() => {
-    if (!IS_DESKTOP || !restored) return;
+    if (!restored) return;
     for (const role of ROLES) {
       const next = files[role];
       const prev = synced.current[role];
@@ -192,7 +190,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   // Fields save shortly after typing stops.
   useEffect(() => {
-    if (!IS_DESKTOP || !restored) return;
+    if (!restored) return;
     const t = setTimeout(() => {
       enqueue(() => api.draft.putMeta({ ...meta, targets: targets ?? [] }));
     }, 400);
@@ -215,7 +213,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
     setFiles(emptyFiles);
     setMeta(emptyMeta);
     setSaveError(null);
-    if (IS_DESKTOP) enqueue(() => api.draft.clear());
+    enqueue(() => api.draft.clear());
   }, [enqueue]);
 
   return (

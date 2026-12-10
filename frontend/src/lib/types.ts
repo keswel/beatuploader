@@ -24,12 +24,6 @@ export interface User {
   created_at: string;
 }
 
-export interface Token {
-  access_token: string;
-  token_type: string;
-  user: User;
-}
-
 export interface PlatformOut {
   id: number;
   provider: PlatformProvider;
@@ -108,11 +102,6 @@ export interface BeatOut {
   platform_statuses: Partial<Record<PlatformProvider, BeatPlatformStatus>>;
   released_at: string | null;
   created_at: string;
-}
-
-export interface ApiError {
-  detail: string;
-  status: number;
 }
 
 // FL Studio render (desktop only) — app/schemas/fl_studio.py

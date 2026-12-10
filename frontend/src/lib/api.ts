@@ -12,7 +12,6 @@ import type {
   PlatformOut,
   PlatformProvider,
   Prefs,
-  Token,
   UploadCreate,
   UploadFiles,
   UploadOut,
@@ -27,7 +26,6 @@ import { IS_DESKTOP } from "@/lib/target";
 export const API_BASE = IS_DESKTOP
   ? "/api"
   : (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8001/api");
-const TOKEN_KEY = "beatuploader.token";
 
 // Desktop: per-launch secret the local backend injects into index.html. Every
 // API call echoes it — that's what stops other sites from driving the local API.
@@ -38,20 +36,10 @@ const DESKTOP_SESSION = IS_DESKTOP
       ?.content ?? "")
   : "";
 
-/** Credentials header for a backend call (Bearer JWT hosted, session token desktop). */
+/** Credentials header for a backend call: the desktop session token. The
+ * website only calls public endpoints, so it sends none. */
 export function authHeaders(): Record<string, string> {
-  if (IS_DESKTOP) return { "X-Beatuploader-Session": DESKTOP_SESSION };
-  const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  return IS_DESKTOP ? { "X-Beatuploader-Session": DESKTOP_SESSION } : {};
 }
 
 export class ApiError extends Error {
@@ -64,12 +52,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Called when any request returns 401 — wired by AuthProvider to clear token + redirect. */
-let onUnauthorized: (() => void) | null = null;
-export function setUnauthorizedHandler(handler: (() => void) | null): void {
-  onUnauthorized = handler;
-}
-
 /** Downloads a backend file as a File named `name`, ready to put in a slot. */
 async function fetchFile(path: string, name: string, failure: string): Promise<File> {
   const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
@@ -77,26 +59,17 @@ async function fetchFile(path: string, name: string, failure: string): Promise<F
   return new File([await res.blob()], name);
 }
 
-async function request<T>(
-  path: string,
-  init: RequestInit & { auth?: boolean } = {},
-): Promise<T> {
-  const { auth = true, headers, ...rest } = init;
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { headers, ...rest } = init;
   const finalHeaders = new Headers(headers);
   const isFormData =
     typeof FormData !== "undefined" && init.body instanceof FormData;
   if (!finalHeaders.has("Content-Type") && init.body && !isFormData) {
     finalHeaders.set("Content-Type", "application/json");
   }
-  if (auth || IS_DESKTOP) {
-    for (const [k, v] of Object.entries(authHeaders())) finalHeaders.set(k, v);
-  }
+  for (const [k, v] of Object.entries(authHeaders())) finalHeaders.set(k, v);
 
   const res = await fetch(`${API_BASE}${path}`, { ...rest, headers: finalHeaders });
-
-  if (res.status === 401 && auth) {
-    onUnauthorized?.();
-  }
 
   if (!res.ok) {
     let detail = res.statusText;
@@ -116,27 +89,14 @@ async function request<T>(
 export const api = {
   /** Landing-page early-release signup (hosted backend only). */
   waitlist: {
-    count: () => request<{ count: number }>("/waitlist/count", { auth: false }),
+    count: () => request<{ count: number }>("/waitlist/count"),
     join: (email: string, source: "download" | "early_access" = "early_access") =>
       request<void>("/waitlist", {
         method: "POST",
         body: JSON.stringify({ email, source }),
-        auth: false,
       }),
   },
   auth: {
-    register: (payload: { email: string; handle: string; password: string }) =>
-      request<Token>("/auth/register", {
-        method: "POST",
-        body: JSON.stringify(payload),
-        auth: false,
-      }),
-    login: (payload: { email: string; password: string }) =>
-      request<Token>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify(payload),
-        auth: false,
-      }),
     me: () => request<User>("/auth/me"),
     updateMe: (payload: {
       handle?: string;
@@ -146,47 +106,6 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    changePassword: (payload: {
-      current_password?: string;
-      new_password: string;
-    }) =>
-      request<void>("/auth/change-password", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
-    deleteMe: (confirm_handle: string) =>
-      request<void>("/auth/me", {
-        method: "DELETE",
-        body: JSON.stringify({ confirm_handle }),
-      }),
-    googleStart: () =>
-      request<{ authorize_url: string; state: string }>("/auth/google/start", {
-        method: "POST",
-        auth: false,
-      }),
-    forgotPassword: (email: string) =>
-      request<{ status: string }>("/auth/forgot-password", {
-        method: "POST",
-        body: JSON.stringify({ email }),
-        auth: false,
-      }),
-    resetPassword: (payload: { token: string; new_password: string }) =>
-      request<void>("/auth/reset-password", {
-        method: "POST",
-        body: JSON.stringify(payload),
-        auth: false,
-      }),
-    verifyEmail: (token: string) =>
-      request<void>("/auth/verify-email", {
-        method: "POST",
-        body: JSON.stringify({ token }),
-        auth: false,
-      }),
-    resendVerification: () =>
-      request<{ status: "sent" | "already_verified" }>(
-        "/auth/resend-verification",
-        { method: "POST" },
-      ),
   },
   platforms: {
     list: () => request<PlatformOut[]>("/platforms"),
@@ -232,7 +151,6 @@ export const api = {
   },
   uploads: {
     list: () => request<UploadOut[]>("/uploads"),
-    get: (id: number) => request<UploadOut>(`/uploads/${id}`),
     create: (files: UploadFiles, payload: UploadCreate) => {
       const form = new FormData();
       form.append("tagged", files.tagged);

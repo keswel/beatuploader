@@ -4,7 +4,6 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
-import { IS_DESKTOP } from "@/lib/target";
 import { cn } from "@/lib/utils";
 import type { YouTubeAccessOut } from "@/lib/types";
 
@@ -17,7 +16,6 @@ export function useYouTubeAccess() {
   const prefs = useQuery({
     queryKey: ["prefs"],
     queryFn: api.prefs.get,
-    enabled: IS_DESKTOP,
     staleTime: Infinity,
   });
   return {

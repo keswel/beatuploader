@@ -15,9 +15,8 @@ import { TermsPage } from "@/pages/legal/terms";
 import { DevlogPage } from "@/pages/devlog";
 import { IS_DESKTOP } from "@/lib/target";
 
-// The hosted-account pages (login, forgot/reset password, verify email, Google
-// callback) are still in src/pages but intentionally unrouted: the product is
-// now the desktop app, and the website only markets + distributes it.
+// The product is the desktop app, which has no accounts; the website only
+// markets and distributes it. The hosted API's account endpoints have no UI.
 
 export default function App() {
   return IS_DESKTOP ? <DesktopRoutes /> : <WebsiteRoutes />;

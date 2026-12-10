@@ -2,11 +2,9 @@ import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "@/components/sidebar";
-import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { DevNotice } from "@/components/dev-notice";
 import { WelcomeDialog } from "@/components/welcome-dialog";
 import { PageBarContext } from "@/components/page-bar";
-import { IS_DESKTOP } from "@/lib/target";
 import { UploadDraftProvider } from "@/lib/upload-draft";
 
 export function Layout() {
@@ -16,13 +14,13 @@ export function Layout() {
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       <Sidebar />
-      {IS_DESKTOP && <WelcomeDialog />}
+      <WelcomeDialog />
       {/* Owns the Upload form, so leaving the page doesn't throw it away. */}
       <UploadDraftProvider>
         <PageBarContext.Provider value={barSlot}>
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-5">
-              {IS_DESKTOP ? <DevNotice /> : <VerifyEmailBanner />}
+              <DevNotice />
               <AnimatePresence mode="wait">
                 <motion.div
                   key={location.pathname}
