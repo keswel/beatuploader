@@ -11,6 +11,17 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "0.2.3",
+    date: "2026-12-09",
+    fixed: [
+      "An upload cut off by closing or updating the app stayed stuck as uploading and couldn't be retried. It now shows as failed with a Retry button, and Retry only re-runs the platforms that didn't finish.",
+      "A YouTube description containing a brace, such as \"Prod by me :}\", made the upload fail after BeatStars had already published the beat.",
+      "Closing the app during a BeatStars upload could sign you out of BeatStars, so reconnecting needed a new SMS code.",
+      "Keys pressed while Render from FL Studio was naming the export could end up in the file path. The path is now filled in all at once.",
+      "The buttons on the Platforms page weren't lined up at the bottom of each card.",
+    ],
+  },
+  {
     version: "0.2.2",
     date: "2026-12-09",
     added: [
