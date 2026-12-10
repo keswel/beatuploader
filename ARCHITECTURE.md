@@ -370,6 +370,11 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   padded or derived. `PlatformOut` never exposes `*_encrypted` fields.
 - Error responses never include exception text (`log.exception` + generic
   message).
+- The desktop log never holds credentials: no sessions, tokens, passwords or
+  env vars, and no request URLs. `httpx`, `httpcore` and the Google client
+  libraries log at WARNING (`desktop._URL_LOGGERS`), because BeatStars'
+  pre-signed upload links and YouTube's resumable upload links are
+  credentials. Producers may share this file.
 - Every user-controlled string has a `max_length`; uploads are checked
   against an extension allowlist and per-role size limits.
 - OAuth `state` JWTs carry a nonce and short `exp`. Platform-connect state
