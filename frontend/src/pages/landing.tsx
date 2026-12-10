@@ -1,6 +1,7 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
+import Snowfall from "react-snowfall";
 import { Collage, SiteFonts, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { EarlyReleaseSignup } from "@/components/early-release-signup";
 import { ApiError, api } from "@/lib/api";
@@ -92,6 +93,7 @@ export function LandingPage() {
 
   return (
     <div className="landing" ref={setRoot}>
+      <HolidaySnow />
       <SiteFonts />
       <SiteHeader>
         <a href="#features">What it does</a>
@@ -240,6 +242,32 @@ export function LandingPage() {
 
       <DownloadStartedDialog open={dialogOpen} onOpenChange={setDialogOpen} container={root} />
     </div>
+  );
+}
+
+/** Snow over the page from 1 December to 6 January, so it switches itself off
+ * after the holidays. Decided in the browser, not baked in at prerender, and
+ * skipped when the visitor prefers reduced motion. */
+function HolidaySnow() {
+  const [flakes, setFlakes] = useState(0);
+  useEffect(() => {
+    const now = new Date();
+    const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (season && !calm) setFlakes(window.innerWidth < 640 ? 60 : 140);
+  }, []);
+  if (!flakes) return null;
+  return (
+    <Snowfall
+      snowflakeCount={flakes}
+      color="#ffffff"
+      radius={[1, 3.5]}
+      speed={[0.5, 1.6]}
+      wind={[-0.4, 1]}
+      opacity={[0.55, 1]}
+      // Above the sticky header (3), below the download dialog (50).
+      style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", zIndex: 4 }}
+    />
   );
 }
 
