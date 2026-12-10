@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import enum
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -103,6 +104,14 @@ class BeatMetadata:
     # YouTube only: the description with placeholders (including
     # {beatstars_link}) already filled in by the job processor. None elsewhere.
     description: str | None = None
+    # A draft this platform made on an earlier, failed attempt (BeatStars'
+    # track id). A retry finishes that draft instead of making another, so a
+    # publish that went through without us hearing back is never repeated as a
+    # second track.
+    draft_id: str | None = None
+    # Awaited once a new draft exists, before any file goes up, so its id is
+    # saved even if the app quits mid-upload.
+    draft_cb: Callable[[str], Awaitable[None]] | None = None
 
 
 class PlatformConnector(ABC):

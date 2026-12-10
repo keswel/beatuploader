@@ -10,6 +10,8 @@ showed no Retry.
 Connectors are fakes that record calls; nothing touches a platform API.
 """
 
+import asyncio
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -352,3 +354,105 @@ def test_upload_rejects_oversized_title_and_tags(extra) -> None:
         filename="beat.mp3", size_bytes=1, targets=list(BOTH),
         title="x" * 255, tags=["x" * 100] * 100,
     )
+
+
+# ─── #61 / #55: a published beat is never recorded as failed ────────────────
+
+
+def _failing_update_for(model, monkeypatch):
+    """Make every mid-upload write to ``model`` fail, as SQLite's "database is
+    locked" would; other UPDATEs still work."""
+    real = jobs.update
+
+    def update(table):
+        if table is model:
+            raise RuntimeError("database is locked")
+        return real(table)
+
+    monkeypatch.setattr(jobs, "update", update)
+
+
+async def test_a_failed_progress_write_doesnt_fail_a_published_upload(
+    sm, connectors, tmp_path, monkeypatch
+) -> None:
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        for pct in (10, 50, 90):
+            progress_cb(pct, f"step {pct}")
+        await asyncio.sleep(0)
+        return UploadHandle(external_id="yt-1", public_url="https://youtu.be/1")
+
+    connectors[PlatformProvider.youtube].upload = upload
+    # A progress write failing outright. (The original bug, a SQLite lock that
+    # left the job's own session needing a rollback, can't be reproduced on the
+    # in-memory test DB; progress no longer uses that session at all.)
+    _failing_update_for(UploadJob, monkeypatch)
+    job_id, user_id = await _job(sm, tmp_path)
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["youtube"]["status"] == "done"
+        assert job.status == UploadStatus.done
+        assert job.beat_id is not None
+
+
+async def test_a_failed_session_save_doesnt_fail_a_published_upload(
+    sm, connectors, tmp_path, monkeypatch
+) -> None:
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        return UploadHandle(
+            external_id="bs-1", public_url="https://bs/1", session_data={"refresh_token": "new"}
+        )
+
+    def broken_encrypt(value):
+        raise RuntimeError("database is locked")
+
+    connectors[PlatformProvider.beatstars].upload = upload
+    # Saving the rotated session fails (both the old and new code encrypt it first).
+    monkeypatch.setattr("app.security.encrypt_token", broken_encrypt)
+    job_id, user_id = await _job(sm, tmp_path)
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["beatstars"]["status"] == "done"
+
+
+async def test_a_draft_is_saved_at_once_and_reused_by_the_next_run(
+    sm, connectors, tmp_path
+) -> None:
+    seen: list[str | None] = []
+
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        seen.append(meta.draft_id)
+        if meta.draft_id is None:
+            await meta.draft_cb("TK9")
+            # Saved before the upload goes on: a quit here keeps the id.
+            async with sm() as db:
+                row = await db.get(UploadJob, job_id)
+                assert row.targets["beatstars"]["draft_id"] == "TK9"
+            raise RuntimeError("BeatStars publish timed out")
+        return UploadHandle(external_id=meta.draft_id, public_url="https://bs/9")
+
+    connectors[PlatformProvider.beatstars].upload = upload
+    job_id, user_id = await _job(sm, tmp_path, targets={"beatstars": {"status": "queued", "progress": 0}})
+
+    await jobs._run_job(job_id, user_id, _payload())
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["beatstars"]["status"] == "failed"
+        assert job.targets["beatstars"]["draft_id"] == "TK9"
+        job.targets = {"beatstars": jobs.keep_draft(
+            {"status": "queued", "progress": 0}, job.targets["beatstars"]
+        )}
+        await db.commit()
+
+    await jobs._run_job(job_id, user_id, _payload())  # the retry
+    assert seen == [None, "TK9"]
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["beatstars"]["status"] == "done"
+        assert job.targets["beatstars"]["external_id"] == "TK9"
+        assert "draft_id" not in job.targets["beatstars"]

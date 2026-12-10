@@ -30,6 +30,9 @@ from app.services.video import make_still_video
 
 log = logging.getLogger(__name__)
 
+# Retries per upload chunk on a network error or 5xx (with backoff).
+_CHUNK_RETRIES = 5
+
 YOUTUBE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_SCOPES = [
@@ -183,7 +186,12 @@ class YouTubeConnector(PlatformConnector):
         audio = meta.master_path or meta.tagged_path
         if audio is None:
             raise RuntimeError("YouTube needs the WAV or MP3 to make the video")
-        with tempfile.TemporaryDirectory(prefix="beatuploader-video-") as tmp:
+        with tempfile.TemporaryDirectory(
+            # Windows may still hold the new MP4 (antivirus scanning it) when
+            # this closes. A leftover temp folder is harmless; failing the
+            # finished upload would make Retry post the video twice.
+            prefix="beatuploader-video-", ignore_cleanup_errors=True
+        ) as tmp:
             if progress_cb is not None:
                 progress_cb(0, "Making the video")
             video = await asyncio.to_thread(
@@ -236,7 +244,12 @@ class YouTubeConnector(PlatformConnector):
                 # status is None until a chunk finishes. Progress caps at 99:
                 # the job processor sets 100 once the connector returns.
                 while response is None:
-                    status, response = request.next_chunk()
+                    # On a dropped connection the client retries, first asking
+                    # the upload session how much YouTube already has. If the
+                    # last chunk landed but its answer was lost, that returns
+                    # the finished video instead of failing, so Retry can't
+                    # post it twice.
+                    status, response = request.next_chunk(num_retries=_CHUNK_RETRIES)
                     if progress_cb is not None and status is not None:
                         try:
                             pct = int(status.progress() * 100)

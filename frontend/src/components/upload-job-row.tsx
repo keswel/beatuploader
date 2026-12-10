@@ -82,6 +82,8 @@ export function UploadJobRow({
   const failed = failedPlatforms(job);
 
   const canRetry = failed.length > 0 && (job.status === "failed" || job.status === "done");
+  // The backend refuses to remove a running job: its platforms may still publish.
+  const running = job.status === "queued" || job.status === "uploading";
 
   const statusBadge = {
     queued: <Badge variant="outline">Queued</Badge>,
@@ -161,9 +163,11 @@ export function UploadJobRow({
             Retry {failed.length === 1 ? failed[0] : "failed"}
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRemove}>
-          <X className="h-3.5 w-3.5" />
-        </Button>
+        {!running && (
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRemove}>
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
     </motion.div>
   );

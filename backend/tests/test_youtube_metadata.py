@@ -65,7 +65,9 @@ async def test_upload_sends_sanitized_snippet(monkeypatch, tmp_path: Path):
     sent: dict = {}
 
     class _Request:
-        def next_chunk(self):
+        def next_chunk(self, num_retries=0):
+            # Retries let the client recover a finished upload whose answer was lost.
+            sent["num_retries"] = num_retries
             return None, {"id": "vid123"}
 
     class _Videos:
@@ -94,6 +96,7 @@ async def test_upload_sends_sanitized_snippet(monkeypatch, tmp_path: Path):
     handle = await youtube.YouTubeConnector().upload(connection, file_path=video, meta=meta)
 
     assert handle.external_id == "vid123"
+    assert sent["num_retries"] == youtube._CHUNK_RETRIES > 0
     snippet = sent["snippet"]
     assert snippet["title"] == "›midnight‹"
     assert snippet["description"] == "Prod. ›midnight‹"
