@@ -42,6 +42,41 @@ export function authHeaders(): Record<string, string> {
   return IS_DESKTOP ? { "X-Beatuploader-Session": DESKTOP_SESSION } : {};
 }
 
+// Field names in validation errors, as the producer knows them.
+const FIELD_LABELS: Record<string, string> = {
+  bpm: "BPM",
+  music_key: "Key",
+  title: "Title",
+  tags: "Tags",
+  handle: "Name",
+  youtube_description_template: "YouTube description template",
+  description: "YouTube description",
+  genre: "Genre",
+  email: "Email",
+  code: "Code",
+};
+
+/** A backend error body's `detail` as one line of text. FastAPI's 422s send
+ * a list of `{loc, msg}` objects, and rendering that list crashes React (a
+ * blank window), so every error becomes a string here. */
+function detailText(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const lines = detail.map((item) => {
+      if (typeof item === "string") return item;
+      const { loc, msg } = (item ?? {}) as { loc?: unknown[]; msg?: unknown };
+      const field = Array.isArray(loc)
+        ? [...loc].reverse().find((part) => typeof part === "string" && part !== "body")
+        : undefined;
+      const label = typeof field === "string" ? (FIELD_LABELS[field] ?? field) : null;
+      const text = typeof msg === "string" ? msg : "Invalid value";
+      return label ? `${label}: ${text}` : text;
+    });
+    if (lines.length) return lines.join("; ");
+  }
+  return fallback;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -72,12 +107,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...rest, headers: finalHeaders });
 
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail = res.statusText || "Something went wrong";
     try {
       const body = await res.json();
-      detail = body.detail ?? detail;
+      detail = detailText(body?.detail, detail);
     } catch {
-      // ignore
+      // Not JSON: keep the status text.
     }
     throw new ApiError(res.status, detail);
   }
