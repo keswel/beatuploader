@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Layout } from "@/components/layout";
 import { AuthGate } from "@/components/auth-gate";
 import { LandingPage } from "@/pages/landing";
@@ -22,10 +23,29 @@ export default function App() {
   return IS_DESKTOP ? <DesktopRoutes /> : <WebsiteRoutes />;
 }
 
+// Tab title per website page. Also the list of pages scripts/prerender.mjs
+// renders, so a new website page goes here as well as in the routes below.
+export const WEBSITE_PAGES: Record<string, string> = {
+  "/": "Beatuploader",
+  "/devlog": "Devlog · Beatuploader",
+  "/early-access": "Early access · Beatuploader",
+  "/privacy": "Privacy policy · Beatuploader",
+  "/terms": "Terms of use · Beatuploader",
+};
+
+function TitleOnNavigate() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = WEBSITE_PAGES[pathname] ?? WEBSITE_PAGES["/"];
+  }, [pathname]);
+  return null;
+}
+
 function WebsiteRoutes() {
   return (
     <>
       <ScrollOnNavigate />
+      <TitleOnNavigate />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/early-access" element={<EarlyAccessPage />} />

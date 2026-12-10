@@ -172,8 +172,9 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `components/site-chrome.tsx`. Don't mix it with the app's styles.
 - A new top-level app page needs a nav entry in `components/sidebar.tsx` (the
   icon rail).
-- A new website page goes in the route list in `scripts/prerender.mjs` and in
-  `public/sitemap.xml`, or crawlers won't see it.
+- A new website page goes in `WEBSITE_PAGES` in `App.tsx` (its title, and
+  the prerender's page list) and in `public/sitemap.xml`, or crawlers won't
+  see it.
 - The desktop app's home page is `/upload`. Link there (or to `/dashboard`
   for Overview), never to `/`.
 

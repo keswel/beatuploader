@@ -294,9 +294,11 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
     release.** `npm run build` prerenders each route to `dist/<route>.html`
     (`src/entry-server.tsx` + `scripts/prerender.mjs`, served by `cleanUrls`)
     so crawlers that don't run JavaScript can read it; the client then renders
-    over it. A new website route goes in `ROUTES` there and in
-    `public/sitemap.xml`. Code that runs at import must not touch `document`
-    or `window` on the website build.
+    over it. Each page gets its title from `WEBSITE_PAGES` in `App.tsx` (also
+    set on client navigation) and a canonical link to `www.beatuploader.app`;
+    the home page also gets `SoftwareApplication` JSON-LD. A new website page
+    goes in `WEBSITE_PAGES` and in `public/sitemap.xml`. Code that runs at
+    import must not touch `document` or `window` on the website build.
   - Desktop: `/upload` (home), `/dashboard`, `/platforms`, `/library`,
     `/settings`. No analytics. Hosted account UI is hidden.
 - **Beta simple mode:** `SHOW_UNFINISHED` (`false`) hides every control that

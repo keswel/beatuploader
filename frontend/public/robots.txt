@@ -4,4 +4,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://beatuploader.app/sitemap.xml
+Sitemap: https://www.beatuploader.app/sitemap.xml
