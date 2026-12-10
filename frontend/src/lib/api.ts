@@ -18,8 +18,8 @@ import type {
   UploadOut,
   User,
   YouTubeAccessOut,
-} from "./types";
-import { IS_DESKTOP } from "./target";
+} from "@/lib/types";
+import { IS_DESKTOP } from "@/lib/target";
 
 // Desktop: the local backend serves this bundle, so the API is same-origin.
 // Hosted dev fallback matches start-backend.ps1 (port 8001). In hosted prod,

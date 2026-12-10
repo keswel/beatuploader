@@ -1,4 +1,4 @@
-import { LegalLayout } from "./legal/layout";
+import { LegalLayout } from "@/pages/legal/layout";
 
 interface Entry {
   version: string;

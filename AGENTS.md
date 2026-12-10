@@ -134,6 +134,8 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   already does it.
 
 ### Frontend (`frontend/`)
+- Import from `src/` with the `@/` alias (`@/lib/api`), never a relative
+  path like `./api`.
 - `lib/api.ts` is the only module that talks to the backend. Keep
   `lib/types.ts` in sync with the Pydantic schemas by hand.
 - Use TanStack Query for server data, and `qc.invalidateQueries(...)` after
