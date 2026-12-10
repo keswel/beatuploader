@@ -100,6 +100,21 @@ class BeatStarsApiError(RuntimeError):
     """Any BeatStars HTTP/GraphQL failure. Message is safe to surface to users."""
 
 
+class BeatStarsUnreachable(BeatStarsApiError):
+    """BeatStars couldn't be reached or answered 5xx: nothing was refused, so
+    trying again later may work."""
+
+
+# A retry finishes the draft its earlier attempt made (BeatMetadata.draft_id).
+# When BeatStars refuses that draft, it may already be published, so making a
+# fresh one here could publish the beat twice.
+_DRAFT_REFUSED = (
+    "BeatStars refused the draft from this beat's last attempt: it may already "
+    "be published, or was deleted. Check your BeatStars studio, then upload "
+    "the beat again if it isn't there."
+)
+
+
 class _MfaRequired(Exception):
     """Internal signal: the password grant needs an SMS code to complete.
 
@@ -503,12 +518,12 @@ async def _graphql(
         try:
             resp = await client.post(f"{endpoint}?op={op}", json=payload, headers=headers)
         except httpx.HTTPError as exc:
-            transient = BeatStarsApiError(f"Couldn't reach BeatStars for {op}")
+            transient = BeatStarsUnreachable(f"Couldn't reach BeatStars for {op}")
             if not idempotent:
                 raise transient from exc
         else:
             if resp.status_code in _TRANSIENT_STATUSES:
-                transient = BeatStarsApiError(
+                transient = BeatStarsUnreachable(
                     f"BeatStars {op} is temporarily unavailable (HTTP {resp.status_code})"
                 )
             elif resp.status_code != 200:
@@ -526,14 +541,16 @@ async def _graphql(
                 # reasons are elsewhere in the payload. Log all of it locally.
                 log.warning("BeatStars %s errors: %s", op, json.dumps(errors)[:4000])
                 err = BeatStarsApiError(f"BeatStars {op} failed: {msg}")
-                if idempotent and msg in _TRANSIENT_GQL_ERRORS:
-                    transient = err
+                if msg in _TRANSIENT_GQL_ERRORS:
+                    transient = BeatStarsUnreachable(str(err))
+                    if not idempotent:
+                        raise transient
                 else:
                     raise err
         # Reached only on a transient failure.
         if attempt < attempts - 1:
             await asyncio.sleep(0.6 * (attempt + 1))
-    raise transient or BeatStarsApiError(f"BeatStars {op} failed")
+    raise transient or BeatStarsUnreachable(f"BeatStars {op} failed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -856,11 +873,29 @@ async def upload(
             _progress(0, "Creating the BeatStars draft")
             genres = await _resolve_genres(client, token, meta)
 
-            data = await _graphql(
-                client, token, STUDIO_GRAPHQL, "AddTrack", M_ADD_TRACK, {}
-            )
-            track_id = data["addTrack"]["id"]
+            if meta.draft_id:
+                track_id = meta.draft_id
+            else:
+                data = await _graphql(
+                    client, token, STUDIO_GRAPHQL, "AddTrack", M_ADD_TRACK, {}
+                )
+                track_id = data["addTrack"]["id"]
+                if meta.draft_cb:
+                    try:
+                        await meta.draft_cb(track_id)
+                    except Exception:  # noqa: BLE001 — the upload can still finish
+                        log.exception("Couldn't save the BeatStars draft id")
             _progress(5)
+
+            async def _on_track(op: str, query: str, variables: dict, **kw) -> dict:
+                try:
+                    return await _graphql(client, token, STUDIO_GRAPHQL, op, query, variables, **kw)
+                except BeatStarsUnreachable:
+                    raise
+                except BeatStarsApiError as exc:
+                    if meta.draft_id:
+                        raise BeatStarsApiError(_DRAFT_REFUSED) from exc
+                    raise
 
             tagged = meta.tagged_path
             master = meta.master_path
@@ -923,23 +958,20 @@ async def upload(
             _progress(80, "Attaching files to the track")
 
             if stream_asset:
-                await _graphql(
-                    client, token, STUDIO_GRAPHQL, "attachStream", M_ATTACH_STREAM,
-                    {"id": track_id, "assetId": stream_asset},
+                await _on_track(
+                    "attachStream", M_ATTACH_STREAM, {"id": track_id, "assetId": stream_asset}
                 )
             if main_asset:
-                await _graphql(
-                    client, token, STUDIO_GRAPHQL, "attachMainAudio", M_ATTACH_MAIN,
-                    {"id": track_id, "assetId": main_asset},
+                await _on_track(
+                    "attachMainAudio", M_ATTACH_MAIN, {"id": track_id, "assetId": main_asset}
                 )
             if stems_asset:
-                await _graphql(
-                    client, token, STUDIO_GRAPHQL, "attachStems", M_ATTACH_STEMS,
-                    {"id": track_id, "assetId": stems_asset},
+                await _on_track(
+                    "attachStems", M_ATTACH_STEMS, {"id": track_id, "assetId": stems_asset}
                 )
             if artwork_asset:
-                await _graphql(
-                    client, token, STUDIO_GRAPHQL, "trackFormAttachArtwork", M_ATTACH_ARTWORK,
+                await _on_track(
+                    "trackFormAttachArtwork", M_ATTACH_ARTWORK,
                     {"itemId": track_id, "assetId": artwork_asset},
                 )
             _progress(85, "Saving track details and licenses")
@@ -948,8 +980,8 @@ async def upload(
 
             contracts: list[dict] = []
             try:
-                cdata = await _graphql(
-                    client, token, STUDIO_GRAPHQL, "GetTrackFormContracts", Q_CONTRACTS,
+                cdata = await _on_track(
+                    "GetTrackFormContracts", Q_CONTRACTS,
                     {"itemId": track_id, "page": 0, "size": 50}, idempotent=True,
                 )
                 menu = (cdata.get("publishedContracts") or {}).get("content") or []
@@ -960,14 +992,10 @@ async def upload(
                 log.warning("Contract lookup failed (publishing with defaults): %s", exc)
 
             save_vars = {"id": track_id, "track": track_input, "contracts": contracts}
-            await _graphql(
-                client, token, STUDIO_GRAPHQL, "SaveTrackForm", M_SAVE_TRACK, save_vars
-            )
+            await _on_track("SaveTrackForm", M_SAVE_TRACK, save_vars)
             _progress(92, "Publishing")
 
-            pub = await _graphql(
-                client, token, STUDIO_GRAPHQL, "PublishTrackForm", M_PUBLISH_TRACK, save_vars
-            )
+            pub = await _on_track("PublishTrackForm", M_PUBLISH_TRACK, save_vars)
             published = pub.get("publishTrack") or {}
             public_url = published.get("url") or published.get("shareUrl")
             _progress(100, "Published")

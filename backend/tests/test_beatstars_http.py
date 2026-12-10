@@ -607,3 +607,67 @@ async def test_failed_upload_still_returns_rotated_session(tmp_path, monkeypatch
     with pytest.raises(bh.BeatStarsApiError, match="requires a genre") as info:
         await bh.upload(conn, file_path=tagged, meta=meta)
     assert info.value.session_data["refresh_token"] == "rotated-refresh"
+
+
+# ─── #55: a retry finishes the earlier attempt's draft, never a new track ────
+
+
+def _client_with(monkeypatch, handler) -> None:
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(bh, "_new_client", lambda: httpx.AsyncClient(transport=transport))
+    monkeypatch.setattr(bh, "_ASSET_POLL_INTERVAL_S", 0)
+
+
+async def test_a_new_draft_is_reported_before_any_file_goes_up(tmp_path, mock_client):
+    conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
+    reported: list[tuple[str, int]] = []
+
+    async def draft_cb(track_id: str) -> None:
+        reported.append((track_id, mock_client.calls.count("S3_PUT")))
+
+    meta.draft_cb = draft_cb
+    await bh.upload(conn, file_path=tagged, meta=meta)
+    assert reported == [("TK1", 0)]
+
+
+async def test_a_retry_reuses_the_draft_instead_of_adding_a_track(tmp_path, mock_client):
+    conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
+    meta.draft_id = "TK7"
+
+    await bh.upload(conn, file_path=tagged, meta=meta)
+
+    assert "AddTrack" not in mock_client.calls
+    assert mock_client.captured["attachStream"]["id"] == "TK7"
+    assert mock_client.captured["PublishTrackForm"]["id"] == "TK7"
+
+
+async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch):
+    inner = _make_handler([], {})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "s3-accelerate" not in str(request.url):
+            if json.loads(request.content).get("operationName") == "SaveTrackForm":
+                return httpx.Response(200, json={"errors": [{"message": "Track not editable"}]})
+        return inner(request)
+
+    _client_with(monkeypatch, handler)
+    conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
+    meta.draft_id = "TK7"
+    with pytest.raises(bh.BeatStarsApiError, match="may already be published"):
+        await bh.upload(conn, file_path=tagged, meta=meta)
+
+
+async def test_an_unreachable_beatstars_isnt_blamed_on_the_draft(tmp_path, monkeypatch):
+    inner = _make_handler([], {})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "s3-accelerate" not in str(request.url):
+            if json.loads(request.content).get("operationName") == "PublishTrackForm":
+                raise httpx.ConnectError("offline")
+        return inner(request)
+
+    _client_with(monkeypatch, handler)
+    conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
+    meta.draft_id = "TK7"
+    with pytest.raises(bh.BeatStarsUnreachable, match="Couldn't reach BeatStars"):
+        await bh.upload(conn, file_path=tagged, meta=meta)

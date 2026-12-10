@@ -201,3 +201,115 @@ async def test_files_are_kept_while_a_platform_still_needs_them(sm, monkeypatch,
     await jobs._process(job_id, user_id, UploadCreate.model_validate(PAYLOAD))
     assert not tagged.exists()
     assert artwork.exists()
+
+
+# ─── #54: two retries at once start one worker; #59: no removing a running job ─
+
+
+async def test_a_second_concurrent_retry_is_refused(client, db_session, db_engine, monkeypatch):
+    from fastapi import HTTPException
+    from sqlalchemy import update
+
+    started = []
+    monkeypatch.setattr(uploads_api, "start_job", lambda *args: started.append(args))
+    user_id, _ = await _register(client)
+    job = UploadJob(
+        user_id=user_id, filename="beat.mp3", status=UploadStatus.done, progress=100,
+        targets={"beatstars": BS_DONE, "youtube": YT_FAILED}, payload_json=PAYLOAD,
+    )
+    db_session.add(job)
+    await db_session.commit()
+    user = await db_session.get(User, user_id)
+
+    # Another request claims the job after this one read it, so this one's copy
+    # still says "done": only the conditional UPDATE can catch it.
+    other = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with other() as s:
+        await s.execute(
+            update(UploadJob).where(UploadJob.id == job.id).values(status=UploadStatus.queued)
+        )
+        await s.commit()
+
+    with pytest.raises(HTTPException) as err:
+        await uploads_api.retry_upload(job.id, user, db_session)
+    assert err.value.status_code == 409
+    assert started == []
+
+
+async def test_retry_refuses_a_queued_job(client, db_session, monkeypatch):
+    monkeypatch.setattr(uploads_api, "start_job", lambda *args: None)
+    user_id, headers = await _register(client)
+    job = UploadJob(
+        user_id=user_id, filename="beat.mp3", status=UploadStatus.queued,
+        targets={"youtube": {"status": "queued", "progress": 0}}, payload_json=PAYLOAD,
+    )
+    db_session.add(job)
+    await db_session.commit()
+
+    res = await client.post(f"/api/uploads/{job.id}/retry", headers=headers)
+    assert res.status_code == 409
+
+
+async def test_a_bad_stored_payload_leaves_the_job_retryable(client, db_session, monkeypatch):
+    monkeypatch.setattr(uploads_api, "start_job", lambda *args: None)
+    user_id, headers = await _register(client)
+    job = UploadJob(
+        user_id=user_id, filename="beat.mp3", status=UploadStatus.failed,
+        targets={"youtube": YT_FAILED}, payload_json={"filename": ""},  # invalid
+    )
+    db_session.add(job)
+    await db_session.commit()
+
+    res = await client.post(f"/api/uploads/{job.id}/retry", headers=headers)
+    assert res.status_code == 500
+    await db_session.refresh(job)
+    assert job.status == UploadStatus.failed  # not left queued with no worker
+    assert job.targets["youtube"] == YT_FAILED
+
+
+async def test_retry_keeps_the_platform_draft(client, db_session, monkeypatch):
+    monkeypatch.setattr(uploads_api, "start_job", lambda *args: None)
+    user_id, headers = await _register(client)
+    job = UploadJob(
+        user_id=user_id, filename="beat.mp3", status=UploadStatus.failed,
+        targets={"beatstars": {**YT_FAILED, "draft_id": "TK9"}}, payload_json=PAYLOAD,
+    )
+    db_session.add(job)
+    await db_session.commit()
+
+    res = await client.post(f"/api/uploads/{job.id}/retry", headers=headers)
+    assert res.json()["targets"]["beatstars"] == {
+        "status": "queued", "progress": 0, "draft_id": "TK9",
+    }
+
+
+@pytest.mark.parametrize("running", [UploadStatus.queued, UploadStatus.uploading])
+async def test_a_running_job_cant_be_removed(client, db_session, running):
+    user_id, headers = await _register(client)
+    job = UploadJob(user_id=user_id, filename="beat.mp3", status=running, targets={})
+    db_session.add(job)
+    await db_session.commit()
+
+    res = await client.delete(f"/api/uploads/{job.id}", headers=headers)
+    assert res.status_code == 409
+    assert await db_session.get(UploadJob, job.id) is not None
+
+
+async def test_remove_survives_a_file_windows_wont_delete(client, db_session, monkeypatch):
+    def locked(path):
+        raise PermissionError(32, "The process cannot access the file")
+
+    monkeypatch.setattr(uploads_api, "remove_upload", locked)
+    user_id, headers = await _register(client)
+    job = UploadJob(
+        user_id=user_id, filename="beat.mp3", status=UploadStatus.done, targets={},
+        tagged_storage_path="C:/storage/1/2/tagged/beat.mp3",
+    )
+    db_session.add(job)
+    await db_session.commit()
+    job_id = job.id
+
+    res = await client.delete(f"/api/uploads/{job_id}", headers=headers)
+    assert res.status_code == 204
+    db_session.expunge_all()
+    assert await db_session.get(UploadJob, job_id) is None

@@ -223,10 +223,16 @@ the tagged MP3.
    message. Either way a job where a platform already has the beat is a
    partial success.
 3. Each connector reports `progress_cb(pct, detail)`. The callback hops back
-   to the event loop and commits only when the percentage moves a whole point
+   to the event loop and writes only when the percentage moves a whole point
    or the detail line changes. `job.progress` averages all targets.
+   **Mid-upload writes (progress, a draft id, a rotated session) use their own
+   short-lived session and a targeted UPDATE**, never the job's session: a
+   failed write there would leave the job's session needing a rollback, its
+   final commit would fail, and a published beat would be recorded as failed.
 4. Any success creates a `Beat` (a retry updates the job's existing one);
-   returned session data is re-encrypted onto the connection. Once **every**
+   returned session data is re-encrypted onto the connection, after the
+   success/failure decision, so a failed save can't fail a published target.
+   Once **every**
    platform has the beat, the job's stored audio, stems and video are
    deleted (nothing will retry them); the cover art stays for the upload
    list. While any platform has failed, everything is kept.
@@ -242,7 +248,21 @@ the tagged MP3.
    /api/uploads/{id}/retry` resets failed targets to queued and leaves done
    ones (with their `external_id`/`public_url`) alone; the worker skips done
    targets, so a beat is never published twice, and a done BeatStars target
-   still fills `{beatstars_link}`. Nothing failed → 409.
+   still fills `{beatstars_link}`. Nothing failed → 409. The job is claimed
+   with one conditional UPDATE (`status NOT IN (queued, uploading)`), so of
+   two retries at once only one starts a worker; the stored payload is
+   validated before that, so a bad one can't leave the job queued.
+7. **Drafts are finished, not repeated.** A connector that makes a draft
+   first (BeatStars) reports its id through `meta.draft_cb` before any file
+   goes up; the job saves it on the target as `draft_id`, and every reset
+   (`keep_draft`) carries it, so a retry gets it back as `meta.draft_id` and
+   finishes that draft. A publish that went through without an answer is
+   therefore never repeated as a second track. If BeatStars refuses a reused
+   draft, the target fails with "check your BeatStars studio" rather than
+   making a new one.
+8. **A running job can't be removed** (409; the row hides Remove): its
+   platforms may still publish, leaving no record. Removing a finished one
+   skips files Windows won't delete.
 
 ## FL Studio render (desktop)
 

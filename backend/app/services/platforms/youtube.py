@@ -183,7 +183,12 @@ class YouTubeConnector(PlatformConnector):
         audio = meta.master_path or meta.tagged_path
         if audio is None:
             raise RuntimeError("YouTube needs the WAV or MP3 to make the video")
-        with tempfile.TemporaryDirectory(prefix="beatuploader-video-") as tmp:
+        with tempfile.TemporaryDirectory(
+            # Windows may still hold the new MP4 (antivirus scanning it) when
+            # this closes. A leftover temp folder is harmless; failing the
+            # finished upload would make Retry post the video twice.
+            prefix="beatuploader-video-", ignore_cleanup_errors=True
+        ) as tmp:
             if progress_cb is not None:
                 progress_cb(0, "Making the video")
             video = await asyncio.to_thread(

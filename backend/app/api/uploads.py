@@ -9,12 +9,12 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 
 from app.deps import CurrentUser, DbSession
 from app.models.upload import UploadJob, UploadStatus
 from app.schemas.upload import UploadCreate, UploadOut
-from app.services.jobs import _overall_progress, start_job
+from app.services.jobs import _overall_progress, keep_draft, start_job
 from app.services.storage import remove_upload, save_upload
 
 log = logging.getLogger(__name__)
@@ -189,6 +189,10 @@ async def get_artwork(upload_id: int, user: CurrentUser, db: DbSession):
     return FileResponse(path, media_type=mime or "image/jpeg")
 
 
+_RUNNING = (UploadStatus.queued, UploadStatus.uploading)
+_IN_PROGRESS = "Upload is already in progress"
+
+
 @router.post("/{upload_id}/retry", response_model=UploadOut)
 async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> UploadOut:
     """Re-run the platforms that failed, with the same files and metadata.
@@ -200,11 +204,8 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
     job = await db.get(UploadJob, upload_id)
     if job is None or job.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if job.status == UploadStatus.uploading:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Upload is already in progress",
-        )
+    if job.status in _RUNNING:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_IN_PROGRESS)
     if not job.payload_json:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -217,17 +218,8 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
             status_code=status.HTTP_409_CONFLICT,
             detail="Every platform already has this upload",
         )
-
-    # Reset only what's being retried; finished platforms keep their result.
-    for provider in failed:
-        targets[provider] = {"status": "queued", "progress": 0}
-    job.targets = targets
-    job.status = UploadStatus.queued
-    job.error = None
-    job.progress = _overall_progress(targets)
-    await db.commit()
-    await db.refresh(job)
-
+    # Before claiming the job: a bad payload must not leave it queued with no
+    # worker.
     try:
         payload = UploadCreate.model_validate(job.payload_json)
     except ValidationError as exc:
@@ -236,6 +228,27 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Stored payload is invalid",
         ) from exc
+
+    # Reset only what's being retried; finished platforms keep their result.
+    for provider in failed:
+        targets[provider] = keep_draft({"status": "queued", "progress": 0}, targets[provider])
+    # Claim the job in one conditional UPDATE: of two retries at once (a double
+    # click, Overview and Upload both), only one gets a row, so only one worker
+    # starts and the beat can't be published twice.
+    claimed = await db.execute(
+        update(UploadJob)
+        .where(UploadJob.id == job.id, UploadJob.status.not_in(_RUNNING))
+        .values(
+            status=UploadStatus.queued,
+            targets=targets,
+            error=None,
+            progress=_overall_progress(targets),
+        )
+    )
+    await db.commit()
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_IN_PROGRESS)
+    await db.refresh(job)
 
     start_job(job.id, user.id, payload)
     return _serialize(job)
@@ -246,8 +259,19 @@ async def delete_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Non
     job = await db.get(UploadJob, upload_id)
     if job is None or job.user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    # Clean up every file the job owns — not just the master.
+    # Its worker still uses the row and the files, and a platform may publish
+    # the beat anyway, leaving no record of it here.
+    if job.status in _RUNNING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This upload is still running. Remove it once it's finished.",
+        )
     for path in job.stored_paths():
-        remove_upload(path)
+        try:
+            remove_upload(path)
+        except OSError:
+            # Windows keeps a file open elsewhere (antivirus, a player) from
+            # being deleted. Drop the job anyway; only the stray file is left.
+            log.warning("Couldn't delete a stored file of job %s", upload_id)
     await db.delete(job)
     await db.commit()

@@ -101,6 +101,15 @@ def _target_error(exc: Exception) -> str:
 _NO_FILES = "No audio files attached. Upload the beat again."
 
 
+def keep_draft(new: dict, old: dict | None) -> dict:
+    """``new`` plus ``old``'s draft_id, if any (see BeatMetadata.draft_id).
+    Every reset of an unfinished target goes through this, so a retry finishes
+    the platform's draft instead of making another."""
+    if old and old.get("draft_id"):
+        new["draft_id"] = old["draft_id"]
+    return new
+
+
 def _fail_unfinished(job: UploadJob, error: str) -> None:
     """End a job no worker will finish: every target still queued or
     uploading becomes failed, so the Upload list offers Retry, and Retry
@@ -109,7 +118,9 @@ def _fail_unfinished(job: UploadJob, error: str) -> None:
     targets = dict(job.targets or {})
     for provider, target in targets.items():
         if (target or {}).get("status") not in ("done", "failed"):
-            targets[provider] = {"status": "failed", "progress": 0, "error": error}
+            targets[provider] = keep_draft(
+                {"status": "failed", "progress": 0, "error": error}, target
+            )
     job.targets = targets
     job.progress = _overall_progress(targets)
     if any((t or {}).get("status") == "done" for t in targets.values()):
@@ -263,16 +274,15 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 )
             )
             if connection is None:
-                targets[provider_str] = {
-                    "status": "failed",
-                    "progress": 0,
-                    "error": "Platform not connected",
-                }
+                targets[provider_str] = keep_draft(
+                    {"status": "failed", "progress": 0, "error": "Platform not connected"},
+                    previous,
+                )
                 platform_statuses[provider_str] = BeatPlatformStatus.failed
                 any_failed = True
                 continue
 
-            targets[provider_str] = {"status": "uploading", "progress": 0}
+            targets[provider_str] = keep_draft({"status": "uploading", "progress": 0}, previous)
             job.targets = dict(targets)
             await db.commit()
 
@@ -286,20 +296,32 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 else None
             )
 
-            # Connectors call this from a worker thread; it hops back to the
-            # loop to commit, so the polling UI sees the bar move.
             loop = asyncio.get_running_loop()
             last: dict = {"pct": 0, "detail": None}
-            # One AsyncSession can't run two commits at once. Async connectors
-            # (BeatStars HTTP) report from the loop itself, so updates can
-            # overlap: serialize them, and drain them before the job's own
-            # commits below.
-            commit_lock = asyncio.Lock()
+            write_lock = asyncio.Lock()
             pending: list = []
 
+            async def _write_live() -> None:
+                # Mid-upload writes (progress, the draft id) use their own
+                # session and a targeted UPDATE: a failed write must never
+                # leave the job's session needing a rollback, or the final
+                # commit fails and a published beat is recorded as failed.
+                async with write_lock:
+                    snapshot = dict(targets)
+                    try:
+                        async with AsyncSessionLocal() as s:
+                            await s.execute(
+                                update(UploadJob)
+                                .where(UploadJob.id == job_id)
+                                .values(targets=snapshot, progress=_overall_progress(snapshot))
+                            )
+                            await s.commit()
+                    except Exception:
+                        log.exception("Couldn't save progress for job %s", job_id)
+
             def _on_progress(pct: int, detail: str | None = None, p=provider_str) -> None:
-                # Throttle: connectors may report every chunk, so only commit
-                # when the bar moves a whole point or the status line changes.
+                # Connectors call this from a worker thread or the loop; only
+                # write when the bar moves a whole point or the line changes.
                 moved = pct > last["pct"]
                 changed = detail is not None and detail != last["detail"]
                 if not (moved or changed):
@@ -309,22 +331,22 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     last["detail"] = detail
 
                 async def _update() -> None:
-                    snapshot = dict(job.targets or {})
-                    current = dict(snapshot.get(p) or {})
+                    current = dict(targets.get(p) or {})
                     current["progress"] = last["pct"]
                     if last["detail"] is not None:
                         current["detail"] = last["detail"]
                     current.setdefault("status", "uploading")
-                    snapshot[p] = current
-                    job.targets = snapshot
-                    job.progress = _overall_progress(snapshot)
-                    async with commit_lock:
-                        try:
-                            await db.commit()
-                        except Exception:
-                            log.exception("progress commit failed for job %s", job_id)
+                    targets[p] = current
+                    await _write_live()
 
                 pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
+
+            async def _save_draft(draft_id: str, p=provider_str) -> None:
+                targets[p] = {**(targets.get(p) or {}), "draft_id": draft_id}
+                await _write_live()
+
+            meta.draft_id = previous.get("draft_id")
+            meta.draft_cb = _save_draft
 
             async def _save_session(session_data: dict, connection_id=connection.id) -> None:
                 # Its own session and a targeted UPDATE: this lands mid-upload,
@@ -344,6 +366,9 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     )
                     await s.commit()
 
+            # The session the connector ended with: BeatStars rotates its refresh
+            # token, and a failed upload attaches it to the error.
+            ended_with: dict | None = None
             try:
                 try:
                     handle = await connector.upload(
@@ -357,6 +382,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     await asyncio.gather(
                         *(asyncio.wrap_future(f) for f in pending), return_exceptions=True
                     )
+                ended_with = handle.session_data
                 targets[provider_str] = {
                     "status": "done",
                     "progress": 100,
@@ -368,19 +394,6 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 any_succeeded = True
                 if provider == PlatformProvider.beatstars and handle.public_url:
                     beatstars_url = handle.public_url
-
-                # Save the session the connector ended with. BeatStars rotates
-                # its refresh token, and the next upload needs the latest one.
-                if handle.session_data is not None:
-                    from app.security import encrypt_token
-                    from app.services.platforms._browser import (
-                        serialize_storage_state,
-                    )
-
-                    connection.session_data_encrypted = encrypt_token(
-                        serialize_storage_state(handle.session_data)
-                    )
-                    await db.commit()
             except Exception as exc:  # noqa: BLE001
                 log.exception("Upload to %s failed for job %s", provider, job_id)
                 if isinstance(exc, PlatformSessionExpired):
@@ -388,24 +401,22 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     # reconnect, instead of every upload failing the same way.
                     connection.status = PlatformStatus.error
                     connection.last_error = str(exc)[:500]
-                # A connector may attach a refreshed session to the error
-                # (BeatStars rotates refresh tokens); save it so the next upload
-                # works.
-                failed_session = getattr(exc, "session_data", None)
-                if failed_session is not None and not isinstance(exc, PlatformSessionExpired):
-                    from app.security import encrypt_token
-                    from app.services.platforms._browser import serialize_storage_state
-
-                    connection.session_data_encrypted = encrypt_token(
-                        serialize_storage_state(failed_session)
-                    )
-                targets[provider_str] = {
-                    "status": "failed",
-                    "progress": 0,
-                    "error": _target_error(exc),
-                }
+                else:
+                    ended_with = getattr(exc, "session_data", None)
+                targets[provider_str] = keep_draft(
+                    {"status": "failed", "progress": 0, "error": _target_error(exc)},
+                    targets.get(provider_str),
+                )
                 platform_statuses[provider_str] = BeatPlatformStatus.failed
                 any_failed = True
+
+            # Outside the try above: failing to save the session mustn't turn a
+            # published beat into a failed target that Retry publishes again.
+            if ended_with is not None:
+                try:
+                    await _save_session(ended_with)
+                except Exception:
+                    log.exception("Couldn't save the %s session for job %s", provider, job_id)
 
             job.targets = dict(targets)
             job.progress = _overall_progress(targets)
