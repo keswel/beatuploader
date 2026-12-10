@@ -1,4 +1,3 @@
-import base64
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -72,7 +71,3 @@ def decrypt_token(value: str) -> str:
             "Couldn't decrypt stored credential — TOKEN_ENCRYPTION_KEY may "
             "have rotated. Reconnect the platform."
         ) from exc
-
-
-# silence unused-import on Python without base64 use after refactor
-_ = base64

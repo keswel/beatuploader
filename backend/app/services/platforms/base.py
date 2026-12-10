@@ -55,7 +55,6 @@ class PlatformSessionExpired(Exception):
 
 class AuthMethod(str, enum.Enum):
     oauth = "oauth"
-    api_key = "api_key"
     headless = "headless"  # username/password via browser automation
 
 
@@ -125,12 +124,12 @@ class PlatformConnector(ABC):
         return True
 
     @abstractmethod
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
         """Begin connection flow. For OAuth: return authorize URL + state."""
 
     @abstractmethod
     async def complete_authorize(
-        self, *, code: str, state: str, redirect_uri: str
+        self, *, code: str, state: str
     ) -> dict:
         """Exchange code for tokens. Returns dict to persist on PlatformConnection."""
 

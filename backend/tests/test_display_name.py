@@ -21,7 +21,7 @@ async def _user(db, handle: str = LOCAL_USER_HANDLE) -> User:
 
 async def _connect(db, user: User, label: str) -> None:
     await platforms._persist_beatstars_connection(
-        db=db, user_id=user.id, password_enc=None, session_enc="s", label=label
+        db=db, user_id=user.id, session_enc="s", label=label
     )
     await db.refresh(user)
 

@@ -811,19 +811,16 @@ def _build_contracts(track_id: str, meta: BeatMetadata, menu: list[dict]) -> lis
 
 async def connect_with_credentials(
     *, username: str, password: str, sms_handler: SmsHandler | None = None
-) -> tuple[str | None, str, str]:
-    """Validate creds via the HTTP login. Returns (None, session_enc, label).
-
-    Same return contract as the Playwright connect_with_credentials so the API
-    layer is transport-agnostic — but the password slot is always None: only
-    the session tokens are kept; the password is discarded after login.
-    ``sms_handler`` relays a 2FA challenge if one fires.
+) -> tuple[str, str]:
+    """Validate creds via the HTTP login. Returns (session_enc, label); the
+    password is discarded after login. ``sms_handler`` relays a 2FA challenge
+    if one fires.
     """
     from app.security import encrypt_token
 
     session = await login(username, password, sms_handler=sms_handler)
     label = session.get("account_label") or username
-    return (None, encrypt_token(json.dumps(session)), label)
+    return encrypt_token(json.dumps(session)), label
 
 
 async def upload(

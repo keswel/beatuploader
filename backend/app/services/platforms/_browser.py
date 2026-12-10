@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, TypeVar
+from typing import Any
 
 try:
     from playwright.sync_api import Browser, BrowserContext, sync_playwright
@@ -28,8 +28,6 @@ _USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/131.0.0.0 Safari/537.36"
 )
-
-T = TypeVar("T")
 
 
 @contextmanager
@@ -88,12 +86,6 @@ def browser_session(
                 context.close()
         finally:
             browser.close()
-
-
-def run_in_browser(fn: Callable[[BrowserContext], T], **kwargs: Any) -> T:
-    """Convenience: run a function inside a browser_session and return its result."""
-    with browser_session(**kwargs) as (_, ctx):
-        return fn(ctx)
 
 
 def serialize_storage_state(state: dict[str, Any]) -> str:

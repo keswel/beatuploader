@@ -29,7 +29,6 @@ _CANCEL_SENTINEL = object()
 class BeatStarsChallenge:
     id: str
     user_id: int
-    username: str
     created_at: datetime
     code_queue: queue.Queue[Any] = field(default_factory=lambda: queue.Queue(maxsize=1))
     sms_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -45,11 +44,10 @@ _challenges: dict[str, BeatStarsChallenge] = {}
 _lock = threading.Lock()
 
 
-def create_challenge(*, user_id: int, username: str) -> BeatStarsChallenge:
+def create_challenge(*, user_id: int) -> BeatStarsChallenge:
     challenge = BeatStarsChallenge(
         id=secrets.token_urlsafe(16),
         user_id=user_id,
-        username=username,
         created_at=datetime.now(UTC),
     )
     with _lock:

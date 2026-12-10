@@ -55,7 +55,7 @@ class YouTubeConnector(PlatformConnector):
     def is_configured(self) -> bool:
         return bool(get_settings().youtube_client_id)
 
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
         settings = get_settings()
         if not settings.youtube_client_id:
             raise RuntimeError(
@@ -63,7 +63,6 @@ class YouTubeConnector(PlatformConnector):
             )
         state = make_state(user_id)
         # Always use OUR callback URL — Google must match the one registered in console.
-        # The redirect_uri argument is ignored for OAuth providers; we control the URL.
         params = {
             "client_id": settings.youtube_client_id,
             "redirect_uri": _callback_url(),
@@ -79,7 +78,7 @@ class YouTubeConnector(PlatformConnector):
         return OAuthRedirect(authorize_url=authorize_url, state=state)
 
     async def complete_authorize(
-        self, *, code: str, state: str, redirect_uri: str
+        self, *, code: str, state: str
     ) -> dict[str, Any]:
         import httpx
 

@@ -100,7 +100,7 @@ class SoundCloudConnector(PlatformConnector):
     def is_configured(self) -> bool:
         return bool(get_settings().soundcloud_client_id)
 
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
         settings = get_settings()
         if not settings.soundcloud_client_id:
             raise RuntimeError(
@@ -124,7 +124,7 @@ class SoundCloudConnector(PlatformConnector):
         )
 
     async def complete_authorize(
-        self, *, code: str, state: str, redirect_uri: str
+        self, *, code: str, state: str
     ) -> dict[str, Any]:
         settings = get_settings()
         _user_id, code_verifier = verify_state(state)

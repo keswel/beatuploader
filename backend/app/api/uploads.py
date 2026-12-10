@@ -6,7 +6,7 @@ import mimetypes
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import desc, select
@@ -256,7 +256,3 @@ async def delete_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Non
         remove_upload(path)
     await db.delete(job)
     await db.commit()
-
-
-# Keep dependency reference to silence unused warning
-_ = Depends

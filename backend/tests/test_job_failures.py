@@ -34,10 +34,10 @@ class _Connector(PlatformConnector):
         self.provider = provider
         self.descriptions: list[str | None] = []
 
-    async def start_authorize(self, *, user_id, redirect_uri):  # pragma: no cover
+    async def start_authorize(self, *, user_id):  # pragma: no cover
         raise NotImplementedError
 
-    async def complete_authorize(self, *, code, state, redirect_uri):  # pragma: no cover
+    async def complete_authorize(self, *, code, state):  # pragma: no cover
         raise NotImplementedError
 
     async def disconnect(self, connection):  # pragma: no cover

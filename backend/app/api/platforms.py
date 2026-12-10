@@ -122,10 +122,7 @@ async def start_connect(provider: PlatformProvider, user: CurrentUser) -> dict:
     """Begin OAuth flow. Frontend redirects user to authorize_url."""
     connector = get_connector(provider)
     try:
-        redirect = await connector.start_authorize(
-            user_id=user.id,
-            redirect_uri="",  # connectors compute their own callback URL from settings
-        )
+        redirect = await connector.start_authorize(user_id=user.id)
     # NotImplementedError is a RuntimeError, so it has to be caught first.
     except NotImplementedError as exc:
         raise HTTPException(
@@ -290,7 +287,7 @@ async def oauth_callback(
         return fail("invalid_state")
 
     try:
-        token_data = await connector.complete_authorize(code=code, state=state, redirect_uri="")
+        token_data = await connector.complete_authorize(code=code, state=state)
     except Exception:
         log.exception("%s OAuth complete_authorize failed", connector.display_name)
         return fail("exchange_failed")
@@ -309,16 +306,16 @@ async def oauth_callback(
 
 
 async def _persist_beatstars_connection(
-    *, db, user_id: int, password_enc: str | None, session_enc: str, label: str
+    *, db, user_id: int, session_enc: str, label: str
 ) -> None:
     await _upsert_connection(
         db,
         user_id=user_id,
         provider=PlatformProvider.beatstars,
         account_label=label,
-        # Always None: the BeatStars password is never stored. Writing it
-        # clears anything an older version left here.
-        access_token_encrypted=password_enc,
+        # The BeatStars password is never stored. Writing None clears one an
+        # older version left here.
+        access_token_encrypted=None,
         session_data_encrypted=session_enc,
     )
     if get_settings().local_mode:
@@ -355,7 +352,7 @@ async def beatstars_credentials(
     session is parked server-side waiting for the code. Follow up with
     POST /beatstars/sms to submit it.
     """
-    challenge = create_bs_challenge(user_id=user.id, username=payload.username)
+    challenge = create_bs_challenge(user_id=user.id)
     loop = asyncio.get_running_loop()
 
     def on_sms_detected(hint: str | None) -> None:
@@ -404,24 +401,12 @@ async def beatstars_credentials(
         sms_wait.cancel()
         remove_bs_challenge(challenge.id)
         try:
-            password_enc, session_enc, label = worker_task.result()
+            session_enc, label = worker_task.result()
         except (RuntimeError, SmsCancelled) as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
-        except Exception as exc:
-            # Belt-and-suspenders: log.exception sometimes gets filtered/dropped
-            # by the host's log pipeline on free tiers. Emit a guaranteed
-            # stdout line + traceback so the failure cause surfaces regardless.
-            import sys
-            import traceback
-            print(
-                f"[beatstars-credentials] worker failed: {type(exc).__name__}: {exc}",
-                file=sys.stdout,
-                flush=True,
-            )
-            traceback.print_exc(file=sys.stdout)
-            sys.stdout.flush()
+        except Exception:
             log.exception("BeatStars credentials login failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -431,8 +416,7 @@ async def beatstars_credentials(
         await _persist_beatstars_connection(
             db=db,
             user_id=user.id,
-            password_enc=password_enc,
-            session_enc=session_enc,
+                session_enc=session_enc,
             label=label,
         )
         return {"status": "connected", "account_label": label}
@@ -489,7 +473,7 @@ async def beatstars_sms_submit(
 
     worker_task = challenge.worker_task
     try:
-        password_enc, session_enc, label = await worker_task
+        session_enc, label = await worker_task
     except (RuntimeError, SmsCancelled) as exc:
         remove_bs_challenge(challenge.id)
         raise HTTPException(
@@ -506,7 +490,6 @@ async def beatstars_sms_submit(
     await _persist_beatstars_connection(
         db=db,
         user_id=user.id,
-        password_enc=password_enc,
         session_enc=session_enc,
         label=label,
     )

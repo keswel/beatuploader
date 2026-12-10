@@ -1082,12 +1082,12 @@ class BeatStarsConnector(PlatformConnector):
     method = AuthMethod.headless
     display_name = "BeatStars"
 
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
         raise NotImplementedError(
             "BeatStars uses username/password — POST /api/platforms/beatstars/credentials"
         )
 
-    async def complete_authorize(self, *, code: str, state: str, redirect_uri: str) -> dict:
+    async def complete_authorize(self, *, code: str, state: str) -> dict:
         raise NotImplementedError("BeatStars uses username/password, not OAuth")
 
     async def disconnect(self, connection: PlatformConnection) -> None:
@@ -1166,16 +1166,12 @@ async def connect_with_credentials(
     username: str,
     password: str,
     sms_handler: SmsHandler | None = None,
-) -> tuple[str | None, str, str]:
-    """Validate credentials by logging in. Returns (None, encrypted_session, label).
+) -> tuple[str, str]:
+    """Validate credentials by logging in. Returns (encrypted_session, label);
+    the password is never stored, on either transport.
 
-    The first slot is always None: the password is never stored, on either
-    transport.
-
-    If ``sms_handler`` is provided and BeatStars challenges us with 2FA, the
-    handler bridges the code between the API endpoint and this login thread.
-    (SMS only applies to the Playwright path; the HTTP password grant doesn't
-    trigger it, so ``sms_handler`` is ignored there.)
+    If BeatStars asks for an SMS code, ``sms_handler`` relays it between the
+    API endpoint and the login.
     """
     from app.config import get_settings
 
@@ -1191,7 +1187,6 @@ async def connect_with_credentials(
         username=username, password=password, sms_handler=sms_handler
     )
     return (
-        None,
         encrypt_token(serialize_storage_state(result.storage_state)),
         result.account_label or username,
     )

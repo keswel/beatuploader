@@ -186,11 +186,8 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
         tagged_path = Path(job.tagged_storage_path) if job.tagged_storage_path else None
         stems_path = Path(job.stems_storage_path) if job.stems_storage_path else None
 
+        # Never None: a job with none of these files ended above.
         primary_path = master_path or tagged_path or stems_path
-        if primary_path is None:
-            _fail_unfinished(job, _NO_FILES)
-            await db.commit()
-            return
 
         artwork_path = (
             Path(job.artwork_storage_path) if job.artwork_storage_path else None
@@ -419,11 +416,9 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
 
         # Final status — make sure latest target snapshot is persisted
         job.targets = dict(targets)
-        if any_succeeded and not any_failed:
+        if any_succeeded:
+            # A partial success is still done; Retry re-runs only what failed.
             job.status = UploadStatus.done
-            job.progress = 100
-        elif any_succeeded:
-            job.status = UploadStatus.done  # partial success — still done overall
             job.progress = 100
         else:
             job.status = UploadStatus.failed
