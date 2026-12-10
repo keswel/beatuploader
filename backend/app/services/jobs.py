@@ -220,7 +220,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             user = await db.get(User, user_id)
             description_template = user.youtube_description_template if user else None
 
-        # Snapshot targets — we'll mutate this and write back
+        # A copy: the JSON column is only saved when reassigned.
         targets: dict = dict(job.targets or {})
         any_succeeded = False
         any_failed = False
@@ -228,7 +228,6 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
         first_public_url: str | None = None
         beatstars_url: str | None = None
 
-        # Sort: BeatStars before YouTube so its URL can fill {beatstars_link}.
         ordered_providers = sorted(targets.keys(), key=_target_sort_key)
         for provider_str in ordered_providers:
             provider = PlatformProvider(provider_str)
@@ -256,7 +255,6 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 any_failed = True
                 continue
 
-            # Find the user's connection for this provider
             connection = await db.scalar(
                 select(PlatformConnection).where(
                     PlatformConnection.user_id == user_id,
@@ -288,14 +286,13 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 else None
             )
 
-            # Per-target progress callback. The connector calls this from a
-            # worker thread; we hop back to the asyncio loop to flush the
-            # progress to the DB so the polling client can see it advance.
+            # Connectors call this from a worker thread; it hops back to the
+            # loop to commit, so the polling UI sees the bar move.
             loop = asyncio.get_running_loop()
             last: dict = {"pct": 0, "detail": None}
             # One AsyncSession can't run two commits at once. Async connectors
-            # (BeatStars HTTP) report progress from the loop itself, so updates
-            # can overlap — serialize them, and drain them before the job's own
+            # (BeatStars HTTP) report from the loop itself, so updates can
+            # overlap: serialize them, and drain them before the job's own
             # commits below.
             commit_lock = asyncio.Lock()
             pending: list = []
@@ -372,9 +369,8 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 if provider == PlatformProvider.beatstars and handle.public_url:
                     beatstars_url = handle.public_url
 
-                # Persist any fresh session/cookie state the connector captured
-                # (BeatStars rotates cookies; keeping them current means next
-                # upload skips re-login and the onboarding carousel).
+                # Save the session the connector ended with. BeatStars rotates
+                # its refresh token, and the next upload needs the latest one.
                 if handle.session_data is not None:
                     from app.security import encrypt_token
                     from app.services.platforms._browser import (
@@ -392,8 +388,9 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     # reconnect, instead of every upload failing the same way.
                     connection.status = PlatformStatus.error
                     connection.last_error = str(exc)[:500]
-                # Connectors may attach a refreshed session to the error (BeatStars
-                # rotates refresh tokens) — persist it so the next upload works.
+                # A connector may attach a refreshed session to the error
+                # (BeatStars rotates refresh tokens); save it so the next upload
+                # works.
                 failed_session = getattr(exc, "session_data", None)
                 if failed_session is not None and not isinstance(exc, PlatformSessionExpired):
                     from app.security import encrypt_token
@@ -414,7 +411,6 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
             job.progress = _overall_progress(targets)
             await db.commit()
 
-        # Final status — make sure latest target snapshot is persisted
         job.targets = dict(targets)
         if any_succeeded:
             # A partial success is still done; Retry re-runs only what failed.
@@ -438,8 +434,8 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     continue
                 setattr(job, column, None)
 
-        # Create a Beat record so it shows in Library. A retry updates the one
-        # the first run made instead of adding the beat to the Library twice.
+        # A retry updates the Beat the first run made, so the Library doesn't
+        # list the beat twice.
         existing_beat = await db.get(Beat, job.beat_id) if job.beat_id else None
         if existing_beat is not None:
             existing_beat.platform_statuses = dict(platform_statuses)

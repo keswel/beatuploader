@@ -1,14 +1,12 @@
-"""In-memory store for in-flight headless-login challenges that need user input.
+"""In-memory store for in-flight logins waiting on user input (BeatStars SMS codes).
 
-When BeatStars (or any future headless provider) blocks our login on an SMS code
-or similar interactive step, the worker thread holding the live Playwright
-session parks on `code_queue.get()` while the API endpoint returns a
-`challenge_id` to the frontend. The frontend then POSTs the code, which is put
-on the queue, unblocking the worker so it can submit the code and finish the
-login.
+When BeatStars asks for an SMS code, the login blocks on `code_queue.get()` in
+a worker thread while the API endpoint returns a `challenge_id` to the
+frontend. The frontend POSTs the code, which goes on the queue and lets the
+login finish.
 
-Thread-safe by design — the queue is the handoff between the asyncio side and
-the Playwright thread. Challenges expire after `_TTL` to avoid leaking browsers.
+The queue is the thread-safe handoff between the asyncio side and the waiting
+thread. Challenges expire after `_TTL` so abandoned logins don't pile up.
 """
 
 from __future__ import annotations

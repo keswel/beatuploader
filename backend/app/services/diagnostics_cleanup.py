@@ -1,12 +1,8 @@
 """Prune old BeatStars diagnostic dumps so they don't fill the disk.
 
-`./storage/diagnostics/` accumulates a screenshot + HTML pair on every BeatStars
-failure (selector drift, SMS challenge, bad creds). On a busy day that's tens
-of MB; over months, gigabytes. We delete files older than `MAX_AGE_DAYS` at
-app startup — cheap, no scheduler needed.
-
-If you wanted continuous pruning between restarts, wrap _prune in an asyncio
-task that sleeps 24h and loops. For our restart cadence, once-at-boot is fine.
+`storage/diagnostics/` gets a screenshot and HTML pair on every BeatStars
+browser failure: tens of MB on a busy day, gigabytes over months. Files older
+than `MAX_AGE_DAYS` are deleted at startup, which is often enough.
 """
 
 from __future__ import annotations
@@ -38,8 +34,7 @@ def prune_diagnostics() -> None:
                 path.unlink()
                 deleted += 1
         except OSError:
-            # File gone between iterdir and stat/unlink (concurrent worker, etc.)
-            # — not worth crashing startup over.
+            # Gone or locked meanwhile; not worth failing startup over.
             continue
     if deleted:
         log.info("diagnostics cleanup: removed %d files older than %d days",

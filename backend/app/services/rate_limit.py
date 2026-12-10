@@ -1,18 +1,11 @@
-"""Tiny in-memory sliding-window rate limiter.
+"""In-memory sliding-window rate limiter.
 
-Suitable for single-process MVP. For multi-worker or multi-instance deploys,
-swap for a Redis-backed limiter (slowapi + limits) — the in-memory dict here
-isn't shared across processes, so each worker enforces the limit independently.
+The counts live in one process. With several workers or instances each one
+enforces the limit on its own; that needs a shared (e.g. Redis) limiter.
 
-Each `RateLimiter` keeps a deque of hit timestamps per key. On every check it
-drops timestamps older than `window_seconds` and refuses the request if the
-remaining count is at or above `max_requests`. O(window-bound) per call;
-fine at the request volumes a hosted auth endpoint sees.
-
-Memory: the per-key deque is bounded by `max_requests`. We don't periodically
-prune unused keys; under sustained abuse the dict grows with unique IPs. The
-abuse cap is the limit itself — if you're getting hammered to OOM, you have a
-bigger problem than this limiter and should put a real WAF in front.
+Each key's deque holds at most `max_requests` timestamps. Unused keys are
+never pruned, so under sustained abuse the dict grows with unique IPs; at
+that point the fix is a WAF in front, not this limiter.
 """
 
 from __future__ import annotations
@@ -54,15 +47,16 @@ class RateLimiter:
 def _client_ip(request: Request) -> str:
     """Best-effort client IP.
 
-    Hosted, the API sits behind Cloudflare (then Render), and every route to it
-    goes through Cloudflare, which sets CF-Connecting-IP to the address that
-    connected to it and overwrites any value the client sent. request.client
-    can't be used there: uvicorn runs with --forwarded-allow-ips '*', so it
-    holds the leftmost X-Forwarded-For entry, which the client chooses, and a
-    random value per request would get a fresh quota every time.
+    Hosted, every request reaches the service through Render's own Cloudflare
+    edge (our DNS records are DNS-only, so it isn't our Cloudflare proxy).
+    Cloudflare sets CF-Connecting-IP to the connecting address and rejects a
+    client-sent one. request.client can't be used there: uvicorn runs with
+    --forwarded-allow-ips '*', so it holds the leftmost X-Forwarded-For entry,
+    which the client chooses, and a new value per request would get a fresh
+    quota every time.
 
     Local mode has no Cloudflare in front, so the header is ignored there.
-    Fallback handles tests where client is None."""
+    "anonymous" covers tests where request.client is None."""
     if not get_settings().local_mode:
         cf_ip = request.headers.get("cf-connecting-ip", "").strip()
         if cf_ip:
@@ -90,31 +84,30 @@ def limit_dependency(limiter: RateLimiter):
 
 
 # ─── Limiter instances ──────────────────────────────────────────────────────
-# Tune these conservatively. Honest users should never hit them; an attacker
-# trying to brute-force a password should. Numbers below allow normal retry
-# flows (mistyped password) but block credential stuffing.
+# Honest users should never hit these; a brute-force attempt should. They
+# allow a few mistyped passwords but block credential stuffing.
 
-# Auth: login is the highest-value brute-force target.
+# Login is the highest-value brute-force target.
 login_limiter = RateLimiter(max_requests=10, window_seconds=60, name="login")
 register_limiter = RateLimiter(max_requests=5, window_seconds=60, name="register")
 password_change_limiter = RateLimiter(
     max_requests=5, window_seconds=60, name="password_change"
 )
-# Password reset request — tight because each call queues an outbound email and
-# is unauthenticated. Cap prevents using us as an email-bomb relay.
+# Unauthenticated and each call sends an email: tight, so we can't be used to
+# email-bomb someone.
 password_reset_request_limiter = RateLimiter(
     max_requests=3, window_seconds=300, name="password_reset_request"
 )
-# Reset confirm — looser because legitimate users may mistype a new password
-# before getting it past the complexity check.
+# Looser: a user may need a few tries to get a new password past the
+# complexity check.
 password_reset_confirm_limiter = RateLimiter(
     max_requests=10, window_seconds=300, name="password_reset_confirm"
 )
 google_start_limiter = RateLimiter(
     max_requests=20, window_seconds=60, name="google_start"
 )
-# Email-verification resends: a determined attacker hitting /resend-verification
-# is trying to use us as a mail relay against a single recipient. Tight cap.
+# Each resend sends an email; tight, so we can't be used to mail-bomb one
+# recipient.
 email_verify_resend_limiter = RateLimiter(
     max_requests=3, window_seconds=300, name="email_verify_resend"
 )
@@ -129,8 +122,8 @@ youtube_access_limiter = RateLimiter(
     max_requests=5, window_seconds=300, name="youtube_access"
 )
 
-# BeatStars: each call spins up a real Playwright browser — much tighter cap
-# both to prevent abuse and to keep the box from OOMing.
+# BeatStars: each call logs in to BeatStars (in a real browser on the
+# Playwright fallback) and may make it send an SMS code, which it caps per day.
 beatstars_credentials_limiter = RateLimiter(
     max_requests=3, window_seconds=60, name="beatstars_credentials"
 )

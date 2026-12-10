@@ -1,12 +1,9 @@
-"""Email verification token issuance and verification.
+"""Email verification tokens.
 
-Same shape as password_reset.py: short-lived JWT with purpose="email_verify",
-subject=user_id, and `iat`. Unlike reset tokens we don't need single-use
-enforcement — once `email_verified_at` is set, the verify endpoint short-
-circuits and re-verifying with the same link is a no-op.
-
-The endpoint deliberately accepts re-verification rather than rejecting
-already-verified accounts: it's a better UX for users who click an old link.
+A JWT like password_reset.py's: purpose="email_verify", subject=user_id, and
+`iat`. It needn't be single-use: once `email_verified_at` is set, verifying
+again is a no-op. The endpoint accepts that instead of rejecting it, so an
+old link still lands somewhere sensible.
 """
 
 from __future__ import annotations

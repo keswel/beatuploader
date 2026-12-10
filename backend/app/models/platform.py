@@ -39,7 +39,8 @@ class PlatformConnection(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # For headless providers: encrypted JSON blob holding Playwright storage_state (cookies + localStorage)
+    # Encrypted JSON session for providers without OAuth tokens (BeatStars):
+    # its tokens over HTTP, or Playwright's storage_state on the browser fallback.
     session_data_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

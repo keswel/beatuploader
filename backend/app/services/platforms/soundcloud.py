@@ -1,19 +1,17 @@
 """SoundCloud connector via SoundCloud's official OAuth2 API.
 
-Our use case is explicitly permitted by SoundCloud's API terms ("sale of an app
-with an Upload to SoundCloud integration" + "services that allow a user to
-promote their content via authenticated access to the user's account"). Each
-producer connects their OWN SoundCloud account via OAuth; we upload the beats
-they own. We never download/store SoundCloud audio.
+SoundCloud's API terms explicitly allow this use ("sale of an app with an
+Upload to SoundCloud integration" + "services that allow a user to promote
+their content via authenticated access to the user's account"). Each producer
+connects their OWN account via OAuth and we upload beats they own. We never
+download or store SoundCloud audio.
 
-Auth: OAuth2 authorization-code with PKCE via secure.soundcloud.com.
-Upload: multipart POST to api.soundcloud.com/tracks.
+Auth: OAuth2 authorization code with PKCE. Upload: multipart POST to /tracks.
 
-⚠️ Built against SoundCloud's documented API but NOT yet verified end-to-end
-(needs real client credentials — Artist Pro required to register the app). The
-bits most likely to need a tweak against the live API are flagged inline:
-the Authorization scheme ("OAuth" vs "Bearer"), whether `scope` is needed, and
-the exact /tracks field names. Iterate once credentials exist.
+⚠️ Built from SoundCloud's docs but NOT yet verified end-to-end (registering
+the app needs Artist Pro). Most likely to need a fix against the live API: the
+Authorization scheme ("OAuth" vs "Bearer"), whether `scope` is needed, and the
+exact /tracks field names.
 """
 
 from __future__ import annotations
@@ -77,11 +75,11 @@ def _gen_pkce() -> tuple[str, str]:
 
 
 def make_state(user_id: int, code_verifier: str) -> str:
-    """Signed state JWT carrying the user id + PKCE verifier (stateless callback).
+    """Signed state carrying the user id and PKCE verifier, so the callback is stateless.
 
-    The verifier rides in our own signed token. It's belt-and-suspenders here —
-    we're a confidential client (we also send client_secret) — so exposing it in
-    the round-tripped state doesn't weaken the exchange.
+    Carrying the verifier in the round-tripped state doesn't weaken the
+    exchange: we're a confidential client (we also send client_secret), so PKCE
+    is belt-and-suspenders here.
     """
     return _oauth_state.make_state(user_id, PlatformProvider.soundcloud, cv=code_verifier)
 
@@ -144,7 +142,7 @@ class SoundCloudConnector(PlatformConnector):
             res.raise_for_status()
             tokens = res.json()
 
-            # Friendly account label from the authed user's profile.
+            # The profile's username makes a friendlier account label.
             label: str | None = None
             try:
                 me = await client.get(
@@ -177,10 +175,10 @@ class SoundCloudConnector(PlatformConnector):
     async def _ensure_access_token(
         self, client: httpx.AsyncClient, connection: PlatformConnection
     ) -> str:
-        """Return a valid access token, refreshing + persisting if near expiry.
+        """Return a valid access token, refreshing it if it's near expiry.
 
-        Mutates the connection in place; the job processor commits the session
-        after the upload, so the rotated token is saved.
+        Writes new tokens onto the connection in place; the job processor's
+        commit after the upload saves them.
         """
         if not connection.access_token_encrypted:
             raise RuntimeError("No SoundCloud access token on connection")

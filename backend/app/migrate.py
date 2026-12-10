@@ -1,13 +1,11 @@
 """Standalone migration runner.
 
-Run as `python -m app.migrate` from the `backend/` directory. Exits non-zero
-on failure so deploy gates can read the exit code. Used by Render's
-preDeployCommand and by multi-worker deploys where running migrations on app
-boot would race the alembic version lock.
+Run as `python -m app.migrate` from `backend/`. Exits non-zero on failure so
+deploy gates can check it. For deploys with RUN_MIGRATIONS_ON_BOOT=false, where
+several workers migrating on boot would race the alembic version lock.
 
-This shares the same DB-URL normalization (postgres:// → postgresql+asyncpg://,
-sslmode stripping) as the running app so an operator doesn't have to remember
-which scheme alembic specifically wants.
+Uses the app's own DB-URL normalization (driver, sslmode), so any URL the app
+accepts works here.
 """
 
 from __future__ import annotations

@@ -71,9 +71,7 @@ async def get_current_user(
     if user is None:
         raise credentials_exc
 
-    # Password-change revocation: any JWT issued before the user's most recent
-    # password change is invalid. Uses iat (issued-at) from the token vs.
-    # password_changed_at on the user row.
+    # A JWT issued before the user's last password change is revoked.
     if user.password_changed_at is not None:
         iat = payload.get("iat")
         # iat from python-jose comes back as int (seconds since epoch).
@@ -83,10 +81,8 @@ async def get_current_user(
             iat_dt = datetime.fromtimestamp(int(iat), tz=UTC)
         except (TypeError, ValueError, OSError) as exc:
             raise credentials_exc from exc
-        # SQLite (dev) loses tzinfo on round-trip for DateTime(timezone=True).
-        # Postgres preserves it. We always *write* UTC-aware values via
-        # datetime.now(UTC), so a naive value coming back is safe to treat
-        # as UTC. Coerce so the comparison below works in both backends.
+        # SQLite drops tzinfo on DateTime(timezone=True); Postgres keeps it.
+        # We only ever write UTC, so a naive value is UTC.
         changed_at = user.password_changed_at
         if changed_at.tzinfo is None:
             changed_at = changed_at.replace(tzinfo=UTC)

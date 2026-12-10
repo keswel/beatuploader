@@ -8,8 +8,8 @@ from fastapi import HTTPException, UploadFile, status
 
 from app.config import get_settings
 
-# Per-role limits + allowed extensions. The frontend already enforces these via
-# its dropzone, but never trust the client.
+# Per-role size limits and allowed extensions. The frontend's dropzone checks
+# these too, but never trust the client.
 ROLE_LIMITS: dict[str, tuple[int, frozenset[str]]] = {
     "master":  (250 * 1024 * 1024, frozenset({".wav", ".wave", ".flac"})),
     "tagged":  (100 * 1024 * 1024, frozenset({".mp3"})),
@@ -34,9 +34,8 @@ def validate_upload(file: UploadFile, role: str) -> None:
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"{role}: extension {ext or 'unknown'!r} not allowed (expected one of {sorted(allowed)})",
         )
-    # Best-effort size check via the Content-Length / .size attribute. The real
-    # check happens in save_upload below, which aborts if the stream grows past
-    # the limit.
+    # Best effort: .size can be missing. write_limited enforces the limit
+    # while streaming.
     declared = getattr(file, "size", None)
     if declared is not None and declared > limit:
         raise HTTPException(
@@ -73,14 +72,11 @@ def upload_path(user_id: int, job_id: int, filename: str, role: str = "master") 
 async def save_upload(
     user_id: int, job_id: int, file: UploadFile, role: str = "master"
 ) -> tuple[Path, int]:
-    """Stream incoming UploadFile to disk. Returns (path, bytes_written).
+    """Validate and stream ``file`` to disk. Returns (path, bytes_written).
 
-    `role` is one of 'master' | 'tagged' | 'stems' | 'artwork' — affects the
-    filename so multiple files for the same job don't collide.
-
-    Validates extension before saving and enforces the per-role byte limit
-    while streaming. If the stream exceeds the limit, the partial file is
-    deleted before raising.
+    `role` is a ROLE_LIMITS key ('master', 'tagged', 'stems', 'artwork',
+    'video'); it picks the limits and the job's subfolder. Over the limit, the
+    partial file is deleted before raising.
     """
     validate_upload(file, role)
     target = upload_path(user_id, job_id, file.filename or "upload.bin", role=role)
@@ -107,7 +103,6 @@ async def write_limited(file: UploadFile, target: Path, role: str) -> int:
                     )
                 await out.write(chunk)
     except Exception:
-        # Clean up the partial file so we don't leak disk on rejection
         if target.exists():
             try:
                 target.unlink()

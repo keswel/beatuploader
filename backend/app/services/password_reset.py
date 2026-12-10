@@ -1,14 +1,12 @@
-"""Password-reset token issuance and verification.
+"""Password-reset tokens.
 
-Reset tokens are short-lived JWTs (~30 min) with purpose="pwd_reset", subject=
-user_id, and `iat`. We deliberately reuse the JWT-revocation machinery from
-deps.get_current_user: once the user actually changes their password,
-`User.password_changed_at` advances past the token's `iat`, so the same token
-can't be replayed to set the password again. No DB-side single-use tracking
-required.
+A short-lived JWT (30 min by default) with purpose="pwd_reset",
+subject=user_id, and `iat`. It's single-use without any DB tracking, the same
+way deps.get_current_user revokes JWTs: changing the password moves
+`User.password_changed_at` past the token's `iat`.
 
-Forgot-password endpoint always returns the same 200, whether the email exists
-or not, so we don't leak account existence.
+The forgot-password endpoint returns the same 200 whether or not the email
+exists, so it doesn't reveal which accounts exist.
 """
 
 from __future__ import annotations
@@ -39,8 +37,8 @@ def issue_reset_token(user_id: int) -> str:
 def verify_reset_token(token: str) -> tuple[int, datetime]:
     """Return (user_id, iat) for a valid reset token. Raises ValueError otherwise.
 
-    Caller is responsible for checking iat against the user's
-    password_changed_at to enforce single-use.
+    The caller must check iat against the user's password_changed_at to make
+    the token single-use.
     """
     s = get_settings()
     try:

@@ -3,19 +3,17 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
-# Password policy. Enforced server-side on both register and change-password.
-# Frontend has a matching validator (frontend/src/lib/password.ts) for inline UX.
+# Password policy, enforced on register, change-password and reset.
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 _PASSWORD_SPECIALS = r"!@#$%^&*()-_=+[]{};:,.<>/?\|`~'\""
 
 
 def _validate_password(value: str) -> str:
-    """Strong-password rule: 8+ chars, upper, lower, digit, special.
+    """8-128 chars with an upper, a lower, a digit and a special character.
 
-    Length max matches the column + bcrypt's effective 72-byte limit (we truncate
-    in security.hash_password, so longer is accepted but truncated — capping at
-    128 here keeps the API contract honest).
+    bcrypt only uses the first 72 bytes (security.py truncates); the 128 cap
+    just bounds the input.
     """
     if len(value) < PASSWORD_MIN_LENGTH:
         raise ValueError(f"Password must be at least {PASSWORD_MIN_LENGTH} characters.")
@@ -45,8 +43,8 @@ class UserRegister(BaseModel):
 
 class UserLogin(BaseModel):
     email: EmailStr
-    # Login doesn't run the complexity check (existing weaker passwords still
-    # need to authenticate). We cap length to prevent oversized payload DoS.
+    # No complexity check, so older, weaker passwords can still sign in. The
+    # length cap bounds the payload.
     password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 

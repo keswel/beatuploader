@@ -17,11 +17,11 @@ class UploadCreate(BaseModel):
     bpm: int | None = Field(default=None, ge=20, le=400)
     music_key: str | None = Field(default=None, max_length=16)
     price_cents: int | None = Field(default=None, ge=0)
-    # BeatStars license tier — 'AUTO' picks the highest tier the uploaded files support
+    # See UploadJob.license_type.
     license_type: str | None = Field(default="AUTO", max_length=32)
-    # BeatStars genre — must match one of their known values (autocomplete-only)
+    # See UploadJob.genre.
     genre: str | None = Field(default=None, max_length=64)
-    # Per-upload YouTube description. If None, the user's template is rendered.
+    # The YouTube description. "" = none; None = the user's template.
     description: str | None = Field(default=None, max_length=5000)
 
 
@@ -37,8 +37,8 @@ class UploadOut(BaseModel):
     error: str | None
     created_at: datetime
     updated_at: datetime
-    # Set by the API layer when the job has cover art on disk. Lets the client
-    # construct the thumbnail URL: GET /api/uploads/{id}/artwork
+    # Set by the API when the job has cover art on disk; the thumbnail is
+    # GET /api/uploads/{id}/artwork.
     has_artwork: bool = False
     # The title it was uploaded as (from the stored request), so the Upload
     # page can warn before the same beat goes up twice.

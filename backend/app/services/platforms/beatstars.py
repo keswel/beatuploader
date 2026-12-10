@@ -1,21 +1,21 @@
-"""BeatStars connector via headless browser automation.
+"""BeatStars connector, with the Playwright fallback transport.
 
-BeatStars has no public API. We drive their web UI with Playwright.
+HTTP (_beatstars_http.py) is the default; the browser flow here runs only when
+BEATSTARS_USE_HTTP=false. This module also holds the mapping helpers and SMS
+types both transports share.
 
-Selectors verified against the BeatStars Angular app (May 2026 layout).
-Stable picks: `data-qa`, `data-cy`, and IDs. AVOID `_ngcontent-ng-c*` attrs and
-generated CSS classes — they change on every BeatStars deploy.
+Selectors were checked against the BeatStars Angular app (May 2026 layout).
+Use `data-qa`, `data-cy` and IDs. AVOID `_ngcontent-ng-c*` attrs and generated
+CSS classes: they change on every BeatStars deploy.
 
 Flow:
-1. Credentials → /login → capture storage_state (cookies + localStorage)
-2. Upload navigates to studio.beatstars.com (different subdomain — cookies must
-   be scoped to .beatstars.com or set in storage_state for the subdomain too)
-3. Uppy file picker opens automatically via ?create=true; we set_input_files on
-   the hidden <input type="file">, wait for the title input to become usable,
-   then fill the form and publish.
+1. Credentials → /login → capture storage_state (cookies + localStorage).
+2. Open the upload page on studio.beatstars.com. It's a different subdomain, so
+   its cookies must be scoped to .beatstars.com or be in storage_state too.
+3. ?create=true opens the Uppy file picker; set_input_files on the hidden
+   <input type="file">, wait for the title input, fill the form and publish.
 
-Uses **sync Playwright + asyncio.to_thread** because uvicorn on Windows uses
-the Selector event loop policy which doesn't support subprocesses.
+Playwright is sync, run in asyncio.to_thread (see _browser.py).
 """
 
 from __future__ import annotations
@@ -77,11 +77,9 @@ SEL_LOGIN_ERROR = '[role="alert"], .error, .form-error, .bs-error'
 # Upload modal (Uppy)
 SEL_UPPY_FILE_INPUT = 'input.uppy-Dashboard-input[type="file"]:not([webkitdirectory])'
 
-# First-time onboarding carousel (5 slides) — shows once per BeatStars session.
-# Wrapped in bs-responsive-dialog-feature-template; specific enough to disambiguate
-# from BeatStars's other dialogs (player, chargebee, share dialog, etc.).
-# Note: the modal renders AFTER initial Angular hydration, so we need a long
-# wait window when looking for it.
+# First-time onboarding carousel, shown once per BeatStars session. This
+# selector tells it apart from BeatStars' other dialogs (player, share, etc.).
+# It renders AFTER Angular hydration, so look for it with a long wait.
 SEL_ONBOARDING_CLOSE = 'bs-responsive-dialog-feature-template .close-btn-wrapper button'
 
 # Main form fields
@@ -91,21 +89,20 @@ SEL_FORM_BPM = 'bs-text-input[data-qa="input_bpm"] input[type="number"]'
 SEL_FORM_TAGS_INPUT = 'bs-chips-input[data-qa="input_tag"] input'
 SEL_FORM_GENRE_INPUT = 'bs-chips-key-value[data-qa="input_genre"] input'
 
-# Publishing options
 SEL_TRACK_TYPE = '#trackType select'
 SEL_VISIBILITY = '#trackVisibility select'
 
-# Artwork upload — Angular component with its own Uppy instance.
-# `studiosmartimageupload` directive on bs-upload-files-dialog inside the artwork wrapper.
+# Artwork upload: an Angular component with its own Uppy instance.
 SEL_ARTWORK_WRAPPER = "studio-track-form-artwork-upload"
 SEL_ARTWORK_EDIT_BTN = 'button[data-cy="artwork-drop-down-button-button"]'
 
-# License cards — each is a .license-card identified by its label text.
-# A card has class `prevent-enabling` while the required files haven't been uploaded.
+# License cards are identified by their label text. A card has class
+# `prevent-enabling` until its required files are uploaded and processed.
 SEL_LICENSE_CARD = ".license-card"
 SEL_LICENSE_PRICE_INPUT = 'input[data-cy="contract_price"]'
 
-# Map our license_type enum to the label text inside the card.
+# Our license_type → BeatStars' license title (the card label here, the
+# contract title over HTTP).
 LICENSE_LABEL = {
     "EXCLUSIVE": "Exclusive License",
     "PREMIUM_PLUS": "Premium Plus License",
@@ -113,10 +110,9 @@ LICENSE_LABEL = {
     "UNLIMITED": "Unlimited License",
 }
 
-# Publish
 SEL_PUBLISH_BUTTON = 'button[data-cy="publish_btn-button"]'
 
-# Success — share dialog appears after publish
+# A share dialog appears after a successful publish.
 SEL_SUCCESS_DIALOG = 'mat-dialog-container:has-text("Share your CONTENT")'
 SEL_SUCCESS_MARKETPLACE_LINK = 'bs-text-input:has(label:has-text("Marketplace Link")) input'
 
@@ -132,7 +128,7 @@ TIMEOUT_UPLOAD = 180_000  # large WAVs can take a while
 def normalize_key(raw: str | None) -> str | None:
     """Map free-text key like 'C# min', 'Bbm', 'F#M' to BeatStars enum like 'C_SHARP_MINOR'.
 
-    Returns None if the key can't be parsed — caller should skip the field.
+    Returns None if the key can't be parsed; the caller should skip the field.
     """
     if not raw:
         return None
@@ -157,7 +153,7 @@ def normalize_key(raw: str | None) -> str | None:
         note_part += "_FLAT"
 
     candidate = f"{note_part}_{quality}"
-    # BeatStars doesn't expose every combo (no C♭m, F♭, F♭M, G♭m, B♯). Bail if invalid.
+    # BeatStars doesn't offer every combo (no C♭m, F♭, F♭M, G♭m, B♯).
     valid = {
         "A_FLAT_MINOR", "A_FLAT_MAJOR", "A_MINOR", "A_MAJOR", "A_SHARP_MINOR", "A_SHARP_MAJOR",
         "B_FLAT_MINOR", "B_FLAT_MAJOR", "B_MINOR", "B_MAJOR",
@@ -183,24 +179,20 @@ def pick_licenses(
     has_tagged: bool,
     has_stems: bool,
 ) -> list[str]:
-    """Decide which licenses to enable, per BeatStars's file requirements
-    (verified against the live UI):
+    """Licenses to enable, from BeatStars' file requirements (checked in the live UI):
 
-      MP3 only          → Basic (auto-on by BeatStars; we add nothing)
+      MP3 only          → none (Basic is on by default; never send it)
       MP3 + WAV         → PREMIUM, UNLIMITED
       MP3 + WAV + stems → PREMIUM, UNLIMITED, EXCLUSIVE
 
-    PREMIUM_PLUS is not in the auto set; if a user wants it they pick it
-    explicitly from the dropdown. We require MP3 + WAV for it.
+    AUTO never picks PREMIUM_PLUS; a producer can pick it, and it needs MP3 + WAV.
 
-    Specific license name → enable just that one, but only if its requirements
-    are met. Returns [] if requirements aren't satisfied (caller can skip
-    license-flipping; the listing still publishes with whatever Basic gives).
+    A specific license is returned alone if its files are there, else [] (the
+    track still publishes with the account's default licenses).
     """
     if license_type and license_type != "AUTO":
         if license_type not in LICENSE_LABEL:
             return []
-        # Per-license feasibility check
         if not has_tagged:
             return []  # MP3 is needed for any license
         if license_type == "EXCLUSIVE" and not (has_master_wav and has_stems):
@@ -209,7 +201,6 @@ def pick_licenses(
             return []
         return [license_type]
 
-    # AUTO
     chosen: list[str] = []
     if has_tagged and has_master_wav:
         chosen.append("PREMIUM")
@@ -249,10 +240,9 @@ SMS_TEXT_HINTS = (
 )
 
 
-# SMS-code form selectors. BeatStars's exact markup isn't pinned (their 2FA UI
-# only appears when their fraud system challenges us), so we try a few common
-# patterns. If a real challenge doesn't resolve, capture the diagnostic HTML and
-# tighten these to match.
+# SMS-code form selectors. The markup is unverified (BeatStars only shows the
+# form when its fraud checks fire), so try common patterns. If a real challenge
+# fails, tighten these from the diagnostic HTML.
 SMS_CODE_INPUT_SELECTORS = (
     'input[autocomplete="one-time-code"]',
     'input[name="code"]',
@@ -279,7 +269,7 @@ SMS_SUBMIT_SELECTORS = (
 
 @dataclass
 class SmsHandler:
-    """Callbacks the API layer hands to _do_login so it can pause for a code."""
+    """Callbacks the API layer passes to either transport's login to wait for an SMS code."""
 
     on_detected: Callable[[str | None], None]  # called once when SMS is detected
     get_code: Callable[[], str | None]  # blocks; returns None to cancel
@@ -292,9 +282,8 @@ class SmsCancelled(RuntimeError):
 def _detect_login_outcome(page: Page) -> str:
     """Return 'success' | 'bad_credentials' | 'sms' | 'captcha' | 'unknown'.
 
-    Success criteria: redirected away from the oauth/login/sign-up subdomain to
-    any other beatstars.com page. BeatStars sends you to www.beatstars.com/
-    (homepage) after OAuth completes — that counts as success.
+    Success is any beatstars.com page off the oauth/login/sign-up pages,
+    including the homepage BeatStars lands on after OAuth.
     """
     url = (page.url or "").lower()
     on_auth_page = (
@@ -306,7 +295,6 @@ def _detect_login_outcome(page: Page) -> str:
     if "beatstars.com" in url and not on_auth_page:
         return "success"
 
-    # SMS / 2FA detection — check URL first, then page text
     if any(h in url for h in SMS_URL_HINTS):
         return "sms"
     try:
@@ -321,8 +309,8 @@ def _detect_login_outcome(page: Page) -> str:
         text = (err.inner_text() or "").strip().lower()
         if "captcha" in text or "robot" in text or "are you human" in text:
             return "captcha"
-        # Real bad-creds errors are usually short ("Invalid email or password")
-        # — long alert texts are usually notifications/cookie banners.
+        # Real bad-credentials errors are short ("Invalid email or password");
+        # long alert texts are usually notifications or cookie banners.
         if text and len(text) < 200:
             return "bad_credentials"
 
@@ -330,7 +318,7 @@ def _detect_login_outcome(page: Page) -> str:
 
 
 def _capture_diagnostic(page: Page, *, label: str) -> str:
-    """Dump url+title+screenshot to ./storage/diagnostics/. Returns a short tag for logs."""
+    """Save a screenshot and the HTML to ./storage/diagnostics/. Returns a tag for logs."""
     from datetime import datetime
     from pathlib import Path as _P
 
@@ -370,9 +358,9 @@ def _read_account_label(page: Page) -> str | None:
 def _submit_sms_code(page: Page, code: str) -> None:
     """Type the SMS code into BeatStars's verification form and submit.
 
-    Tries a single-input pattern first (the most common form), falling back to
-    a 6-cell digit-per-input pattern. Raises RuntimeError if neither matches —
-    the caller should treat that as "selectors out of date, capture a diagnostic".
+    Tries a single input first, then six one-digit inputs. Raises RuntimeError
+    if neither matches; the caller treats that as "selectors out of date" and
+    captures a diagnostic.
     """
     code = code.strip()
     filled = False
@@ -391,8 +379,6 @@ def _submit_sms_code(page: Page, code: str) -> None:
             continue
 
     if not filled:
-        # Try the digit-per-input pattern. BeatStars might use 6 inputs that
-        # auto-advance on input.
         try:
             inputs = page.query_selector_all('input[maxlength="1"]')
             visible = [i for i in inputs if i.is_visible()]
@@ -409,7 +395,7 @@ def _submit_sms_code(page: Page, code: str) -> None:
             "Selectors may need updating — check ./storage/diagnostics/sms-*.html."
         )
 
-    # Submit. Some forms auto-submit on the 6th digit; we still click in case.
+    # Some forms auto-submit on the 6th digit; click anyway.
     for sel in SMS_SUBMIT_SELECTORS:
         try:
             btn = page.query_selector(sel)
@@ -422,9 +408,8 @@ def _submit_sms_code(page: Page, code: str) -> None:
         except Exception:  # noqa: BLE001
             continue
 
-    # Wait for either a redirect off the auth subdomain or a re-render of the
-    # form (e.g. with an error). Best-effort: ignore timeouts and let the
-    # outcome detector make the call.
+    # Wait for a redirect or a re-rendered form (e.g. with an error). Ignore
+    # timeouts and let the outcome detector decide.
     try:
         page.wait_for_load_state("networkidle", timeout=TIMEOUT_NAV)
     except PlaywrightTimeoutError:
@@ -432,12 +417,12 @@ def _submit_sms_code(page: Page, code: str) -> None:
 
 
 def _read_sms_hint(page: Page) -> str | None:
-    """Pull a short user-friendly hint from the SMS page (e.g. masked phone number)."""
+    """A short hint from the SMS page for the user (e.g. the masked phone number)."""
     try:
         body = (page.inner_text("body") or "").strip()
     except Exception:  # noqa: BLE001
         return None
-    # Look for the line that mentions "code" — usually contains the phone hint
+    # The line about the code usually holds the phone hint.
     for line in body.splitlines():
         line = line.strip()
         if not line or len(line) > 200:
@@ -456,14 +441,11 @@ def _do_login(
 ) -> LoginResult:
     """Sync — meant to be wrapped in asyncio.to_thread.
 
-    BeatStars uses a two-step OAuth-style login:
-      1. Page 1: email input + Continue button
-      2. Page 2: password input + Continue button
+    BeatStars logs in over two pages: email + Continue, then password + Continue.
 
-    If BeatStars challenges us with SMS 2FA and ``sms_handler`` is provided, we
-    call ``on_detected`` (giving the API endpoint a chance to return a
-    challenge_id to the user) and block on ``get_code`` until the user
-    submits the code. With no handler we raise immediately.
+    On an SMS challenge, ``sms_handler.on_detected`` lets the API endpoint
+    return a challenge_id to the user, then ``get_code`` blocks until they
+    submit the code. With no handler we raise immediately.
     """
     with browser_session() as (_, context):
         page = context.new_page()
@@ -471,13 +453,11 @@ def _do_login(
             # BeatStars is an Angular SPA — wait for client-side render
             page.goto(LOGIN_URL, wait_until="networkidle", timeout=TIMEOUT_NAV)
 
-            # Step 1: email
             page.wait_for_selector(SEL_EMAIL, timeout=TIMEOUT_ELEMENT * 2, state="visible")
             page.fill(SEL_EMAIL, username)
             page.click(SEL_LOGIN_SUBMIT, timeout=TIMEOUT_ELEMENT)
 
-            # Step 2: password — appears on the same domain after the email step.
-            # If the email doesn't exist, BeatStars redirects to /sign-up.
+            # An unknown email redirects to /sign-up instead of the password step.
             try:
                 page.wait_for_selector(
                     SEL_PASSWORD, timeout=TIMEOUT_ELEMENT * 2, state="visible"
@@ -498,7 +478,6 @@ def _do_login(
             page.fill(SEL_PASSWORD, password)
             page.click(SEL_LOGIN_SUBMIT, timeout=TIMEOUT_ELEMENT)
 
-            # Login → redirect to studio.beatstars.com or dashboard
             try:
                 page.wait_for_url(
                     lambda url: LOGGED_IN_HOST in url or "/dashboard" in url,
@@ -507,7 +486,6 @@ def _do_login(
             except PlaywrightTimeoutError:
                 pass  # check outcome below
         except PlaywrightTimeoutError as exc:
-            # Capture a diagnostic to help debug selector/anti-bot issues
             diag = _capture_diagnostic(page, label="login")
             raise RuntimeError(
                 "BeatStars login didn't complete — "
@@ -538,7 +516,7 @@ def _do_login(
                 _capture_diagnostic(page, label="sms-submit-fail")
                 raise RuntimeError(str(exc)) from exc
 
-            # Re-evaluate: success, still SMS (wrong code), or other failure.
+            # Still on the SMS page means a wrong or expired code.
             outcome = _detect_login_outcome(page)
             if outcome == "sms":
                 _capture_diagnostic(page, label="sms-rejected")
@@ -571,13 +549,11 @@ def _do_login(
 
 
 def _dismiss_onboarding(page: Page, *, timeout_ms: int = 12_000) -> None:
-    """Close BeatStars's first-time-use onboarding carousel if it appears.
+    """Close BeatStars' first-time onboarding carousel if it appears.
 
-    The modal is rendered by Angular AFTER initial page load — typically 1-5s in.
-    We wait up to 12s for it to appear. If it never does (e.g. cookies remember
-    that we already dismissed it), we move on quickly via the timeout.
-
-    Failures are swallowed — we never want to block an upload on this.
+    Angular renders it 1-5s after page load, so wait up to 12s. It may never
+    appear (cookies remember it was dismissed). Failures are swallowed: this
+    must never block an upload.
     """
     try:
         page.wait_for_selector(
@@ -589,7 +565,6 @@ def _dismiss_onboarding(page: Page, *, timeout_ms: int = 12_000) -> None:
 
     try:
         page.click(SEL_ONBOARDING_CLOSE)
-        # Wait for the modal to actually go away
         page.wait_for_selector(
             SEL_ONBOARDING_CLOSE, state="detached", timeout=5_000
         )
@@ -600,24 +575,21 @@ def _dismiss_onboarding(page: Page, *, timeout_ms: int = 12_000) -> None:
 
 
 def _set_chip(page: Page, input_selector: str, value: str) -> bool:
-    """Add a single chip to a Material chip-input. Returns True on success.
+    """Add one chip to a Material chip-input. Returns True on success.
 
-    BeatStars uses two chip-input variants:
-    - Free-text (tags): type, press Enter
-    - Autocomplete-only (genre, mood, instruments): type, wait for dropdown, ArrowDown+Enter
-    We try Enter first, fall back to ArrowDown+Enter for autocompletes.
+    Free-text inputs (tags) take Enter. Autocomplete-only inputs (genre, mood,
+    instruments) need ArrowDown+Enter on the dropdown. Try Enter first.
     """
     try:
         page.click(input_selector, timeout=TIMEOUT_ELEMENT)
         page.fill(input_selector, value)
-        # Give Angular's autocomplete a moment to populate
+        # Give Angular's autocomplete a moment to populate.
         page.wait_for_timeout(400)
         page.press(input_selector, "Enter")
         page.wait_for_timeout(200)
-        # If the chip didn't stick (autocomplete-required field), try ArrowDown+Enter
-        # We can't easily verify the chip appeared, so do both attempts.
         try:
-            # If the input still has the typed text, the chip wasn't created
+            # Text left in the input means no chip was made (autocomplete-only
+            # field), so pick the first suggestion.
             current = page.input_value(input_selector)
             if current.strip():
                 page.press(input_selector, "ArrowDown")
@@ -636,27 +608,23 @@ def _do_upload(
     file_path: Path,
     meta: BeatMetadata,
 ) -> tuple[UploadHandle | None, dict | None, bool]:
-    """Returns (handle, fresh_storage, session_expired_flag).
+    """Returns (handle, fresh_storage, session_expired).
 
-    If session expired, returns (None, None, True) so the caller can ask for a reconnect.
+    An expired session returns (None, None, True) so the caller can ask for a reconnect.
     """
     with browser_session(storage_state=storage_state) as (_, context):
         page = context.new_page()
-        # Angular SPA — need to wait for the full app to render, not just DOM
+        # Angular SPA: wait for the full app to render, not just the DOM.
         page.goto(UPLOAD_URL, wait_until="load", timeout=TIMEOUT_NAV)
 
-        # Bounced to login = session dead
+        # Bounced to login: the session is dead.
         if "/login" in page.url or "oauth.beatstars.com" in page.url:
             return None, None, True
 
-        # BeatStars shows a 5-slide onboarding carousel the first time you hit
-        # the upload page. It renders late (after Angular hydration), so the
-        # dismiss has a generous timeout window.
         _dismiss_onboarding(page)
 
-        # Uppy modal should open automatically (?create=true). The file input is
-        # intentionally hidden (Uppy renders its own styled button), so wait for
-        # the input to be ATTACHED in the DOM, not visible.
+        # Uppy hides the file input behind its own button, so wait for it to be
+        # ATTACHED, not visible.
         try:
             page.wait_for_selector(
                 ".uppy-Dashboard", timeout=TIMEOUT_NAV, state="attached"
@@ -668,10 +636,8 @@ def _do_upload(
             ) from exc
         page.wait_for_selector(SEL_UPPY_FILE_INPUT, timeout=TIMEOUT_ELEMENT, state="attached")
 
-        # Drop all files in one shot — BeatStars's "smart upload" auto-categorizes
-        # them into Master / Tagged / Stems slots by file extension. We build the
-        # list from meta paths plus file_path (the "primary"), deduping so we
-        # never upload the same file twice.
+        # Drop all files at once: BeatStars sorts them into Master / Tagged /
+        # Stems slots by extension. Dedupe so no file goes up twice.
         seen: set[str] = set()
         files_to_upload: list[str] = []
         for candidate in (
@@ -689,13 +655,13 @@ def _do_upload(
             files_to_upload.append(s)
         page.set_input_files(SEL_UPPY_FILE_INPUT, files_to_upload)
 
-        # Upload + transition to form. The title input is the canonical signal
-        # that the form is ready — it only renders after the file is accepted.
+        # The title input only renders once the file is accepted, so it signals
+        # the form is ready.
         page.wait_for_selector(SEL_FORM_TITLE, timeout=TIMEOUT_UPLOAD, state="visible")
-        # Give Angular a beat to wire up the form
+        # Give Angular a moment to wire up the form.
         page.wait_for_timeout(800)
 
-        # --- Required fields ---
+        # --- Track details ---
         page.fill(SEL_FORM_TITLE, meta.title[:60])
 
         if meta.bpm is not None:
@@ -711,25 +677,21 @@ def _do_upload(
             except Exception:
                 log.warning("Couldn't set key to %s", key_enum)
 
-        # Tags (free text, press Enter to confirm)
         for tag in clamp_tags(meta.tags or []):
             _set_chip(page, SEL_FORM_TAGS_INPUT, tag)
 
-        # Cover art — best-effort, doesn't block publish on failure
+        # Cover art is best-effort; a failure doesn't block publishing.
         if meta.artwork_path is not None:
             _upload_artwork(page, meta.artwork_path)
 
-        # Genre (optional on BeatStars, autocomplete-only). Only set it if the
-        # user explicitly supplied one — no guessing, no defaults. BeatStars
-        # carries genres across uploads, so leaving it untouched preserves
-        # whatever was on the previous track.
+        # Only set a genre the user picked; never guess. Left untouched,
+        # BeatStars keeps the previous track's genre.
         if meta.genre:
             _set_chip(page, SEL_FORM_GENRE_INPUT, meta.genre)
 
         # --- License selection ---
-        # Detect roles from the explicit master/tagged/stems paths in meta —
-        # don't rely on file_path because the "primary" might be the MP3 when
-        # no WAV was uploaded.
+        # Use the explicit role paths, not file_path: the "primary" may be the
+        # MP3 when no WAV was uploaded.
         has_master_wav = meta.master_path is not None and meta.master_path.suffix.lower() in (
             ".wav",
             ".wave",
@@ -743,10 +705,9 @@ def _do_upload(
             has_tagged=has_tagged,
             has_stems=has_stems,
         )
-        # In AUTO mode the user's single price applies to the highest tier only
-        # (Exclusive if present, else the last one); other tiers keep BeatStars
-        # account defaults. If they explicitly picked a single license, that
-        # license gets the price.
+        # In AUTO mode the user's price goes on the highest tier only (the last
+        # one, Exclusive when present); other tiers keep the account defaults.
+        # A single picked license gets the price.
         is_auto = (meta.license_type or "AUTO") == "AUTO"
         priced_license = license_choices[-1] if license_choices else None
         for lic in license_choices:
@@ -760,11 +721,10 @@ def _do_upload(
         # --- Publish ---
         page.click(SEL_PUBLISH_BUTTON, timeout=TIMEOUT_ELEMENT)
 
-        # Success = the share dialog appears
         try:
             page.wait_for_selector(SEL_SUCCESS_DIALOG, timeout=TIMEOUT_NAV)
         except PlaywrightTimeoutError as exc:
-            # Check for an inline validation error before giving up
+            # Report an inline validation error if there is one.
             err = page.query_selector('[role="alert"], .form-error')
             if err is not None:
                 msg = (err.inner_text() or "").strip()
@@ -776,7 +736,6 @@ def _do_upload(
                 "Likely a required field (often genre) wasn't accepted."
             ) from exc
 
-        # Pull the marketplace URL from the dialog
         public_url: str | None = None
         try:
             el = page.query_selector(SEL_SUCCESS_MARKETPLACE_LINK)
@@ -784,7 +743,6 @@ def _do_upload(
                 public_url = el.get_attribute("value") or None
         except Exception:
             pass
-        # Fall back to the current page URL if we can't read the share URL
         public_url = public_url or page.url
 
         fresh_state = context.storage_state()
@@ -800,18 +758,15 @@ def _do_upload(
 
 
 def _close_cropper_if_open(page: Page) -> None:
-    """If BeatStars's image-cropper dialog is open, confirm + close it.
+    """If BeatStars' image-cropper dialog is open, confirm and close it.
 
-    The cropper uses Cropper.js (`.cropper-modal`, `.cropper-drag-box`). It
-    blocks all clicks behind it until you confirm or cancel — which is exactly
-    what made the Publish button uncllickable before. Try to confirm first;
-    fall back to dismissing so the publish can continue without artwork.
+    The Cropper.js dialog blocks every click behind it, Publish included, until
+    it's confirmed or cancelled. Try to confirm; else dismiss it so publishing
+    goes on without artwork.
     """
     try:
-        # No cropper → nothing to do
         if page.query_selector(".cropper-modal, .cropper-container") is None:
             return
-        # Try common confirm-button labels inside any dialog overlay
         for text in ("Save", "Apply", "Done", "Confirm", "Crop", "Upload", "Submit"):
             try:
                 btn = page.query_selector(
@@ -827,7 +782,7 @@ def _close_cropper_if_open(page: Page) -> None:
                         return
             except Exception:
                 continue
-        # Nothing worked — escape to dismiss (loses the artwork but unblocks publish)
+        # Escape loses the artwork but unblocks publishing.
         log.warning("Couldn't find cropper confirm button; dismissing dialog")
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
@@ -836,7 +791,7 @@ def _close_cropper_if_open(page: Page) -> None:
 
 
 def _upload_artwork(page: Page, artwork_path: Path) -> bool:
-    """Upload cover art to BeatStars's artwork component. Verified flow:
+    """Upload cover art to BeatStars' artwork component:
 
       1. Snapshot current artwork img.src (success signal)
       2. Click "Edit" dropdown next to the artwork image
@@ -846,14 +801,12 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
       6. Close BeatStars's post-upload Cropper.js modal if it appears
       7. Wait for img.track-form-artwork.src to change — confirms the new image landed
 
-    Best-effort end-to-end. Logs at each step.
+    Best-effort throughout; logs each step.
     """
     try:
-        # 1. Capture the current artwork URL as a "before" snapshot
         before_img = page.query_selector(f'{SEL_ARTWORK_WRAPPER} img.track-form-artwork')
         before_src = before_img.get_attribute("src") if before_img is not None else None
 
-        # 2. Open the Edit dropdown
         edit_btn = page.query_selector(SEL_ARTWORK_EDIT_BTN)
         if edit_btn is None:
             log.warning("Artwork Edit button not found; skipping cover art")
@@ -861,7 +814,6 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
         edit_btn.click()
         page.wait_for_timeout(500)
 
-        # 3. Click "Upload file" in the dropdown menu
         upload_item = None
         for selector in (
             '.cdk-overlay-container button:has-text("Upload file")',
@@ -886,7 +838,6 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
         upload_item.click()
         page.wait_for_timeout(800)
 
-        # 4. Find the image-only Uppy file input in the newly-opened dialog
         try:
             page.wait_for_selector(
                 'input.uppy-Dashboard-input[accept*="image"]:not([webkitdirectory])',
@@ -909,10 +860,8 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
         image_input.set_input_files(str(artwork_path))
         page.wait_for_timeout(800)
 
-        # 5a. BeatStars's Uppy config auto-opens the FileEditor panel (with
-        # cropper.js) when you drop a file. That cropper's `.cropper-modal`
-        # intercepts all pointer events, blocking the "Upload N files" click
-        # below. We dismiss the editor by clicking its top-bar Save button.
+        # Dropping a file auto-opens Uppy's image editor, whose cropper blocks
+        # the "Upload N files" click below. Its Save button closes it.
         editor_save = page.query_selector(
             '.uppy-DashboardContent-panel--editor button.uppy-DashboardContent-save, '
             '.uppy-DashboardContent-bar button.uppy-DashboardContent-save'
@@ -921,7 +870,6 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
             try:
                 editor_save.click()
                 log.info("Closed Uppy image editor via its Save button")
-                # Wait for the editor panel to detach so its cropper isn't intercepting
                 page.wait_for_selector(
                     ".uppy-DashboardContent-panel--editor",
                     state="hidden",
@@ -934,7 +882,6 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
 
         page.wait_for_timeout(400)
 
-        # 5b. Wait for the upload commit button to be visible AND enabled
         try:
             page.wait_for_selector(
                 'button.uppy-StatusBar-actionBtn--upload:not([disabled])',
@@ -952,11 +899,9 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
         commit_btn.click()
         log.info("Clicked Uppy 'Upload' commit")
 
-        # 6. Wait for BeatStars's post-upload cropper, confirm it
         page.wait_for_timeout(2500)
         _close_cropper_if_open(page)
 
-        # 7. Confirm by checking the artwork img.src actually changed
         try:
             page.wait_for_function(
                 """([sel, before]) => {
@@ -976,7 +921,7 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
             return False
     except Exception as exc:  # noqa: BLE001
         log.warning("Artwork upload failed: %s", exc)
-        # Defensive: try to dismiss any orphan dialog so publish isn't blocked
+        # Dismiss any leftover dialog so it can't block publishing.
         try:
             page.keyboard.press("Escape")
             page.wait_for_timeout(300)
@@ -989,19 +934,16 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
 def _enable_license(page: Page, license_type: str, *, price_cents: int | None) -> None:
     """Enable a license toggle and optionally set its price.
 
-    Waits up to 3 minutes for the license card to leave `prevent-enabling`
-    (BeatStars holds it there until the required files finish processing).
-
-    Then flips the toggle by directly clicking the hidden `<input role="switch">`
-    via JS — clicking the outer `mat-slide-toggle` doesn't reliably register
-    with Angular Material's change detection.
+    Waits up to 3 minutes for the card to leave `prevent-enabling` (BeatStars
+    holds it there until the required files finish processing). Then clicks the
+    hidden `<input role="switch">` via JS: clicking the outer `mat-slide-toggle`
+    doesn't reliably reach Angular Material's change detection.
     """
     label = LICENSE_LABEL.get(license_type)
     if label is None:
         log.warning("Unknown license_type %r; skipping", license_type)
         return
 
-    # Wait for files to process (card loses `prevent-enabling`)
     try:
         page.wait_for_function(
             """(label) => {
@@ -1019,8 +961,6 @@ def _enable_license(page: Page, license_type: str, *, price_cents: int | None) -
         )
         return
 
-    # Flip the toggle by clicking the hidden checkbox input directly via JS.
-    # Returns true if it flipped, false if not found or already on.
     result = page.evaluate(
         """(label) => {
             const cards = Array.from(document.querySelectorAll('.license-card'));
@@ -1040,7 +980,7 @@ def _enable_license(page: Page, license_type: str, *, price_cents: int | None) -
         )
         return
 
-    # Verify the card actually flipped to `enabled` (animation + change detection)
+    # Check the card really became `enabled`.
     try:
         page.wait_for_function(
             """(label) => {
@@ -1058,10 +998,9 @@ def _enable_license(page: Page, license_type: str, *, price_cents: int | None) -
             "publish may go through with default license only",
             license_type,
         )
-        # Don't return — still try to set price; worst case the price is set but
-        # toggle isn't on, which the user can fix in BeatStars's UI.
+        # Still set the price: at worst the toggle is off, which the user can
+        # fix in BeatStars.
 
-    # Set custom price if requested
     if price_cents is not None and price_cents > 0:
         try:
             card = page.locator(SEL_LICENSE_CARD, has_text=label).first
@@ -1113,8 +1052,8 @@ class BeatStarsConnector(PlatformConnector):
         progress_cb: ProgressCallback | None = None,
         session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
-        # Default path: drive BeatStars over its private HTTP API (no browser).
-        # Falls back to the Playwright flow below when BEATSTARS_USE_HTTP=false.
+        # HTTP is the default; the Playwright flow below runs only when
+        # BEATSTARS_USE_HTTP=false.
         from app.config import get_settings
 
         if get_settings().beatstars_use_http:

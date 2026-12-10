@@ -57,17 +57,15 @@ from app.services.rate_limit import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# A pre-computed bcrypt hash of a constant random password. Used in the login
-# branch where the user doesn't exist, so we still pay roughly the same bcrypt
-# cost we'd pay for a real user. Prevents timing-side-channel email enumeration.
-# (We don't care what value this hash is — its only job is to make verify_password
-# do real work in the no-user branch.)
+# Checked when the login has no password hash to check, so an unknown email
+# costs the same bcrypt time as a real one (no timing-based email enumeration).
+# Its value doesn't matter.
 _DUMMY_PASSWORD_HASH = hash_password("dummy-password-for-constant-time-login")
 
 
 async def _send_verification_email(user: User) -> None:
-    """Fire-and-forget verification email. Never raises — email is a side
-    effect of registration; an SMTP outage shouldn't break sign-up."""
+    """Send the verification email. Never raises: an email outage shouldn't
+    break sign-up."""
     settings = get_settings()
     token = issue_verify_token(user.id)
     link = verify_link(settings.frontend_base_url, token)
@@ -115,8 +113,8 @@ async def register(payload: UserRegister, db: DbSession) -> Token:
     try:
         await db.commit()
     except IntegrityError as exc:
-        # Race condition: someone else grabbed the email/handle between our
-        # SELECT above and the INSERT here. Treat as a normal conflict.
+        # Someone took the email or handle between the check above and the
+        # insert: same conflict.
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -124,9 +122,7 @@ async def register(payload: UserRegister, db: DbSession) -> Token:
         ) from exc
     await db.refresh(user)
 
-    # Send verification email — fire-and-forget (errors swallowed by send_email
-    # so SMTP outages don't fail registration). The user can ask for a resend
-    # later via /api/auth/resend-verification.
+    # If it fails, the user can ask for a resend via /auth/resend-verification.
     await _send_verification_email(user)
 
     token = create_access_token(subject=str(user.id))
@@ -140,9 +136,8 @@ async def register(payload: UserRegister, db: DbSession) -> Token:
 )
 async def login(payload: UserLogin, db: DbSession) -> Token:
     user = await db.scalar(select(User).where(User.email == payload.email))
-    # Constant-time-ish: always run bcrypt, even when the user is unknown or
-    # password-less (Google-only). Prevents timing-based email enumeration.
-    # The booleans below decide the outcome; verify_password runs either way.
+    # Always run bcrypt, even for an unknown or password-less (Google-only)
+    # user, so timing doesn't reveal which emails exist.
     target_hash = (
         user.password_hash
         if user is not None and user.password_hash is not None
@@ -229,7 +224,7 @@ async def delete_me(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Handle confirmation didn't match",
         )
-    # Cascade deletes platform connections, uploads, beats (configured in models)
+    # Platform connections, uploads and beats go with it (model cascades).
     await db.delete(user)
     await db.commit()
 
@@ -242,8 +237,8 @@ async def delete_me(
 async def forgot_password(payload: PasswordResetRequest, db: DbSession) -> dict:
     """Email a password-reset link if the address belongs to a real user.
 
-    Response is the same whether the email exists or not — we don't want to
-    expose account-existence to anyone hitting this endpoint.
+    The response is the same either way, so it doesn't reveal which emails
+    have accounts.
     """
     user = await db.scalar(select(User).where(User.email == payload.email))
     # Only email if the account exists AND has a password (Google-only users
@@ -260,7 +255,7 @@ async def forgot_password(payload: PasswordResetRequest, db: DbSession) -> dict:
             f"new one:\n\n{link}\n\n"
             f"If it wasn't you, ignore this email — nothing has changed.\n"
         )
-        # Don't await failure-loudly; send_email logs internally and returns.
+        # send_email never raises, so a failed send still returns the same response.
         await send_email(
             to=user.email,
             subject="Reset your Beatuploader password",
@@ -293,9 +288,8 @@ async def reset_password(payload: PasswordResetConfirm, db: DbSession) -> None:
             detail="Reset link is invalid or has expired. Request a new one.",
         )
 
-    # Single-use enforcement: if the user already reset their password using
-    # this (or any) token, password_changed_at will have advanced past the
-    # token's iat. Rejecting here means each link works exactly once.
+    # Single use: any password change since the token was issued moves
+    # password_changed_at past its iat.
     if (
         user.password_changed_at is not None
         and token_iat < user.password_changed_at.replace(microsecond=0)
@@ -336,7 +330,7 @@ async def google_signin_callback(
     frontend = settings.frontend_base_url.rstrip("/")
 
     def _fragment_redirect(params: dict[str, str]) -> RedirectResponse:
-        # Put params in the URL fragment so they don't go to server logs
+        # The fragment never reaches server logs, and it carries the token.
         return RedirectResponse(f"{frontend}/auth/google#{urlencode(params)}", status_code=302)
 
     if error:
@@ -384,11 +378,11 @@ async def google_signin_callback(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 async def verify_email(payload: EmailVerifyConfirm, db: DbSession) -> None:
-    """Stamp email_verified_at on a user when they click the link in their email.
+    """Mark the user's email verified from the emailed link.
 
-    Re-verifying with an already-claimed token is a no-op (200 success) rather
-    than an error — that's a better UX for users who click an older link.
-    Unauthenticated on purpose: the token is the credential.
+    Unauthenticated on purpose: the token is the credential. A link for an
+    already-verified email succeeds without changing anything, so clicking an
+    older link isn't an error.
     """
     try:
         user_id = verify_verify_token(payload.token)
@@ -414,15 +408,12 @@ async def verify_email(payload: EmailVerifyConfirm, db: DbSession) -> None:
     dependencies=[Depends(limit_dependency(email_verify_resend_limiter))],
 )
 async def resend_verification(user: CurrentUser) -> dict:
-    """Re-send the verification email to the authed user.
+    """Re-send the verification email to the signed-in user.
 
-    Authed (not anonymous-with-email like /forgot-password) because:
-      - The recipient is the user logged in via JWT; harder to abuse as a
-        mail relay against arbitrary addresses.
-      - Lets us short-circuit when the user is already verified.
+    Authed, unlike /forgot-password, so it can't be used to mail arbitrary
+    addresses, and it can skip users who are already verified.
     """
     if user.email_verified_at is not None:
-        # Already verified — no-op success rather than an error.
         return {"status": "already_verified"}
     await _send_verification_email(user)
     return {"status": "sent"}
