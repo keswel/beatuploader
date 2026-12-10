@@ -12,6 +12,7 @@ import { DONATE_URL, DOWNLOAD_URL } from "@/lib/target";
 // skies; styles live in landing.css.
 
 const BY_HAND = [
+  "Export the MP3, WAV and stems from FL Studio, then rename and zip them",
   "Open BeatStars, fill in the title, tags, BPM, key and genre",
   "Upload the MP3, the WAV and the stems, one by one",
   "Turn on the right licenses for the files you have",
@@ -27,8 +28,8 @@ const WITH_APP = [
 ];
 
 const FEATURES = [
+  { title: "Stems from FL Studio in one click", body: "It renders the project you have open into the MP3, the WAV and a stem for every mixer track, named with the BPM and key and zipped for BeatStars. Your project is never saved over." },
   { title: "BeatStars and YouTube at once", body: "One upload publishes the beat on BeatStars and posts it to your channel." },
-  { title: "Render from FL Studio", body: "It sees the project you have open and renders the MP3, WAV and stems for you." },
   { title: "Licenses from your files", body: "Add a WAV and stems and the matching license tiers turn on, at your own BeatStars prices." },
   { title: "A YouTube video, made for you", body: "No video? It makes one from your cover art and the WAV." },
   { title: "Your description, written once", body: "Set up a YouTube description template and each video gets its title, BPM, key and BeatStars link filled in." },
@@ -69,6 +70,16 @@ const FAQ = [
     ),
   },
   {
+    q: "Do I need FL Studio?",
+    a: (
+      <>
+        No. If you make beats in FL Studio, Beatuploader can render them for
+        you. From any other DAW, export the MP3, WAV and stems as usual and drop
+        them in.
+      </>
+    ),
+  },
+  {
     q: "Is there a Mac version?",
     a: <>Not yet. Beatuploader runs on Windows 10 and 11.</>,
   },
@@ -99,9 +110,9 @@ export function LandingPage() {
               </h1>
               <div className="paper intro" id="download">
                 <p>
-                  A free Windows app for producers. Add a beat's files once,
-                  press Upload, and it goes to <b>BeatStars</b> and{" "}
-                  <b>YouTube</b> at the same time.
+                  A free Windows app for producers. Render your beat straight
+                  from FL Studio, or drop in its files, press Upload, and it
+                  goes to <b>BeatStars</b> and <b>YouTube</b> at the same time.
                 </p>
                 <DownloadButton onClick={started} />
               </div>
@@ -135,8 +146,9 @@ export function LandingPage() {
                 <span className="label">With Beatuploader</span>
                 <ol>{WITH_APP.map((s) => <li key={s}>{s}</li>)}</ol>
                 <p>
-                  Licenses and the YouTube video are handled for you, and your
-                  description template can add the BeatStars link.
+                  Under a minute from finished beat to Upload. Licenses and the
+                  YouTube video are handled for you, and your description
+                  template can add the BeatStars link.
                 </p>
               </div>
             </div>
