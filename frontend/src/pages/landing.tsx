@@ -23,7 +23,7 @@ const BY_HAND = [
 ];
 
 const WITH_APP = [
-  "Drop the files in, or render them straight from FL Studio",
+  "Drop the files in, or let it export them from FL Studio",
   "Type the title, BPM and key once",
   "Press Upload",
 ];
@@ -112,9 +112,9 @@ export function LandingPage() {
               </h1>
               <div className="paper intro" id="download">
                 <p>
-                  A free Windows app for producers. Render your beat straight
-                  from FL Studio, or drop in its files, press Upload, and it
-                  goes to <b>BeatStars</b> and <b>YouTube</b> at the same time.
+                  Free for Windows. Beatuploader exports your beat from FL Studio
+                  for you, MP3, WAV and stems, and posts it to <b>BeatStars</b>{" "}
+                  and <b>YouTube</b> in one go.
                 </p>
                 <DownloadButton onClick={started} />
               </div>
