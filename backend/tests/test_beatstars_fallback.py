@@ -30,11 +30,10 @@ async def test_connect_does_not_return_the_password(monkeypatch) -> None:
         ),
     )
 
-    password_enc, session_enc, label = await beatstars.connect_with_credentials(
+    session_enc, label = await beatstars.connect_with_credentials(
         username="me@example.com", password="hunter2"
     )
 
-    assert password_enc is None
     assert session_enc
     assert label == "prod"
 

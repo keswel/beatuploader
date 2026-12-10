@@ -1,17 +1,12 @@
 """Outbound transactional email.
 
-In dev (no SMTP_HOST configured) emails are written to the log so you can grab
-the password-reset link from the terminal without standing up a real provider.
-In prod, set SMTP_HOST/PORT/USER/PASSWORD/FROM and we'll send over STARTTLS.
+With no SMTP_HOST (dev), emails go to the log, so reset links can be copied
+from the terminal. Otherwise SMTP_HOST/PORT/USER/PASSWORD/FROM send over
+STARTTLS, with stdlib `smtplib` in a thread.
 
-Exception: when SMTP_HOST is Resend's, we send through Resend's HTTPS API
-instead, with SMTP_PASSWORD (which is the Resend API key). Render's free tier
-blocks outbound SMTP entirely (even Resend's alternate ports time out), but
-HTTPS on 443 gets through.
-
-Stdlib `smtplib` (sync) wrapped in `asyncio.to_thread` — keeps the dep list
-small and avoids pinning a specific transactional provider. Swap for
-`aiosmtplib` or a provider SDK later if you outgrow it.
+When SMTP_HOST is Resend's, mail goes through Resend's HTTPS API instead, with
+SMTP_PASSWORD as the API key: Render's free tier blocks outbound SMTP (even
+Resend's alternate ports time out), but HTTPS on 443 gets through.
 """
 
 from __future__ import annotations
@@ -75,16 +70,15 @@ def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> Non
 async def send_email(
     *, to: str, subject: str, body: str, reply_to: str | None = None
 ) -> None:
-    """Send a plaintext email. Never raises — failures are logged.
+    """Send a plaintext email. Never raises; failures are logged.
 
-    Logged-not-raised because email is a side effect of user actions (password
-    reset, etc.); we don't want a transient SMTP outage to fail their core
-    flow. The caller's contract is "email may take a while or never arrive";
-    don't depend on send_email for security guarantees.
+    Email is a side effect of a user action (password reset, etc.), and a mail
+    outage mustn't fail that action. So it may arrive late or never: don't
+    rely on it for security guarantees.
     """
     s = get_settings()
     if not s.smtp_host:
-        # Dev path. Log the whole body so you can grab reset links from stdout.
+        # Dev: log the whole body so reset links can be copied from it.
         log.warning(
             "[email:stdout] SMTP_HOST unset, NOT sent. to=%s subject=%s\n----- body -----\n%s\n----- /body -----",
             to,

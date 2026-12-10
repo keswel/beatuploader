@@ -6,7 +6,7 @@ import mimetypes
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import desc, select
@@ -74,7 +74,6 @@ async def create_upload(
 ) -> UploadOut:
     payload = _parse_metadata(metadata)
 
-    # At least one file must be present
     if (master is None or not master.filename) and (
         tagged is None or not tagged.filename
     ) and (stems is None or not stems.filename) and (video is None or not video.filename):
@@ -83,7 +82,6 @@ async def create_upload(
             detail="At least one of master / tagged / stems must be provided",
         )
 
-    # Pick a filename for the job — prefer master, then tagged, then stems
     filename = (
         (master.filename if master and master.filename else None)
         or (tagged.filename if tagged and tagged.filename else None)
@@ -129,15 +127,14 @@ async def create_upload(
             job.video_storage_path = str(video_path)
             total_bytes += w
     except HTTPException:
-        # save_upload already raised an HTTP-friendly error (size/extension etc.).
-        # Roll back any files that did save before the failure, drop the job.
+        # save_upload raised a client-facing error (size, extension). Remove
+        # any files already saved and drop the job.
         for path in job.stored_paths():
             remove_upload(path)
         await db.delete(job)
         await db.commit()
         raise
     except Exception as exc:
-        # Unexpected failure — log internally, surface a generic message to client.
         log.exception("save_upload failed for job %s", job.id)
         job.status = UploadStatus.failed
         job.error = "Failed to save file"  # don't expose raw exception text
@@ -151,7 +148,6 @@ async def create_upload(
     await db.commit()
     await db.refresh(job)
 
-    # Kick off background processing — DO NOT await
     start_job(job.id, user.id, payload)
 
     return _serialize(job)
@@ -178,8 +174,8 @@ async def get_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Upload
 
 @router.get("/{upload_id}/artwork")
 async def get_artwork(upload_id: int, user: CurrentUser, db: DbSession):
-    """Serve the artwork file. Requires auth — request from frontend with Bearer
-    header, then use the returned blob as a thumbnail URL.
+    """Serve the artwork file. It needs the session header, so the frontend
+    fetches it (``<AuthedImage>``) and shows the returned blob.
     """
     job = await db.get(UploadJob, upload_id)
     if job is None or job.user_id != user.id:
@@ -232,7 +228,6 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
     await db.commit()
     await db.refresh(job)
 
-    # Reconstruct payload and kick off worker
     try:
         payload = UploadCreate.model_validate(job.payload_json)
     except ValidationError as exc:
@@ -256,7 +251,3 @@ async def delete_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Non
         remove_upload(path)
     await db.delete(job)
     await db.commit()
-
-
-# Keep dependency reference to silence unused warning
-_ = Depends

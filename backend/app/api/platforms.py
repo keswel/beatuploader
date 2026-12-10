@@ -47,9 +47,8 @@ from app.services.rate_limit import (
     youtube_access_limiter,
 )
 
-# Per-user worker stays parked on the SMS page for this long before timing out.
-# Matches the in-memory challenge TTL (10 min) loosely; the queue timeout below
-# is what actually kills the browser.
+# How long a BeatStars login waits for the user's SMS code before giving up.
+# Ends the login well before the challenge's own 10-minute expiry.
 _SMS_WAIT_TIMEOUT_S = 300
 
 router = APIRouter(prefix="/platforms", tags=["platforms"])
@@ -119,13 +118,11 @@ async def list_user_platforms(user: CurrentUser, db: DbSession) -> list[Platform
 
 @router.post("/{provider}/connect")
 async def start_connect(provider: PlatformProvider, user: CurrentUser) -> dict:
-    """Begin OAuth flow. Frontend redirects user to authorize_url."""
+    """Start an OAuth connect. On the website the frontend redirects to
+    ``authorize_url``; on desktop it opens in the system browser."""
     connector = get_connector(provider)
     try:
-        redirect = await connector.start_authorize(
-            user_id=user.id,
-            redirect_uri="",  # connectors compute their own callback URL from settings
-        )
+        redirect = await connector.start_authorize(user_id=user.id)
     # NotImplementedError is a RuntimeError, so it has to be caught first.
     except NotImplementedError as exc:
         raise HTTPException(
@@ -290,7 +287,7 @@ async def oauth_callback(
         return fail("invalid_state")
 
     try:
-        token_data = await connector.complete_authorize(code=code, state=state, redirect_uri="")
+        token_data = await connector.complete_authorize(code=code, state=state)
     except Exception:
         log.exception("%s OAuth complete_authorize failed", connector.display_name)
         return fail("exchange_failed")
@@ -309,16 +306,16 @@ async def oauth_callback(
 
 
 async def _persist_beatstars_connection(
-    *, db, user_id: int, password_enc: str | None, session_enc: str, label: str
+    *, db, user_id: int, session_enc: str, label: str
 ) -> None:
     await _upsert_connection(
         db,
         user_id=user_id,
         provider=PlatformProvider.beatstars,
         account_label=label,
-        # Always None: the BeatStars password is never stored. Writing it
-        # clears anything an older version left here.
-        access_token_encrypted=password_enc,
+        # The BeatStars password is never stored. Writing None clears one an
+        # older version left here.
+        access_token_encrypted=None,
         session_data_encrypted=session_enc,
     )
     if get_settings().local_mode:
@@ -348,19 +345,18 @@ async def beatstars_credentials(
     user: CurrentUser,
     db: DbSession,
 ) -> dict:
-    """Validate BeatStars credentials by logging in via Playwright, then persist them encrypted.
+    """Log in to BeatStars to check the credentials, then save the encrypted
+    session (never the password).
 
-    If BeatStars challenges us with SMS 2FA, the response is
-    ``{"status": "sms_required", "challenge_id": ...}`` and the live login
-    session is parked server-side waiting for the code. Follow up with
-    POST /beatstars/sms to submit it.
+    If BeatStars asks for an SMS code, the response is
+    ``{"status": "sms_required", "challenge_id": ...}`` and the login waits
+    server-side for the code. Send it with POST /beatstars/sms.
     """
-    challenge = create_bs_challenge(user_id=user.id, username=payload.username)
+    challenge = create_bs_challenge(user_id=user.id)
     loop = asyncio.get_running_loop()
 
     def on_sms_detected(hint: str | None) -> None:
-        # Called from the worker thread. Schedule the asyncio Event set + hint
-        # update on the main loop.
+        # Runs on the login's worker thread; the Event belongs to the main loop.
         def _set() -> None:
             challenge.sms_hint = hint
             challenge.sms_event.set()
@@ -393,7 +389,7 @@ async def beatstars_credentials(
             return_when=asyncio.FIRST_COMPLETED,
         )
     except BaseException:
-        # Best-effort cleanup if our own awaiting is cancelled.
+        # Our own await was cancelled: clean up as best we can.
         sms_wait.cancel()
         worker_task.cancel()
         remove_bs_challenge(challenge.id)
@@ -404,24 +400,12 @@ async def beatstars_credentials(
         sms_wait.cancel()
         remove_bs_challenge(challenge.id)
         try:
-            password_enc, session_enc, label = worker_task.result()
+            session_enc, label = worker_task.result()
         except (RuntimeError, SmsCancelled) as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
-        except Exception as exc:
-            # Belt-and-suspenders: log.exception sometimes gets filtered/dropped
-            # by the host's log pipeline on free tiers. Emit a guaranteed
-            # stdout line + traceback so the failure cause surfaces regardless.
-            import sys
-            import traceback
-            print(
-                f"[beatstars-credentials] worker failed: {type(exc).__name__}: {exc}",
-                file=sys.stdout,
-                flush=True,
-            )
-            traceback.print_exc(file=sys.stdout)
-            sys.stdout.flush()
+        except Exception:
             log.exception("BeatStars credentials login failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -431,14 +415,13 @@ async def beatstars_credentials(
         await _persist_beatstars_connection(
             db=db,
             user_id=user.id,
-            password_enc=password_enc,
-            session_enc=session_enc,
+                session_enc=session_enc,
             label=label,
         )
         return {"status": "connected", "account_label": label}
 
-    # SMS branch — worker is parked at the verify page waiting for a code.
-    # Stash the task on the challenge; the /beatstars/sms endpoint awaits it.
+    # SMS needed: the login waits for a code. POST /beatstars/sms awaits the
+    # task stored on the challenge.
     challenge.worker_task = worker_task
     return {
         "status": "sms_required",
@@ -489,7 +472,7 @@ async def beatstars_sms_submit(
 
     worker_task = challenge.worker_task
     try:
-        password_enc, session_enc, label = await worker_task
+        session_enc, label = await worker_task
     except (RuntimeError, SmsCancelled) as exc:
         remove_bs_challenge(challenge.id)
         raise HTTPException(
@@ -506,7 +489,6 @@ async def beatstars_sms_submit(
     await _persist_beatstars_connection(
         db=db,
         user_id=user.id,
-        password_enc=password_enc,
         session_enc=session_enc,
         label=label,
     )
@@ -519,15 +501,15 @@ async def beatstars_sms_cancel(
     challenge_id: str,
     user: CurrentUser,
 ) -> None:
-    """Abort an in-flight BeatStars SMS challenge (closes the parked browser)."""
+    """Abort an in-flight BeatStars SMS challenge, ending its waiting login."""
     challenge = get_bs_challenge(challenge_id)
     if challenge is None:
         return  # already gone
     if challenge.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     cancel_bs_challenge(challenge_id)
-    # We don't await the worker_task here — it will exit on its own as the
-    # code_queue receives the cancel sentinel and the login raises SmsCancelled.
+    # No need to await worker_task: the cancel sentinel makes the login raise
+    # SmsCancelled and exit on its own.
     return None
 
 

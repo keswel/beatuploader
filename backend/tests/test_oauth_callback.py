@@ -32,7 +32,7 @@ def exchange(monkeypatch):
     expires = datetime.now(UTC) + timedelta(hours=1)
 
     def stub(provider):
-        async def complete_authorize(*, code, state, redirect_uri):
+        async def complete_authorize(*, code, state):
             calls.append(f"{provider.value}:{code}")
             return {
                 "access_token_encrypted": f"enc-access-{provider.value}",

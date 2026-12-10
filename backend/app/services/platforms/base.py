@@ -14,9 +14,9 @@ class ProgressCallback(Protocol):
 
     ``pct`` is 0–100. ``detail`` is a short user-facing line for what's
     happening now ("Uploading stems (325 MB)"); ``None`` keeps the previous
-    one. Sync on purpose — most platform SDKs are sync
-    (google-api-python-client, Playwright) and call this from a worker thread;
-    the callback's implementation handles any thread → asyncio hop.
+    one. Sync on purpose: the sync SDKs (google-api-python-client,
+    Playwright) call it from a worker thread, and the implementation handles
+    the hop back to the event loop.
     """
 
     def __call__(self, pct: int, detail: str | None = None) -> None: ...
@@ -55,8 +55,7 @@ class PlatformSessionExpired(Exception):
 
 class AuthMethod(str, enum.Enum):
     oauth = "oauth"
-    api_key = "api_key"
-    headless = "headless"  # username/password via browser automation
+    headless = "headless"  # username/password login instead of OAuth (BeatStars)
 
 
 @dataclass
@@ -69,10 +68,10 @@ class OAuthRedirect:
 class UploadHandle:
     """Returned by a finished upload: the platform's id and link for the beat.
 
-    For headless connectors, `session_data` carries the post-upload storage_state
-    so the caller can write it back to the PlatformConnection. This means the
-    next upload reuses warm cookies (skips BeatStars's onboarding carousel,
-    keeps the session "trusted" for longer, etc.). Opaque to the API layer.
+    For headless connectors, `session_data` is the session the upload ended
+    with (for BeatStars, possibly rotated tokens). The job runner writes it back
+    to the PlatformConnection so the next upload uses it. Opaque to the API
+    layer.
     """
 
     external_id: str
@@ -87,12 +86,11 @@ class BeatMetadata:
     bpm: int | None
     music_key: str | None
     price_cents: int | None
-    # Original file paths by role — ALL optional, set by the job processor
-    # based on what the user uploaded. Connectors should use these to decide
-    # which slots/licenses are eligible. `file_path` (positional arg on
-    # PlatformConnector.upload) is the "primary" file chosen by the processor
-    # for connectors that only handle a single audio file. YouTube ignores it
-    # and makes a video from master/tagged and artwork (services/video.py).
+    # File paths by role, each set only if the user uploaded it. Connectors use
+    # them to decide which slots and licenses apply. `file_path` on
+    # PlatformConnector.upload is the "primary" file, for connectors that take a
+    # single audio file. YouTube ignores it and makes a video from master/tagged
+    # and artwork (services/video.py).
     master_path: "Path | None" = None  # noqa: F821
     tagged_path: "Path | None" = None  # noqa: F821
     stems_path: "Path | None" = None  # noqa: F821
@@ -100,39 +98,38 @@ class BeatMetadata:
     video_path: "Path | None" = None  # noqa: F821 — MP4/MOV/WEBM, YouTube only
     # 'AUTO' | 'EXCLUSIVE' | 'PREMIUM_PLUS' | 'PREMIUM' | 'UNLIMITED' | None
     license_type: str | None = None
-    # User-picked genre label (e.g. "Hip Hop", "Trap"). Must match BeatStars's enum.
+    # User-picked genre label (e.g. "Hip Hop", "Trap"); BeatStars maps it to its enum.
     genre: str | None = None
-    # Pre-rendered YouTube description. Job processor handles template substitution
-    # (including {beatstars_link}) and sets it for YouTube only; None elsewhere.
+    # YouTube only: the description with placeholders (including
+    # {beatstars_link}) already filled in by the job processor. None elsewhere.
     description: str | None = None
 
 
 class PlatformConnector(ABC):
-    """Each upload target implements this contract. The API layer is provider-agnostic."""
+    """The contract every upload target implements, so the API layer stays provider-agnostic."""
 
     provider: PlatformProvider
     method: AuthMethod
     display_name: str
 
     def is_configured(self) -> bool:
-        """Whether this connector has everything it needs to actually connect.
+        """Whether this connector has everything it needs to connect.
 
-        Default True. OAuth connectors that require app-level credentials (a
-        client_id/secret the operator must provision) override this, so the UI
-        can show the platform as "Coming soon" until those creds are set instead
-        of offering a Connect button that errors.
+        OAuth connectors that need operator credentials (client id/secret)
+        override this, so the UI shows "Coming soon" instead of a Connect button
+        that errors.
         """
         return True
 
     @abstractmethod
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
-        """Begin connection flow. For OAuth: return authorize URL + state."""
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
+        """For OAuth: return the authorize URL and state."""
 
     @abstractmethod
     async def complete_authorize(
-        self, *, code: str, state: str, redirect_uri: str
+        self, *, code: str, state: str
     ) -> dict:
-        """Exchange code for tokens. Returns dict to persist on PlatformConnection."""
+        """Exchange the code for tokens. Returns the fields to persist on PlatformConnection."""
 
     @abstractmethod
     async def disconnect(self, connection: PlatformConnection) -> None:
@@ -150,12 +147,9 @@ class PlatformConnector(ABC):
     ) -> UploadHandle:
         """Upload the beat and return a handle once the platform has it.
 
-        ``progress_cb`` (see ``ProgressCallback``) is optional; connectors may
-        call it as the upload makes forward progress. Safe to ignore
-        for connectors that can't surface progress (e.g. headless flows that
-        run inside Playwright). Always called from a worker thread for the sync
-        platform SDKs we use — the supplied callback handles the hop back to
-        the asyncio loop.
+        ``progress_cb`` (see ``ProgressCallback``): connectors that can report
+        progress call it; others ignore it. It works from a worker thread or
+        the event loop.
 
         ``session_cb`` (see ``SessionCallback``): a connector that rotates its
         session during the upload awaits it with the new session right away.

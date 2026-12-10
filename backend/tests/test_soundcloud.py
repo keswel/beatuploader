@@ -56,7 +56,7 @@ async def test_complete_authorize_exchanges_code(monkeypatch):
     _patch_client(monkeypatch, handler)
     state = sc.make_state(1, "verifier-abc")
     data = await sc.SoundCloudConnector().complete_authorize(
-        code="THE_CODE", state=state, redirect_uri=""
+        code="THE_CODE", state=state
     )
     assert decrypt_token(data["access_token_encrypted"]) == "AT"
     assert decrypt_token(data["refresh_token_encrypted"]) == "RT"

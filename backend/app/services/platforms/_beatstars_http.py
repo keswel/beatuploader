@@ -1,22 +1,15 @@
-"""BeatStars connector over HTTP/GraphQL.
+"""BeatStars connector over HTTP, the default transport (no browser).
 
-No browser — pure httpx — so it runs in a tiny footprint (unlike the
-Playwright path in beatstars.py, which OOMs on 512MB containers).
+  Auth   : a password grant returns access + refresh tokens. Refresh tokens
+           last about a year and rotate on every refresh. The password is
+           never stored: when the session dies, the user reconnects.
+  Upload : create a draft track, upload each file to a presigned URL, wait
+           until BeatStars has processed it, attach it, then save and
+           publish the track.
 
-Flow:
-
-  Auth   : identifierAvailable (nice "no account" error) → oauth/token
-           grant_type=password → {access_token, refresh_token}. Refresh via
-           grant_type=refresh_token (refresh tokens last ~1 year). The
-           password is never stored: when the session finally dies, the
-           user reconnects.
-  Upload : AddTrack → (per file) createAssetFile → PUT file to its presigned
-           URL → wait until processed → attach{Stream,MainAudio,Stems}File
-           / attachArtwork → SaveTrackForm → PublishTrackForm.
-
-Everything here is JSON shapes, not CSS selectors, so it's far more stable
-than the Playwright path. If BeatStars changes a GraphQL field, the
-error surfaces as a clean `BeatStarsApiError` naming the operation.
+This works on JSON, not CSS selectors, so it's far more stable than the
+Playwright fallback in beatstars.py. If BeatStars changes a field, the error
+is a `BeatStarsApiError` naming the operation.
 """
 
 from __future__ import annotations
@@ -43,9 +36,8 @@ from app.services.platforms.base import (
     human_size,
 )
 
-# Pure mapping helpers + SMS challenge types shared with the Playwright path.
-# beatstars.py has no top-level import of this module (its dispatch imports us
-# lazily), so there's no import cycle.
+# Helpers and SMS types shared with the Playwright path. No import cycle:
+# beatstars.py only imports this module lazily.
 from app.services.platforms.beatstars import (
     LICENSE_LABEL,
     SmsCancelled,
@@ -76,10 +68,8 @@ CLIENT_SECRET = "2a$16$b376aMFTHFXoI1XXa$5xXWHjnyZUP61sGr$GKwZjT$ApolQQW"
 # Refresh the access token if it's within this many seconds of expiring.
 _TOKEN_SKEW_S = 60
 
-# Free-download config. Always sent, rather than omitted and hoping the field
-# is nullable. Defaults OFF — a producer can't opt into free downloads through
-# our UI yet. If BeatStars rejects this minimal shape (i.e. it requires the full
-# `terms` block even when disabled), expand it.
+# Free downloads stay off: our UI has no way to turn them on. Sent explicitly
+# rather than omitted, in case the field isn't nullable.
 _FREE_DOWNLOAD_OFF = {"enabled": False}
 
 _HTTP_TIMEOUT = httpx.Timeout(600.0, connect=30.0)
@@ -95,8 +85,8 @@ _BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-# BeatStars' GraphQL gateway is flaky — these messages/statuses are worth a retry
-# on idempotent reads (never on mutations, which could duplicate).
+# BeatStars' gateway is flaky. These are worth a retry on reads only; a retried
+# mutation could apply twice.
 _TRANSIENT_GQL_ERRORS = {"GATEWAY_TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR"}
 _TRANSIENT_STATUSES = {502, 503, 504}
 
@@ -113,10 +103,8 @@ class BeatStarsApiError(RuntimeError):
 class _MfaRequired(Exception):
     """Internal signal: the password grant needs an SMS code to complete.
 
-    BeatStars triggers SMS 2FA for logins from unfamiliar devices or networks.
-    The token endpoint returns an error carrying
-    code ``MFA_VERIFICATION_ACTION`` and auto-sends the SMS; we then re-POST the
-    same grant with an extra ``code`` field.
+    BeatStars asks for one on logins from unfamiliar devices or networks, and
+    sends the SMS itself. ``_complete_mfa`` finishes the login.
     """
 
     def __init__(self, hint: str | None = None):
@@ -143,8 +131,7 @@ M_VERIFY_MFA = (
 )
 Q_CAN_CREATE = "query canCreateTrack { canCreateTrack }"
 M_ADD_TRACK = "mutation AddTrack { addTrack { id } }"
-# `file.url` is a presigned S3 PUT straight into BeatStars' asset store; the
-# bytes go there (see _upload_asset).
+# `file.url` is a presigned PUT URL for the file's bytes (see _upload_asset).
 M_CREATE_ASSET = (
     "mutation createAssetFile($file: FileUploadInput!) {"
     " create(file: $file) { id file { assetId type url } } }"
@@ -282,7 +269,7 @@ async def _password_grant(
     *,
     code: str | None = None,
 ) -> dict:
-    """Run the OAuth password grant. Pass ``code`` to complete an SMS challenge.
+    """Run the OAuth password grant. Pass ``code`` (from verifyMfa) to finish an SMS challenge.
 
     The same ``client`` (and its cookie jar) must be reused across the initial
     grant and the code-bearing retry — BeatStars ties the MFA session to cookies
@@ -319,11 +306,11 @@ async def _password_grant(
             "Try connecting again tomorrow."
         )
     if resp.status_code in (400, 401):
-        # Raw body goes to the local log only — it tells real bad credentials
-        # apart from a throttle/other error if this message ever looks wrong.
+        # The raw body goes to the local log only, to tell real bad credentials
+        # apart from throttling if this message ever looks wrong.
         log.warning("BeatStars grant HTTP %s: %s", resp.status_code, body[:500])
         raise BeatStarsApiError("Wrong BeatStars email or password.")
-    # 5xx / gateway timeout — NOT a credential problem; don't mislabel it.
+    # 5xx / gateway timeout: not a credentials problem, so don't say it is.
     raise BeatStarsApiError(
         f"BeatStars sign-in is temporarily unavailable (HTTP {resp.status_code}) — "
         "try again shortly."
@@ -369,17 +356,14 @@ async def login(
 ) -> dict:
     """Authenticate and return a fresh session dict. Raises BeatStarsApiError.
 
-    If BeatStars challenges with SMS 2FA and ``sms_handler`` is provided, we relay
-    the challenge through it (the same callbacks the Playwright path uses): notify
-    on detection, block for the code, then complete the grant. With no handler a
-    challenge is a clean error.
+    If BeatStars asks for an SMS code, ``sms_handler`` relays it: notify, wait
+    for the code, then finish the grant. With no handler it's a clean error.
     """
     async with _new_client() as client:
         label: str | None = None
-        # Best-effort account-existence check — gives a clean "no account" error
-        # instead of a generic "wrong password". It's a nicety, so a transport or
-        # gateway error here must NOT block login (we saw GATEWAY_TIMEOUTs). Only
-        # a definitive "this email isn't registered" result is allowed to fail.
+        # Optional account check, for a clear "no account" error instead of
+        # "wrong password". A transport or gateway error here (GATEWAY_TIMEOUTs
+        # happen) must NOT block login; only a definite "not registered" fails.
         info: dict | None = None
         try:
             data = await _graphql(
@@ -390,7 +374,7 @@ async def login(
         except Exception as exc:  # noqa: BLE001 — the check is optional
             log.info("identifierAvailable check skipped: %s", exc)
         if info is not None:
-            # available == True means the identifier is FREE → no such account.
+            # available == True means the email is free, so no such account.
             if info.get("available") is True:
                 raise BeatStarsApiError("No BeatStars account found for that email")
             label = (info.get("profileDetails") or {}).get("username")
@@ -400,9 +384,8 @@ async def login(
         except _MfaRequired as mfa:
             tokens = await _complete_mfa(
                 client, username, password, mfa.hint, sms_handler,
-                # verifyMfa keys off the resolved BeatStars username (the web
-                # client uses profileDetails.username || email), NOT the email
-                # used for the password grant.
+                # verifyMfa wants the BeatStars username (email only as a
+                # fallback), not the email used for the password grant.
                 verify_identifier=label or username,
             )
         session = _session_from_tokens(tokens, account_label=label or username)
@@ -424,18 +407,17 @@ async def _complete_mfa(
             "BeatStars wants an SMS verification code, but no handler was available "
             "to relay it."
         )
-    # Tell the API layer a code is needed (it returns sms_required to the client),
-    # then block — off the event loop — until the code arrives via /beatstars/sms.
+    # The API layer returns sms_required to the client; then wait, off the event
+    # loop, for the code to arrive via /beatstars/sms.
     sms_handler.on_detected(hint)
     pin = await asyncio.to_thread(sms_handler.get_code)
     if not pin or not str(pin).strip():
         raise SmsCancelled("SMS challenge was cancelled or timed out")
     pin = str(pin).strip()
 
-    # Verifying the pin is a dedicated GraphQL mutation (NOT re-posting the grant
-    # with the pin — that just re-triggers a new SMS). verifyMfa returns either a
-    # one-time code to hand back to the grant, or a boolean (MFA satisfied for the
-    # session via the shared cookie jar). Same client throughout so cookies carry.
+    # The pin goes to verifyMfa. Re-posting the grant with the pin just sends a
+    # new SMS. verifyMfa returns either a one-time code for the grant or a
+    # boolean (MFA satisfied via the shared cookie jar), so keep the same client.
     identifier = verify_identifier or username
     try:
         data = await _graphql(
@@ -444,8 +426,8 @@ async def _complete_mfa(
             origin=OAUTH_ORIGIN,
         )
     except (BeatStarsApiError, _MfaRequired) as exc:
-        # The SMS path hasn't been exercised live yet (home IPs rarely trigger
-        # it) — keep the real rejection in the local log for debugging.
+        # Not yet exercised live (home IPs rarely trigger it), so keep the real
+        # rejection in the local log.
         log.warning("BeatStars verifyMfa rejected (identifier=%r): %s", identifier, exc)
         raise BeatStarsApiError(
             "BeatStars didn't accept that code. Check it and try connecting again."
@@ -469,15 +451,14 @@ class BeatStarsSessionExpired(BeatStarsApiError, PlatformSessionExpired):
 async def _ensure_token(client: httpx.AsyncClient, session: dict) -> str:
     """Return a valid access token, refreshing it if needed.
 
-    Mutates ``session`` in place with any new tokens so the caller can persist
-    the rotated refresh token back to the connection. We never store the
-    password, so a dead refresh token means the user has to reconnect.
+    Writes new tokens into ``session`` in place so the caller can persist the
+    rotated refresh token. With no stored password, a dead refresh token means
+    the user must reconnect.
     """
     now = time.time()
     if session.get("access_token") and session.get("expires_at", 0) - _TOKEN_SKEW_S > now:
         return session["access_token"]
 
-    # Try a refresh first.
     if session.get("refresh_token"):
         try:
             tokens = await _refresh_grant(client, session["refresh_token"])
@@ -507,9 +488,9 @@ async def _graphql(
     origin: str = STUDIO_ORIGIN,
     idempotent: bool = False,
 ) -> dict:
-    """POST a GraphQL operation. Set ``idempotent=True`` only for reads — it
-    enables a short retry on BeatStars' flaky gateway (5xx / GATEWAY_TIMEOUT).
-    Mutations stay single-shot so a timed-out-but-applied write can't duplicate.
+    """POST a GraphQL operation. ``idempotent=True`` (reads only) retries briefly
+    on gateway errors (5xx / GATEWAY_TIMEOUT). Mutations stay single-shot so a
+    write that timed out but applied can't run twice.
     """
     headers = {"Origin": origin}
     if token:
@@ -541,23 +522,22 @@ async def _graphql(
                 if not errors:
                     return body.get("data") or {}
                 msg = (errors[0] or {}).get("message", "unknown error")
-                # The top-level message is often generic ("There are errors in
-                # your request."); the field-level reasons live in the rest of
-                # the payload (extensions etc.). Log it all server-side.
+                # The top-level message is often generic; the field-level
+                # reasons are elsewhere in the payload. Log all of it locally.
                 log.warning("BeatStars %s errors: %s", op, json.dumps(errors)[:4000])
                 err = BeatStarsApiError(f"BeatStars {op} failed: {msg}")
                 if idempotent and msg in _TRANSIENT_GQL_ERRORS:
                     transient = err
                 else:
                     raise err
-        # Reached only on a transient failure with retries remaining.
+        # Reached only on a transient failure.
         if attempt < attempts - 1:
             await asyncio.sleep(0.6 * (attempt + 1))
     raise transient or BeatStarsApiError(f"BeatStars {op} failed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Asset upload (createAssetFile → presigned S3 POST)
+# Asset upload (createAssetFile → presigned PUT)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -567,13 +547,12 @@ async def _upload_asset(
     path: Path,
     on_bytes: Callable[[int], None] | None = None,
 ) -> str:
-    """Register + upload one file to S3. Returns the BeatStars asset id.
+    """Register and upload one file. Returns the BeatStars asset id.
 
     ``on_bytes`` is called with each chunk's size as it's read for sending.
     """
     content_type = _content_type(path)
 
-    # 1. Register the asset: returns its id and a presigned PUT URL.
     data = await _graphql(
         client,
         token,
@@ -587,11 +566,9 @@ async def _upload_asset(
     if not put_url:
         raise BeatStarsApiError(f"BeatStars didn't return an upload URL for {path.name}")
 
-    # 2. PUT the bytes to that URL. Content-Type is part of the signature, so it
-    #    must equal what we registered. Uploads through the older uppy-v4
-    #    companion (presigned POST into the `bts-content` temp bucket) are still
-    #    accepted by S3 but have not been processed since ~Dec 2026, so the
-    #    asset never appears; don't go back to it.
+    # Content-Type is part of the signature, so it must equal what we
+    # registered. Don't switch to the older presigned-POST upload: it still
+    # accepts files, but BeatStars no longer processes them.
     size = path.stat().st_size
 
     async def _chunks():
@@ -613,10 +590,8 @@ async def _upload_asset(
     return asset_id
 
 
-# BeatStars processes an uploaded file asynchronously (S3 temp → asset store,
-# ~6s for a 6MB MP3). Attaching before that finishes records the asset with
-# size 0 and the track bundle errors ("The audio file size 0 exceeds the
-# maximum allowed." → PublishTrackForm "There are errors in your request.").
+# BeatStars processes an uploaded file asynchronously (~6s for a 6MB MP3).
+# Attaching it before then records a 0-byte file and publishing fails.
 _ASSET_POLL_INTERVAL_S = 1.5
 _ASSET_PROCESS_TIMEOUT_S = 300.0  # big WAV masters / stem zips take a while
 
@@ -647,8 +622,8 @@ async def _wait_until_processed(
 
 
 # BeatStars server time minus ours, from the HTTP Date header. releaseDate must
-# be in server time: a user whose PC clock runs fast would otherwise schedule
-# every release hours into the future (track comes back SCHEDULED, not live).
+# use server time, or a fast PC clock schedules the track in the future
+# (SCHEDULED, not live).
 _clock_skew = timedelta(0)
 
 
@@ -664,9 +639,9 @@ def _note_server_time(resp: httpx.Response) -> None:
 
 
 def _now_iso_millis() -> str:
-    # BeatStars sends e.g. "2026-05-25T20:57:17.979Z" (millisecond precision).
-    # Back off 2s: the Date header has 1s resolution, and a release date even
-    # slightly in the future makes the track SCHEDULED instead of live.
+    # Millisecond precision, e.g. "2026-05-25T20:57:17.979Z". Back off 2s: the
+    # Date header has 1s resolution, and a release date even slightly in the
+    # future makes the track SCHEDULED instead of live.
     now = datetime.now(UTC) + _clock_skew - timedelta(seconds=2)
     return now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
@@ -674,9 +649,8 @@ def _now_iso_millis() -> str:
 def _match_genre(genres_menu: list[dict], user_label: str) -> str | None:
     """Map a free-text genre label to BeatStars' enum key, or None if unknown.
 
-    Returning None (and sending no genre) is deliberately safe: an invalid enum
-    value would fail the whole publish, so we'd rather skip the genre than risk
-    that.
+    Never guess: an invalid enum value fails the whole publish. On None the
+    caller falls back to the account's default genres.
     """
     norm = user_label.strip().lower()
     for pair in genres_menu:
@@ -696,9 +670,9 @@ async def _resolve_genres(
 ) -> list[str]:
     """Genre enum keys for the track. BeatStars rejects a publish with none.
 
-    The user's pick if it matches BeatStars' enum; otherwise the account's
-    saved default genres (what the web form pre-fills — the "keeps last
-    time's genre" behaviour producers expect).
+    The user's pick if it matches BeatStars' enum, else the account's saved
+    default genres (what the web form pre-fills, so producers get the "keeps
+    last time's genre" behaviour they expect), else an error.
     """
     if meta.genre:
         md = await _graphql(
@@ -751,8 +725,8 @@ def _build_track(meta: BeatMetadata, genres: list[str]) -> dict:
 def _build_contracts(track_id: str, meta: BeatMetadata, menu: list[dict]) -> list[dict]:
     """Map our license selection onto BeatStars' per-account contract ids.
 
-    Empty list = leave the account-default licenses (Basic etc.) untouched,
-    which is what an MP3-only / AUTO upload needs.
+    An empty list leaves the account-default licenses (Basic etc.) untouched,
+    which is what an MP3-only AUTO upload needs. Basic is never sent.
     """
     has_master_wav = (
         meta.master_path is not None
@@ -789,7 +763,7 @@ def _build_contracts(track_id: str, meta: BeatMetadata, menu: list[dict]) -> lis
             if price is None:
                 price = contract.get("price")
         if price is None:
-            # A null price would fail the publish — better to skip the tier.
+            # A null price would fail the publish, so skip the tier.
             log.warning("No price for BeatStars license %s; skipping it", lic)
             continue
         contracts.append(
@@ -811,19 +785,15 @@ def _build_contracts(track_id: str, meta: BeatMetadata, menu: list[dict]) -> lis
 
 async def connect_with_credentials(
     *, username: str, password: str, sms_handler: SmsHandler | None = None
-) -> tuple[str | None, str, str]:
-    """Validate creds via the HTTP login. Returns (None, session_enc, label).
-
-    Same return contract as the Playwright connect_with_credentials so the API
-    layer is transport-agnostic — but the password slot is always None: only
-    the session tokens are kept; the password is discarded after login.
-    ``sms_handler`` relays a 2FA challenge if one fires.
+) -> tuple[str, str]:
+    """Log in to validate the credentials. Returns (encrypted_session, label);
+    the password is discarded. ``sms_handler`` relays an SMS challenge.
     """
     from app.security import encrypt_token
 
     session = await login(username, password, sms_handler=sms_handler)
     label = session.get("account_label") or username
-    return (None, encrypt_token(json.dumps(session)), label)
+    return encrypt_token(json.dumps(session)), label
 
 
 async def upload(
@@ -834,15 +804,14 @@ async def upload(
     progress_cb: ProgressCallback | None = None,
     session_cb: SessionCallback | None = None,
 ) -> UploadHandle:
-    """Run the full HTTP upload flow. Returns an UploadHandle with the refreshed
-    session in ``session_data`` so the job processor persists rotated tokens.
+    """Upload and publish one beat. The handle's ``session_data`` is the
+    refreshed session, for the job processor to persist.
 
-    A refresh also goes to ``session_cb`` straight away, before any file is
-    uploaded: the old refresh token is dead from that moment, and if the app
-    quits mid-upload nothing after this point runs."""
+    A refresh also goes to ``session_cb`` at once, before any file is
+    uploaded: the old refresh token is dead from that moment, and quitting
+    mid-upload runs nothing after this point."""
     from app.security import decrypt_token
 
-    # Load the persisted session + password.
     session: dict = {}
     if connection.session_data_encrypted:
         try:
@@ -867,7 +836,7 @@ async def upload(
                 except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
                     log.exception("Couldn't save the refreshed BeatStars session early")
 
-            # Plan gate — surfaces "you've hit your upload limit" clearly.
+            # Gives a clear "you've hit your upload limit" error up front.
             try:
                 gate = await _graphql(
                     client, token, STUDIO_GRAPHQL, "canCreateTrack", Q_CAN_CREATE, {},
@@ -887,27 +856,22 @@ async def upload(
             _progress(0, "Creating the BeatStars draft")
             genres = await _resolve_genres(client, token, meta)
 
-            # 1. Create the draft track.
             data = await _graphql(
                 client, token, STUDIO_GRAPHQL, "AddTrack", M_ADD_TRACK, {}
             )
             track_id = data["addTrack"]["id"]
             _progress(5)
 
-            # 2. Decide file roles. tagged MP3 = stream/preview (required);
-            #    master (WAV/etc) = main download, falling back to the MP3 when
-            #    there's no separate master.
             tagged = meta.tagged_path
             master = meta.master_path
             stems = meta.stems_path
             artwork = meta.artwork_path
 
-            # Audio roles: the tagged MP3 is the streamable preview (required by our
-            # pipeline); the master (WAV/FLAC/…) is the downloadable main. Cover the
-            # three combinations defensively:
-            #   both          → stream = MP3,    main = master
-            #   MP3 only       → stream = main = the one MP3 (uploaded once)
-            #   master only    → stream = main = the master
+            # The tagged MP3 is the stream (preview), the master the main
+            # download:
+            #   both         → stream = MP3, main = master
+            #   MP3 only     → stream = main = the one MP3 (uploaded once)
+            #   master only  → stream = main = the master
             if tagged is None and master is None:
                 raise BeatStarsApiError("No audio file to upload to BeatStars")
 
@@ -941,9 +905,8 @@ async def upload(
 
             _progress(75, "Waiting for BeatStars to process the files")
 
-            # 3. Wait for BeatStars to finish processing every upload (in
-            #    parallel — earlier files process while later ones upload), then
-            #    attach. Attaching early gets a 0-byte asset; see _wait_until_processed.
+            # Wait until every upload is processed before attaching any; see
+            # _wait_until_processed. Earlier files process while later ones upload.
             uploaded = {
                 stream_asset: tagged or master,
                 main_asset: master or tagged,
@@ -959,7 +922,6 @@ async def upload(
             )
             _progress(80, "Attaching files to the track")
 
-            # 4. Attach the uploaded assets to the track.
             if stream_asset:
                 await _graphql(
                     client, token, STUDIO_GRAPHQL, "attachStream", M_ATTACH_STREAM,
@@ -982,7 +944,6 @@ async def upload(
                 )
             _progress(85, "Saving track details and licenses")
 
-            # 5. Build the form + contracts.
             track_input = _build_track(meta, genres)
 
             contracts: list[dict] = []
@@ -998,7 +959,6 @@ async def upload(
             except Exception as exc:  # noqa: BLE001
                 log.warning("Contract lookup failed (publishing with defaults): %s", exc)
 
-            # 6. Save then publish.
             save_vars = {"id": track_id, "track": track_input, "contracts": contracts}
             await _graphql(
                 client, token, STUDIO_GRAPHQL, "SaveTrackForm", M_SAVE_TRACK, save_vars
@@ -1015,12 +975,12 @@ async def upload(
             return UploadHandle(
                 external_id=str(published.get("id") or track_id),
                 public_url=public_url,
-                # Persisted back by the job processor — keeps rotated tokens warm.
+                # The job processor saves this: the refresh token may have rotated.
                 session_data=session,
             )
     except Exception as exc:
-        # BeatStars rotates the refresh token on every refresh. If this upload
-        # refreshed and then failed, hand the new session back anyway so the job
-        # runner persists it — losing it would force the user to reconnect.
+        # BeatStars rotates the refresh token on every refresh. Hand the session
+        # back on failure too, so the job runner saves it; losing it forces a
+        # reconnect.
         exc.session_data = session  # type: ignore[attr-defined]
         raise

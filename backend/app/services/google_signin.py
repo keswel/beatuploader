@@ -129,19 +129,18 @@ async def _unique_handle(db: AsyncSession, base: str) -> str:
 async def signin_or_create_user(
     db: AsyncSession, *, claims: dict[str, Any]
 ) -> User:
-    """Auto-link by email per user's product decision.
+    """Find the user by Google account, else link by email (a product
+    decision), else create one.
 
-    Google already verified the email (we check email_verified upstream of this
-    function), so any user we touch here gets email_verified_at stamped. Either
-    sets it on a freshly-created user or back-fills it on an existing one that
-    happened to register via email/password first.
+    The caller has checked that Google verified the email, so every user this
+    returns has email_verified_at set, including an existing email/password
+    account.
     """
     email: str = claims["email"]
     sub: str = claims["sub"]
     name: str | None = claims.get("name")
     now = datetime.now(UTC)
 
-    # Match by google_sub first (fast path for returning users)
     user = await db.scalar(select(User).where(User.google_sub == sub))
     if user is not None:
         if user.email_verified_at is None:
@@ -150,7 +149,6 @@ async def signin_or_create_user(
             await db.refresh(user)
         return user
 
-    # Auto-link by email
     user = await db.scalar(select(User).where(User.email == email))
     if user is not None:
         user.google_sub = sub
@@ -160,7 +158,6 @@ async def signin_or_create_user(
         await db.refresh(user)
         return user
 
-    # Create
     handle = await _unique_handle(db, _derive_handle_base(email, name))
     user = User(
         email=email,
@@ -193,7 +190,6 @@ async def upsert_youtube_connection(
         existing = PlatformConnection(user_id=user.id, provider=PlatformProvider.youtube)
         db.add(existing)
 
-    # Fetch channel name for account_label
     label: str | None = None
     async with httpx.AsyncClient() as client:
         ch = await client.get(

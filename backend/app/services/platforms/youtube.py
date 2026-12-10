@@ -55,15 +55,14 @@ class YouTubeConnector(PlatformConnector):
     def is_configured(self) -> bool:
         return bool(get_settings().youtube_client_id)
 
-    async def start_authorize(self, *, user_id: int, redirect_uri: str) -> OAuthRedirect:
+    async def start_authorize(self, *, user_id: int) -> OAuthRedirect:
         settings = get_settings()
         if not settings.youtube_client_id:
             raise RuntimeError(
                 "YOUTUBE_CLIENT_ID not set. See README for Google Cloud setup steps."
             )
         state = make_state(user_id)
-        # Always use OUR callback URL — Google must match the one registered in console.
-        # The redirect_uri argument is ignored for OAuth providers; we control the URL.
+        # Google only accepts the redirect URI registered in the Cloud console.
         params = {
             "client_id": settings.youtube_client_id,
             "redirect_uri": _callback_url(),
@@ -79,7 +78,7 @@ class YouTubeConnector(PlatformConnector):
         return OAuthRedirect(authorize_url=authorize_url, state=state)
 
     async def complete_authorize(
-        self, *, code: str, state: str, redirect_uri: str
+        self, *, code: str, state: str
     ) -> dict[str, Any]:
         import httpx
 
@@ -99,7 +98,7 @@ class YouTubeConnector(PlatformConnector):
         res.raise_for_status()
         tokens = res.json()
 
-        # Fetch channel info for a friendlier account label
+        # The channel name makes a friendlier account label.
         access_token = tokens["access_token"]
         async with httpx.AsyncClient() as client:
             ch = await client.get(
@@ -125,7 +124,7 @@ class YouTubeConnector(PlatformConnector):
         }
 
     async def disconnect(self, connection: PlatformConnection) -> None:
-        # Optional: call https://oauth2.googleapis.com/revoke. Skipping to keep this MVP simple.
+        # Revoking at https://oauth2.googleapis.com/revoke isn't implemented.
         return None
 
     def _credentials(self, connection: PlatformConnection) -> Credentials:
@@ -208,7 +207,6 @@ class YouTubeConnector(PlatformConnector):
             progress_cb(0, f"Uploading video ({human_size(upload_file.stat().st_size)})")
 
         def _do_upload() -> dict:
-            # Build the YouTube client and perform a resumable upload.
             youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
             body = {
                 "snippet": {
@@ -235,10 +233,8 @@ class YouTubeConnector(PlatformConnector):
             )
             response = None
             try:
-                # next_chunk returns (MediaUploadProgress, response). status is
-                # None until the upload finishes the chunk; we surface progress
-                # to the caller-supplied callback (clamped to 0–99 until YouTube
-                # returns the final response, then 100 from the outer flow).
+                # status is None until a chunk finishes. Progress caps at 99:
+                # the job processor sets 100 once the connector returns.
                 while response is None:
                     status, response = request.next_chunk()
                     if progress_cb is not None and status is not None:
@@ -246,9 +242,6 @@ class YouTubeConnector(PlatformConnector):
                             pct = int(status.progress() * 100)
                         except Exception:
                             pct = 0
-                        # Save room for the post-publish step in the caller's
-                        # view of "done"; the outer job processor flips to 100
-                        # once the whole connector returns.
                         progress_cb(min(pct, 99))
             finally:
                 # MediaFileUpload keeps the file open until it's garbage
@@ -267,8 +260,8 @@ class YouTubeConnector(PlatformConnector):
                 f"YouTube rejected the upload (HTTP {exc.status_code}): {exc.reason}"
             ) from None
         finally:
-            # Persist on failure too: the refresh itself may have succeeded
-            # before the upload errored, and we don't want to lose that token.
+            # Also on failure: the token refresh may have succeeded before the
+            # upload errored.
             self._persist_refreshed_credentials(
                 connection, creds, original_access, original_refresh
             )

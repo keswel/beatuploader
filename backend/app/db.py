@@ -11,26 +11,18 @@ settings = get_settings()
 
 
 def _async_database_url(url: str) -> str:
-    """Normalize an arbitrary Postgres/SQLite URL into one async SQLAlchemy accepts.
+    """Turn a Postgres/SQLite URL into one the async engine accepts.
 
-    Two things to fix:
-
-    1. Driver. Render (and most managed Postgres providers) hand out
-       `postgres://` or `postgresql://` URLs. The async engine needs an explicit
-       `+asyncpg`; SQLite likewise needs `+aiosqlite`.
-
-    2. SSL params. Render/Heroku/etc. append `?sslmode=require`. That's a libpq
-       (sync psycopg2) keyword and asyncpg silently ignores it — meaning the
-       connection succeeds without TLS, breaking your encrypted-in-transit
-       expectation. Strip it from the URL and we let asyncpg's default SSL
-       handling kick in (TLS for any non-localhost target).
+    1. Driver: managed Postgres hands out `postgres://` or `postgresql://`; the
+       async engine needs `+asyncpg` (and SQLite needs `+aiosqlite`).
+    2. libpq params such as `?sslmode=require`: asyncpg doesn't understand
+       them, and ignoring sslmode would mean no TLS. They're stripped; TLS is
+       set in connect_args below instead.
     """
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
     if url.startswith("postgresql://"):
         url = "postgresql+asyncpg://" + url[len("postgresql://"):]
-        # Drop sslmode / channel_binding / target_session_attrs etc. — these
-        # are libpq parameters asyncpg doesn't understand.
         parts = urlsplit(url)
         q = parse_qs(parts.query, keep_blank_values=True)
         for k in ("sslmode", "channel_binding", "target_session_attrs", "gssencmode"):
@@ -46,22 +38,16 @@ def _async_database_url(url: str) -> str:
 
 _engine_kwargs: dict = {"echo": False, "future": True, "pool_pre_ping": True}
 
-# asyncpg wants SSL configured via connect_args when talking to a remote DB.
-# Two cases to handle:
-#
-#   1. Public hosts (Neon, Supabase, Render *external* URL) — verify normally.
-#   2. Single-label hostnames like Render's internal `dpg-<id>-a` — these run
-#      over Render's private network with self-signed certs. We want TLS
-#      (asyncpg defaults to plaintext if ssl is unset) but verification fails.
-#      Build a context that does TLS without verification.
-#
-# Localhost / 127.0.0.1 skip SSL entirely so dev keeps working without certs.
+# asyncpg uses plaintext unless ssl is set in connect_args.
+#   - Public hosts (Neon, Render's external URL): TLS, verified.
+#   - Single-label hosts (Render's internal `dpg-<id>-a`): private network with
+#     self-signed certs, so TLS without verification.
+#   - localhost: no TLS, so dev works without certs.
 _db_url = _async_database_url(settings.database_url)
 if _db_url.startswith("postgresql+asyncpg://"):
     _host = urlsplit(_db_url).hostname or ""
     if _host and _host not in ("localhost", "127.0.0.1"):
         if "." not in _host:
-            # Internal/private hostname — self-signed cert is expected.
             _ssl_ctx = ssl.create_default_context()
             _ssl_ctx.check_hostname = False
             _ssl_ctx.verify_mode = ssl.CERT_NONE
@@ -93,12 +79,10 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Run pending Alembic migrations against the configured database.
+    """Run pending Alembic migrations. A no-op on a current DB.
 
-    Idempotent: re-running on an already-current DB is a no-op. We run on every
-    boot because the Dockerfile is single-worker — for multi-worker deploys,
-    move this out of startup and into a one-shot job (otherwise every worker
-    races to grab the alembic version lock).
+    Runs on boot, which is safe with one worker; with several they'd race the
+    alembic version lock (see RUN_MIGRATIONS_ON_BOOT).
     """
     from pathlib import Path
 
@@ -108,8 +92,8 @@ async def init_db() -> None:
     cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
 
     async with engine.begin() as conn:
-        # Hand alembic the sync facade of our async connection. env.py picks it
-        # up from cfg.attributes["connection"] and skips opening its own engine.
+        # env.py uses this sync view of our connection instead of opening its
+        # own engine.
         def _upgrade(sync_conn) -> None:
             cfg.attributes["connection"] = sync_conn
             command.upgrade(cfg, "head")

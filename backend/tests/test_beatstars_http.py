@@ -546,10 +546,9 @@ async def test_connect_discards_the_password(monkeypatch):
         return {"access_token": _fake_jwt(), "refresh_token": "r", "account_label": "keswel"}
 
     monkeypatch.setattr(bh, "login", fake_login)
-    password_enc, session_enc, label = await bh.connect_with_credentials(
+    session_enc, label = await bh.connect_with_credentials(
         username="keswel@example.com", password="hunter2"
     )
-    assert password_enc is None
     assert "hunter2" not in decrypt_token(session_enc)
     assert label == "keswel"
 

@@ -8,9 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEV_JWT_SECRET = "dev-only-change-me"
-# Valid Fernet key (base64 of "dev-only-change-me-32-bytes-base") — same derivation
-# the old security code produced from the previous dev default, so tokens encrypted
-# pre-upgrade still decrypt. THIS IS DEV-ONLY; prod must set its own.
+# A valid Fernet key (base64 of "dev-only-change-me-32-bytes-base"). It equals
+# the key older code derived from the previous dev default, so dev tokens
+# encrypted back then still decrypt. DEV ONLY; production must set its own.
 DEV_TOKEN_ENCRYPTION_KEY = "ZGV2LW9ubHktY2hhbmdlLW1lLTMyLWJ5dGVzLWJhc2U="
 
 
@@ -21,9 +21,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # `debug=True` is dev-mode — relaxes secret-strength checks and surfaces
-    # more error detail. Defaults to True for smooth local onboarding; MUST
-    # be False in production for real users.
+    # Dev mode: weak or default secrets only warn, and no HSTS. True by default
+    # so a fresh checkout runs; MUST be False in production.
     debug: bool = True
 
     database_url: str = "sqlite+aiosqlite:///./beatuploader.db"
@@ -43,35 +42,33 @@ class Settings(BaseSettings):
     soundcloud_client_id: str = ""
     soundcloud_client_secret: str = ""
 
-    # BeatStars transport. True (default) drives BeatStars over its private HTTP
-    # API (httpx) — no browser, tiny footprint, works on free-tier hosting.
-    # Set False to fall back to the legacy Playwright headless flow (needs
-    # Chromium + ~1GB RAM; kept as a safety net if the HTTP API drifts).
+    # BeatStars transport. True (default) uses HTTP (httpx): no browser, small
+    # footprint. False falls back to headless Playwright (needs Chromium and
+    # ~1GB RAM), kept in case the HTTP API changes.
     beatstars_use_http: bool = True
 
     storage_dir: str = Field(default="./storage")
 
-    # Run `alembic upgrade head` on app boot. Safe for single-worker setups
-    # (the default — see Dockerfile). For multi-worker / multi-instance deploys,
-    # set RUN_MIGRATIONS_ON_BOOT=false and instead run `python -m app.migrate`
-    # as a pre-deploy job so the version lock isn't raced.
+    # Run `alembic upgrade head` on boot. Safe with one worker (the Dockerfile's
+    # setting). With more workers or instances, set it false and run
+    # `python -m app.migrate` before deploying so they don't race the version
+    # lock. Always on in desktop mode.
     run_migrations_on_boot: bool = True
 
-    # OAuth state JWT lifetime (security: short window between start and callback)
+    # OAuth state JWT lifetime. Short, to limit the window between start and
+    # callback.
     oauth_state_expire_seconds: int = 600
 
-    # Password-reset link lifetime. Short on purpose — emailed links should be
-    # claimed quickly, not weeks later.
+    # Password-reset link lifetime. Short on purpose: emailed links should be
+    # used quickly, not weeks later.
     password_reset_expire_seconds: int = 1800  # 30 min
 
     # Email-verification link lifetime. Longer than reset: users sometimes click
-    # verify days later, and an expired verify link is just an annoying re-send,
-    # not a security problem.
+    # days later, and a stale verify link isn't a security risk.
     email_verify_expire_seconds: int = 60 * 60 * 24 * 7  # 7 days
 
-    # Outbound email (used by password reset, future verification). If
-    # `smtp_host` is empty, EmailService logs the email to stdout instead of
-    # sending — fine for dev. Set all four in prod.
+    # Outbound email (hosted). With no `smtp_host`, emails are logged instead
+    # of sent, which is fine for dev. Set all four in production.
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -82,8 +79,8 @@ class Settings(BaseSettings):
     # Desktop: where a YouTube tester request is sent (the hosted waitlist).
     waitlist_url: str = "https://api.beatuploader.app/api/waitlist"
 
-    # Sentry error tracking. Empty DSN = disabled (no-op). Don't fail-soft on
-    # the DSN format — sentry-sdk raises a clean error on init if it's bad.
+    # Sentry error tracking; empty disables it. The DSN isn't validated here
+    # because sentry-sdk raises a clear error on init if it's bad.
     sentry_dsn: str = ""
     sentry_environment: str = "development"
 

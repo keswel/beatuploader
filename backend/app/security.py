@@ -1,4 +1,3 @@
-import base64
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,8 +9,8 @@ from app.config import get_settings
 
 settings = get_settings()
 
-# bcrypt has a hard 72-byte input limit; truncate explicitly so long passwords
-# don't blow up. Standard practice — see https://github.com/pyca/bcrypt#maximum-password-length
+# bcrypt rejects input over 72 bytes, so long passwords are truncated. See
+# https://github.com/pyca/bcrypt#maximum-password-length
 _BCRYPT_MAX_BYTES = 72
 
 
@@ -49,12 +48,10 @@ def decode_access_token(token: str) -> dict[str, Any]:
 
 
 def _fernet() -> Fernet:
-    """Fernet instance from TOKEN_ENCRYPTION_KEY.
+    """Fernet from TOKEN_ENCRYPTION_KEY, used as-is.
 
-    The key MUST be a valid Fernet key (44 chars, url-safe base64 encoding of
-    32 random bytes). Settings validation rejects invalid keys at startup, so
-    by the time this runs we should be fine — but we still raise loudly if
-    not, rather than silently deriving a weak key from whatever was provided.
+    Settings validation already rejects invalid keys at startup. A bad key
+    still raises here rather than being padded or derived into a weak one.
     """
     return Fernet(settings.token_encryption_key.encode())
 
@@ -72,7 +69,3 @@ def decrypt_token(value: str) -> str:
             "Couldn't decrypt stored credential — TOKEN_ENCRYPTION_KEY may "
             "have rotated. Reconnect the platform."
         ) from exc
-
-
-# silence unused-import on Python without base64 use after refactor
-_ = base64

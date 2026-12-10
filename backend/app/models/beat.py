@@ -20,10 +20,9 @@ class Beat(Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     price_cents: Mapped[int | None] = mapped_column(nullable=True)
 
-    # Aggregate counters refreshed by background jobs
     plays: Mapped[int] = mapped_column(BigInteger, default=0)
 
-    # Per-platform status snapshot — see BeatPlatformStatus
+    # provider -> a BeatPlatformStatus value.
     platform_statuses: Mapped[dict] = mapped_column(JSON, default=dict)
 
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

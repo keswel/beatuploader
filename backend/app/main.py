@@ -24,10 +24,9 @@ from app.models.platform import PlatformProvider
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
 
-# Hosted: uvicorn only configures its own loggers, so the app's INFO lines
-# ("Sent email to …" and friends) never reached Render's logs; only errors
-# did. On desktop, app/desktop.py sets up the root logger before importing
-# this module, which makes this a no-op there.
+# uvicorn only configures its own loggers; without this the app's INFO lines
+# ("Sent email to …") never reach the hosted logs. On desktop, app/desktop.py
+# sets up the root logger before importing this module, so this is a no-op.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 log = logging.getLogger(__name__)
@@ -37,10 +36,9 @@ if not settings.debug and not settings.local_mode and not settings.smtp_host:
 
 
 def _init_sentry() -> None:
-    """Initialize Sentry if SENTRY_DSN is set. No-op otherwise.
+    """Initialize Sentry if SENTRY_DSN is set.
 
-    Late-imported so the dependency stays optional — `pip install sentry-sdk`
-    isn't required to run the app, only to actually ship events upstream.
+    Imported late so sentry-sdk stays optional: it's only needed to send events.
     """
     if not settings.sentry_dsn:
         return
@@ -58,12 +56,10 @@ def _init_sentry() -> None:
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
         environment=settings.sentry_environment,
-        # Don't sample traces unless explicitly asked — traces are noisy and
-        # expensive on the free tier. Errors are the main value.
+        # Errors only: traces are noisy and costly on the free tier.
         traces_sample_rate=0.0,
-        # Send PII-stripped events. The FastAPI integration auto-attaches
-        # request URL/headers; turn off body capture in case any sensitive
-        # payloads slip in (login passwords etc.).
+        # Requests can carry sensitive data (login passwords), so keep PII out
+        # of events.
         send_default_pii=False,
         integrations=[
             StarletteIntegration(transaction_style="endpoint"),
@@ -78,10 +74,9 @@ _init_sentry()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Migrations on boot are safe in single-worker mode (Dockerfile default) but
-    # would race the alembic version lock when scaled to multiple workers /
-    # instances. Operators flip RUN_MIGRATIONS_ON_BOOT=false and run
-    # `python -m app.migrate` as a pre-deploy job instead.
+    # Migrating on boot is safe with one worker (the Dockerfile's setting).
+    # With more workers or instances they'd race the alembic version lock, so
+    # set RUN_MIGRATIONS_ON_BOOT=false and run `python -m app.migrate` first.
     if settings.run_migrations_on_boot:
         await init_db()
     else:
@@ -111,32 +106,27 @@ app = FastAPI(
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Apply baseline security response headers to every response.
+    """Baseline security headers on every response.
 
-    HSTS is only sent when DEBUG=False because dev runs over http://localhost
-    and an HSTS pin from a self-signed/loopback origin can wedge browser state.
-    Desktop (local) mode is plain-http loopback too, so it never sends HSTS.
+    No HSTS in debug or desktop mode: both run over plain-http loopback, and an
+    HSTS pin there can wedge browser state.
     """
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
-        # Block MIME-sniffing so an attacker-uploaded artwork can't be served
-        # as JS, etc.
+        # Stops an uploaded "artwork" file from being sniffed and run as JS.
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        # Clickjacking protection — we have no need for the API to ever be
-        # iframed.
+        # Clickjacking: nothing here ever needs to be framed.
         response.headers.setdefault("X-Frame-Options", "DENY")
-        # Don't leak full URLs (including query params) to third-party origins.
+        # Don't leak full URLs (with query params) to other origins.
         response.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin"
         )
-        # Disable powerful browser features we don't use.
         response.headers.setdefault(
             "Permissions-Policy",
             "geolocation=(), microphone=(), camera=(), usb=(), payment=()",
         )
         if not settings.debug and not settings.local_mode:
-            # 1-year HSTS, includeSubDomains. Prod only — see class docstring.
             response.headers.setdefault(
                 "Strict-Transport-Security",
                 "max-age=31536000; includeSubDomains",
@@ -191,22 +181,19 @@ app.include_router(api_router)
 
 @app.get("/health", tags=["meta"])
 async def health() -> dict:
-    """Liveness probe — always returns ok if the process is up.
+    """Liveness probe: ok whenever the process is up.
 
-    Use /health/ready instead if you need the DB checked too. Render's default
-    health check hits /health; a failing DB shouldn't take the container down
-    (the DB might recover and we want the request loop alive to retry).
+    Render's health check hits this. It doesn't check the DB (that's
+    /health/ready), so a DB outage doesn't get the container restarted; the DB
+    may recover and the app should stay up to retry.
     """
     return {"status": "ok"}
 
 
 @app.get("/health/ready", tags=["meta"])
 async def health_ready() -> dict:
-    """Readiness probe — checks the DB is reachable.
-
-    Use this for deploy gates / blue-green cutover so traffic doesn't shift
-    to a container whose DB connection is broken.
-    """
+    """Readiness probe: checks the DB is reachable, for deploy gates, so
+    traffic doesn't move to a container that can't reach its DB."""
     from sqlalchemy import text
 
     from app.db import engine

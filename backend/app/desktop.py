@@ -41,6 +41,7 @@ def _configure_env() -> None:
     os.environ["LOCAL_PORT"] = port
     os.environ["LOCAL_SESSION_TOKEN"] = session
     os.environ.setdefault("DEBUG", "false")
+    # An env var beats a dev .env; the desktop build ships without Playwright.
     os.environ.setdefault("BEATSTARS_USE_HTTP", "true")
 
     if not os.environ.get("FRONTEND_DIST_DIR"):

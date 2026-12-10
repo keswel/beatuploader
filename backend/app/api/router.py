@@ -20,7 +20,8 @@ if get_settings().local_mode:
     api_router.include_router(local_state.router)
 else:
     api_router.include_router(auth.router)
-    # Landing-page early-release signup; meaningless inside the desktop app.
+    # The one shared signup and tester list. The desktop app posts to the
+    # hosted one instead of keeping its own.
     api_router.include_router(waitlist.router)
 
 api_router.include_router(platforms.router)

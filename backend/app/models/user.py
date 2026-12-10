@@ -13,25 +13,22 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     handle: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    # Timestamp of the most recent password change. JWTs issued before this
-    # moment are rejected (see deps.get_current_user). Nullable so existing
-    # rows pre-this-column remain valid; on next password change it gets set.
+    # JWTs issued before this are rejected (see deps.get_current_user). Null
+    # until the first password change.
     password_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     google_sub: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True, index=True
     )
-    # Timestamp of email verification. Null = unverified. Google sign-in stamps
-    # this immediately (Google's email_verified claim has already done the work);
-    # email/password registrations set it via the verify-email flow.
+    # Null = unverified. Google sign-in sets it at once (Google already
+    # verified the address); email/password accounts set it by verify-email.
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     plan: Mapped[str] = mapped_column(String(32), default="free")
-    # Optional YouTube description template. Supports placeholders:
-    # {title} {bpm} {key} {tags} {beatstars_link}
-    # Per-upload UploadJob.description overrides this when set.
+    # Placeholders: {title} {bpm} {key} {tags} {beatstars_link}. Used only when
+    # UploadJob.description is None.
     youtube_description_template: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

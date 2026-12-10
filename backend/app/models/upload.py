@@ -26,28 +26,29 @@ class UploadJob(Base):
     )
 
     filename: Mapped[str] = mapped_column(String(512))
-    # storage_path = master file (required, typically WAV)
+    # The master (WAV/FLAC). Optional: the tagged MP3 is the only file the UI
+    # requires.
     storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
-    # Optional companion files. tagged = preview MP3, stems = ZIP/RAR of project stems
+    # tagged = the tagged preview MP3; stems = a ZIP/RAR of the stems.
     tagged_storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     stems_storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
     progress: Mapped[int] = mapped_column(default=0)
     status: Mapped[UploadStatus] = mapped_column(Enum(UploadStatus), default=UploadStatus.queued)
 
-    # Which BeatStars license tier to enable. 'AUTO' = highest tier the files support.
-    # Other values: EXCLUSIVE | PREMIUM_PLUS | PREMIUM | UNLIMITED | None (no license)
+    # Which BeatStars licenses to enable. 'AUTO' (or None) = Premium, Unlimited
+    # and Exclusive as the files allow (Premium Plus only when named);
+    # EXCLUSIVE | PREMIUM_PLUS | PREMIUM | UNLIMITED = just that one.
     license_type: Mapped[str | None] = mapped_column(String(32), nullable=True, default="AUTO")
 
-    # User-supplied genre. BeatStars's genre field is autocomplete-only — must
-    # match one of their known values (e.g. "Hip Hop", "Trap", "R&B").
+    # The producer's genre, as typed. BeatStars only accepts its own genres
+    # (e.g. "Hip Hop", "Trap", "R&B"), so the connector maps it to one.
     genre: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
-    # Cover art path (PNG/JPG). Optional but improves listing appearance.
     artwork_storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
-    # Video file (MP4/MOV/WEBM) used by YouTube. Optional — if absent, YouTube
-    # falls back to the primary audio file (which YouTube renders as a black-frame video).
+    # The producer's own YouTube video. Optional: without it, services/video.py
+    # makes one from the cover art (black if none) held still over the audio.
     video_storage_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     # Every column above that points at a stored file, by role.
@@ -66,12 +67,12 @@ class UploadJob(Base):
     # None, the user's template (User.youtube_description_template) is used.
     description: Mapped[str | None] = mapped_column(String(5000), nullable=True)
 
-    # Which platforms this upload targets, plus per-platform state
+    # Per-platform state, keyed by provider (status, progress, error, links).
     targets: Mapped[dict] = mapped_column(JSON, default=dict)
     error: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
-    # Original UploadCreate payload (title, tags, bpm, etc.) serialized as JSON.
-    # Lets retry re-run a failed job without the client having to resubmit metadata.
+    # The UploadCreate payload, so Retry can re-run the job without the client
+    # sending the metadata again.
     payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
 
     created_at: Mapped[datetime] = mapped_column(
