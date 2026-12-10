@@ -15,7 +15,6 @@ name: Desktop release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 jobs:
   release:
@@ -24,6 +23,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # Publishing replaces the installer the website links to, so a tag that
+      # doesn't match a bumped version in all three files must not release.
+      - name: Check tag matches version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $conf = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $pkg = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          $cargo = (Select-String -Path desktop/src-tauri/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($tag -ne "v$conf" -or $pkg -ne $conf -or $cargo -ne $conf) {
+            throw "Tag $tag doesn't match the versions: tauri.conf.json $conf, package.json $pkg, Cargo.toml $cargo"
+          }
 
       - uses: actions/setup-node@v4
         with:
