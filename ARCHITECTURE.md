@@ -61,8 +61,10 @@ updater.
 **Local mode** (`LOCAL_MODE=true`, set by `app/desktop.py`;
 `config._apply_local_mode`):
 - Data lives in `%APPDATA%\Beatuploader\`: `beatuploader.db` (SQLite),
-  `storage/`, `logs/backend.log`, the Upload draft (`draft/`) and UI prefs
-  (`prefs.json`). Alembic migrates on every boot.
+  `storage/`, `logs/` (`backend.log` from the sidecar, `shell.log` from the
+  Tauri shell, each rotated at a few MB), the Upload draft (`draft/`) and UI
+  prefs (`prefs.json`). Alembic migrates on every boot. The logs never leave
+  the PC.
 - **The page's own storage doesn't survive a restart.** The shell picks a new
   port every launch, so `localStorage`/IndexedDB start empty each time.
   Anything the producer expects to persist goes through `api/local_state.py`
