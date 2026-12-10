@@ -2,6 +2,7 @@
 angle brackets anywhere, a description over 5000 *bytes*, tags over 500
 characters. The connector must fix these up instead of failing the upload."""
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.models.platform import PlatformConnection, PlatformProvider
@@ -85,6 +86,8 @@ async def test_upload_sends_sanitized_snippet(monkeypatch, tmp_path: Path):
     connection = PlatformConnection(
         provider=PlatformProvider.youtube,
         access_token_encrypted=encrypt_token("access"),
+        refresh_token_encrypted=encrypt_token("refresh"),
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     meta = _meta(
         title=">midnight<",

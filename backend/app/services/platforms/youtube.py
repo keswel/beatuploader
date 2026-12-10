@@ -7,6 +7,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import google_auth_httplib2
+import httplib2
+from google.auth.exceptions import RefreshError, TransportError
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -21,6 +24,7 @@ from app.services.platforms.base import (
     BeatMetadata,
     OAuthRedirect,
     PlatformConnector,
+    PlatformSessionExpired,
     ProgressCallback,
     SessionCallback,
     UploadHandle,
@@ -32,6 +36,33 @@ log = logging.getLogger(__name__)
 
 # Retries per upload chunk on a network error or 5xx (with backoff).
 _CHUNK_RETRIES = 5
+
+_SIGN_IN_EXPIRED = "Your YouTube sign-in expired. Reconnect YouTube on the Platforms page."
+_REFRESH_UNREACHABLE = (
+    "Couldn't reach Google to renew your YouTube sign-in. Check your connection, then retry."
+)
+
+
+def _grant_refused(exc: RefreshError) -> bool:
+    """Google refused the refresh token itself (expired or revoked).
+
+    While the Google app is in Testing, every refresh token expires after 7
+    days, so this is routine. Anything else (5xx, a bad response) isn't a
+    reason to make the producer reconnect."""
+    for arg in exc.args:
+        if isinstance(arg, dict) and arg.get("error") == "invalid_grant":
+            return True
+        if isinstance(arg, str) and arg.startswith("invalid_grant"):
+            return True
+    return False
+
+
+def _refresh_failure(exc: Exception) -> Exception:
+    """What a failed token refresh becomes for the job runner."""
+    if isinstance(exc, RefreshError) and _grant_refused(exc):
+        # Flags the connection, so the Platforms page asks for a reconnect.
+        return PlatformSessionExpired(_SIGN_IN_EXPIRED)
+    return RuntimeError(_REFRESH_UNREACHABLE)
 
 YOUTUBE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -132,22 +163,47 @@ class YouTubeConnector(PlatformConnector):
 
     def _credentials(self, connection: PlatformConnection) -> Credentials:
         settings = get_settings()
-        if not connection.access_token_encrypted:
-            raise RuntimeError("No access token on connection")
-        access = decrypt_token(connection.access_token_encrypted)
-        refresh = (
-            decrypt_token(connection.refresh_token_encrypted)
-            if connection.refresh_token_encrypted
-            else None
-        )
+        if not connection.access_token_encrypted or not connection.refresh_token_encrypted:
+            # Nothing to renew the sign-in with: only a reconnect helps.
+            raise PlatformSessionExpired(_SIGN_IN_EXPIRED)
+        expiry = connection.expires_at
         return Credentials(
-            token=access,
-            refresh_token=refresh,
+            token=decrypt_token(connection.access_token_encrypted),
+            refresh_token=decrypt_token(connection.refresh_token_encrypted),
             token_uri=YOUTUBE_TOKEN_URL,
             client_id=settings.youtube_client_id,
             client_secret=settings.youtube_client_secret,
             scopes=YOUTUBE_SCOPES,
+            # google-auth compares naive UTC. Without it, a stale access token
+            # is always tried first.
+            expiry=(
+                expiry.astimezone(UTC).replace(tzinfo=None)
+                if expiry is not None and expiry.tzinfo is not None
+                else expiry
+            ),
         )
+
+    async def _fresh_credentials(self, connection: PlatformConnection) -> Credentials:
+        """Credentials good to upload with, renewed now if they're expired.
+
+        Done before the video is made, so a dead sign-in fails in a second
+        instead of after the render.
+        """
+        creds = self._credentials(connection)
+        if creds.valid:
+            return creds
+        original_access, original_refresh = creds.token, creds.refresh_token
+        try:
+            await asyncio.to_thread(
+                creds.refresh, google_auth_httplib2.Request(httplib2.Http())
+            )
+        except (RefreshError, TransportError) as exc:
+            log.warning("YouTube token refresh failed: %s", exc)
+            raise _refresh_failure(exc) from None
+        self._persist_refreshed_credentials(
+            connection, creds, original_access, original_refresh
+        )
+        return creds
 
     def _persist_refreshed_credentials(
         self,
@@ -178,8 +234,11 @@ class YouTubeConnector(PlatformConnector):
         progress_cb: ProgressCallback | None = None,
         session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
+        creds = await self._fresh_credentials(connection)
         if meta.video_path is not None:
-            return await self._upload_video(connection, meta.video_path, meta, progress_cb)
+            return await self._upload_video(
+                connection, creds, meta.video_path, meta, progress_cb
+            )
 
         # YouTube only takes video files, so make one: the cover art (or black)
         # over the WAV, falling back to the tagged MP3.
@@ -197,16 +256,16 @@ class YouTubeConnector(PlatformConnector):
             video = await asyncio.to_thread(
                 make_still_video, meta.artwork_path, audio, Path(tmp) / f"{audio.stem}.mp4"
             )
-            return await self._upload_video(connection, video, meta, progress_cb)
+            return await self._upload_video(connection, creds, video, meta, progress_cb)
 
     async def _upload_video(
         self,
         connection: PlatformConnection,
+        creds: Credentials,
         upload_file: Path,
         meta: BeatMetadata,
         progress_cb: ProgressCallback | None,
     ) -> UploadHandle:
-        creds = self._credentials(connection)
         original_access = creds.token
         original_refresh = creds.refresh_token
 
@@ -272,6 +331,11 @@ class YouTubeConnector(PlatformConnector):
             raise RuntimeError(
                 f"YouTube rejected the upload (HTTP {exc.status_code}): {exc.reason}"
             ) from None
+        except (RefreshError, TransportError) as exc:
+            # A long upload can outlive the access token; google-auth renews
+            # it mid-upload, and that renewal can be refused too.
+            log.warning("YouTube token refresh failed mid-upload: %s", exc)
+            raise _refresh_failure(exc) from None
         finally:
             # Also on failure: the token refresh may have succeeded before the
             # upload errored.
