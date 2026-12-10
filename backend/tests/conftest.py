@@ -63,6 +63,16 @@ def reset_rate_limiters():
     yield
 
 
+@pytest.fixture(autouse=True)
+def reset_account_locks():
+    """The per-account upload locks are module-level too, and each test runs
+    on a new event loop; a lock used under an earlier one can't be reused."""
+    from app.services import jobs
+
+    jobs._account_locks.clear()
+    yield
+
+
 @pytest_asyncio.fixture
 async def db_engine():
     """Per-test in-memory SQLite engine.

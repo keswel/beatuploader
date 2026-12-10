@@ -269,6 +269,9 @@ class SmsHandler:
 
     on_detected: Callable[[str | None], None]  # called once when SMS is detected
     get_code: Callable[[], str | None]  # blocks; returns None to cancel
+    # Called with the tries left when BeatStars rejects a code; get_code is then
+    # called again. Without it, a rejected code ends the login.
+    on_rejected: Callable[[int], None] | None = None
 
 
 class SmsCancelled(RuntimeError):
