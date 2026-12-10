@@ -59,6 +59,15 @@ def _configure_logging(data_dir: Path) -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(handler)
+    # These log every request URL at INFO. Some URLs are credentials (BeatStars'
+    # pre-signed upload links carry an AWS token and signature; YouTube's
+    # resumable upload links), and producers may share this file. Their
+    # warnings and errors still come through.
+    for name in _URL_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+_URL_LOGGERS = ("httpx", "httpcore", "googleapiclient", "google_auth_httplib2")
 
 
 def _exit_when_parent_dies() -> None:
