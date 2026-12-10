@@ -77,6 +77,19 @@
 }
 /* Pitch + download on the left, the demo on the right: both above the fold. */
 .landing .hero-copy { grid-column: 1 / span 5; align-self: center; display: grid; gap: clamp(20px, 2.6vw, 32px); }
+/* Small "what's new" notice above the headline; the whole card links to the devlog. */
+.landing .release-note {
+  justify-self: start; display: flex; align-items: baseline; gap: 10px;
+  padding: 9px 14px; font-size: 0.92rem; line-height: 1.45; color: var(--ink);
+  text-decoration: none; box-shadow: 3px 3px 0 var(--lilac);
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.landing .release-note:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--lilac); }
+.landing .release-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px);
+  background: var(--lilac); border: 1px solid var(--ink);
+}
+.landing .release-more { font-weight: 700; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--lilac); }
 .landing .intro { padding: clamp(20px, 2.2vw, 28px); display: grid; gap: 18px; }
 .landing .intro p { margin: 0; font-size: clamp(16px, 1.3vw, 18px); max-width: 30em; }
 .landing h1 {
@@ -321,7 +334,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .sky { animation: none; }
-  .landing .btn { transition: none; }
+  .landing .btn,
+  .landing .release-note { transition: none; }
   .landing .dl-overlay,
   .landing .dl-dialog { animation: none; }
 }
