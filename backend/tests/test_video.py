@@ -164,7 +164,7 @@ async def test_failed_youtube_upload_still_cleans_up_the_temporary_video(tmp_pat
         return out
 
     class _Request:
-        def next_chunk(self):
+        def next_chunk(self, num_retries=0):
             raise ConnectionError("network dropped")
 
     class _Videos:
