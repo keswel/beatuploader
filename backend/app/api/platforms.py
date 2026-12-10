@@ -372,7 +372,16 @@ async def beatstars_credentials(
             return None
         return str(item)
 
-    handler = SmsHandler(on_detected=on_sms_detected, get_code=get_code_blocking)
+    def on_code_rejected(tries_left: int) -> None:
+        def _set() -> None:
+            challenge.tries_left = tries_left
+            challenge.rejected_event.set()
+
+        loop.call_soon_threadsafe(_set)
+
+    handler = SmsHandler(
+        on_detected=on_sms_detected, get_code=get_code_blocking, on_rejected=on_code_rejected
+    )
 
     worker_task = asyncio.create_task(
         beatstars_connect_with_credentials(
@@ -462,6 +471,7 @@ async def beatstars_sms_submit(
             detail="This challenge is not awaiting an SMS code.",
         )
 
+    challenge.rejected_event.clear()
     try:
         challenge.code_queue.put_nowait(code)
     except queue.Full:
@@ -471,6 +481,16 @@ async def beatstars_sms_submit(
         )
 
     worker_task = challenge.worker_task
+    rejected = asyncio.create_task(challenge.rejected_event.wait())
+    try:
+        await asyncio.wait({worker_task, rejected}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        rejected.cancel()
+    if not worker_task.done():
+        # BeatStars rejected the code and the login is waiting for another:
+        # the producer retypes it without a new SMS.
+        return {"status": "wrong_code", "tries_left": challenge.tries_left}
+
     try:
         session_enc, label = await worker_task
     except (RuntimeError, SmsCancelled) as exc:

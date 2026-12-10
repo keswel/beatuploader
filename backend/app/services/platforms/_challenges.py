@@ -32,6 +32,9 @@ class BeatStarsChallenge:
     sms_event: asyncio.Event = field(default_factory=asyncio.Event)
     sms_hint: str | None = None
     worker_task: asyncio.Task | None = None
+    # Set when BeatStars rejects a code but the login waits for another.
+    rejected_event: asyncio.Event = field(default_factory=asyncio.Event)
+    tries_left: int | None = None
 
     @property
     def expired(self) -> bool:

@@ -456,3 +456,84 @@ async def test_a_draft_is_saved_at_once_and_reused_by_the_next_run(
         assert job.targets["beatstars"]["status"] == "done"
         assert job.targets["beatstars"]["external_id"] == "TK9"
         assert "draft_id" not in job.targets["beatstars"]
+
+
+# ─── #49: one upload per account at a time ───────────────────────────────────
+
+
+async def _two_jobs_one_account(sm, tmp_path) -> tuple[list[int], int]:
+    from app.security import encrypt_token
+
+    tagged = tmp_path / "beat.mp3"
+    tagged.write_bytes(b"x")
+    async with sm() as db:
+        user = User(email="p@example.com", handle="producer", password_hash="x")
+        db.add(user)
+        await db.flush()
+        db.add(PlatformConnection(
+            user_id=user.id, provider=PlatformProvider.beatstars,
+            status=PlatformStatus.connected,
+            session_data_encrypted=encrypt_token('{"refresh_token": "r0"}'),
+        ))
+        ids = []
+        for _ in range(2):
+            job = UploadJob(
+                user_id=user.id, filename="beat.mp3", tagged_storage_path=str(tagged),
+                status=UploadStatus.queued,
+                targets={"beatstars": {"status": "queued", "progress": 0}},
+                payload_json={"filename": "beat.mp3", "size_bytes": 1, "targets": ["beatstars"]},
+            )
+            db.add(job)
+            await db.flush()
+            ids.append(job.id)
+        await db.commit()
+        return ids, user.id
+
+
+async def test_two_uploads_to_one_account_take_turns(sm, connectors, tmp_path) -> None:
+    import json as _json
+
+    from app.security import decrypt_token
+
+    events: list[str] = []
+    seen_tokens: list[str] = []
+
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        seen_tokens.append(_json.loads(decrypt_token(connection.session_data_encrypted))["refresh_token"])
+        events.append("start")
+        # Rotate, like a BeatStars refresh: the old token is now spent.
+        await session_cb({"refresh_token": f"r{len(seen_tokens)}"})
+        await asyncio.sleep(0.05)
+        events.append("end")
+        return UploadHandle(external_id="bs", public_url="https://bs/1")
+
+    connectors[PlatformProvider.beatstars].upload = upload
+    (a, b), user_id = await _two_jobs_one_account(sm, tmp_path)
+    payload = UploadCreate(filename="beat.mp3", size_bytes=1, targets=["beatstars"])
+
+    await asyncio.gather(jobs._run_job(a, user_id, payload), jobs._run_job(b, user_id, payload))
+
+    assert events == ["start", "end", "start", "end"]
+    assert seen_tokens == ["r0", "r1"]  # the second used the rotated session
+
+
+async def test_an_expired_sign_in_stops_the_waiting_upload(sm, connectors, tmp_path) -> None:
+    from app.services.platforms.base import PlatformSessionExpired
+
+    calls: list[int] = []
+
+    async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
+        calls.append(1)
+        await asyncio.sleep(0.05)
+        raise PlatformSessionExpired("Reconnect BeatStars")
+
+    connectors[PlatformProvider.beatstars].upload = upload
+    (a, b), user_id = await _two_jobs_one_account(sm, tmp_path)
+    payload = UploadCreate(filename="beat.mp3", size_bytes=1, targets=["beatstars"])
+
+    await asyncio.gather(jobs._run_job(a, user_id, payload), jobs._run_job(b, user_id, payload))
+
+    assert calls == [1]  # the second never tried the dead session
+    async with sm() as db:
+        second = await db.get(UploadJob, b)
+        assert second.targets["beatstars"]["error"] == "Platform not connected"

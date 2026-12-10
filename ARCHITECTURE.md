@@ -185,10 +185,26 @@ platform.
   happens, before any file goes up: the connector awaits `session_cb`, and
   `jobs.py` writes it with its own short session. Quitting mid-upload runs no
   cleanup, so the end-of-upload hand-back alone would lose it.
+- **One upload per account at a time** (`jobs._account_locks`, per
+  connection). Two at once would both refresh, and the second refresh, with
+  the already-spent token, fails. A waiting upload shows so on its row, then
+  re-reads the connection (the rotated session, or a reconnect flag) before
+  it starts.
+- **Only a refused refresh token means "reconnect".** A 400/401 from the
+  token endpoint raises `BeatStarsSessionExpired`; a network error, 429 or
+  5xx raises `BeatStarsUnreachable`, which fails the target but leaves the
+  connection alone. A reconnect costs an SMS code, so never ask for one over
+  a blip.
+- **Long uploads renew the token before each phase** (`_fresh_token` in
+  `upload`): before each file, before attaching, before saving. Before the
+  processing wait it must stay valid for the whole wait.
 - **Connecting can require an SMS code.** The code is relayed through
   `SmsHandler` and `POST /platforms/beatstars/sms` while the login waits.
-  BeatStars caps codes per account per day; hitting the cap shows "try
-  tomorrow", not a credentials error. **Test connecting sparingly.**
+  A rejected code doesn't end the login: the endpoint answers
+  `{"status": "wrong_code", "tries_left": n}` and the producer retypes it
+  (3 tries per SMS). BeatStars caps codes per account per day; hitting the
+  cap shows "try tomorrow", not a credentials error. **Test connecting
+  sparingly.**
 - **Wait until each uploaded file is processed before attaching it**,
   otherwise the track is saved with an empty file and publishing fails.
 - **A genre is required to publish.** Use the producer's pick if it's valid,

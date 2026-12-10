@@ -23,6 +23,9 @@ log = logging.getLogger(__name__)
 # Hold references so asyncio doesn't garbage-collect in-flight tasks.
 _in_flight: set[asyncio.Task] = set()
 
+# One lock per platform connection: see the upload loop in _process.
+_account_locks: dict[int, asyncio.Lock] = {}
+
 # Run order for upload targets. BeatStars must run before YouTube so its
 # public_url can be substituted into {beatstars_link} in YouTube descriptions.
 # Anything not listed runs after the known ones in alphabetical order.
@@ -282,145 +285,173 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 any_failed = True
                 continue
 
-            targets[provider_str] = keep_draft({"status": "uploading", "progress": 0}, previous)
-            job.targets = dict(targets)
-            await db.commit()
+            # One upload per account at a time. Two at once each refresh the
+            # session, and BeatStars refresh tokens are single-use, so the
+            # second refresh fails and the account needs an SMS reconnect.
+            account_lock = _account_locks.setdefault(connection.id, asyncio.Lock())
+            if account_lock.locked():
+                targets[provider_str] = keep_draft(
+                    {"status": "uploading", "progress": 0,
+                     "detail": "Waiting for this account's other upload to finish"},
+                    previous,
+                )
+                job.targets = dict(targets)
+                await db.commit()
+            async with account_lock:
+                # The upload before this one may have rotated the session or
+                # flagged the account for a reconnect.
+                await db.refresh(connection)
+                if connection.status != PlatformStatus.connected:
+                    targets[provider_str] = keep_draft(
+                        {"status": "failed", "progress": 0, "error": "Platform not connected"},
+                        previous,
+                    )
+                    platform_statuses[provider_str] = BeatPlatformStatus.failed
+                    any_failed = True
+                    job.targets = dict(targets)
+                    job.progress = _overall_progress(targets)
+                    await db.commit()
+                    continue
+                targets[provider_str] = keep_draft({"status": "uploading", "progress": 0}, previous)
+                job.targets = dict(targets)
+                await db.commit()
 
-            # The description is the producer's *YouTube* description, so only
-            # YouTube gets it; other platforms would publish it as their own.
-            # Rendered here because {beatstars_link} only exists once BeatStars
-            # (run first) has succeeded.
-            meta.description = (
-                _render_description(description_template, meta=meta, beatstars_url=beatstars_url)
-                if provider == PlatformProvider.youtube
-                else None
-            )
+                # The description is the producer's *YouTube* description, so only
+                # YouTube gets it; other platforms would publish it as their own.
+                # Rendered here because {beatstars_link} only exists once BeatStars
+                # (run first) has succeeded.
+                meta.description = (
+                    _render_description(description_template, meta=meta, beatstars_url=beatstars_url)
+                    if provider == PlatformProvider.youtube
+                    else None
+                )
 
-            loop = asyncio.get_running_loop()
-            last: dict = {"pct": 0, "detail": None}
-            write_lock = asyncio.Lock()
-            pending: list = []
+                loop = asyncio.get_running_loop()
+                last: dict = {"pct": 0, "detail": None}
+                write_lock = asyncio.Lock()
+                pending: list = []
 
-            async def _write_live() -> None:
-                # Mid-upload writes (progress, the draft id) use their own
-                # session and a targeted UPDATE: a failed write must never
-                # leave the job's session needing a rollback, or the final
-                # commit fails and a published beat is recorded as failed.
-                async with write_lock:
-                    snapshot = dict(targets)
-                    try:
-                        async with AsyncSessionLocal() as s:
-                            await s.execute(
-                                update(UploadJob)
-                                .where(UploadJob.id == job_id)
-                                .values(targets=snapshot, progress=_overall_progress(snapshot))
-                            )
-                            await s.commit()
-                    except Exception:
-                        log.exception("Couldn't save progress for job %s", job_id)
+                async def _write_live() -> None:
+                    # Mid-upload writes (progress, the draft id) use their own
+                    # session and a targeted UPDATE: a failed write must never
+                    # leave the job's session needing a rollback, or the final
+                    # commit fails and a published beat is recorded as failed.
+                    async with write_lock:
+                        snapshot = dict(targets)
+                        try:
+                            async with AsyncSessionLocal() as s:
+                                await s.execute(
+                                    update(UploadJob)
+                                    .where(UploadJob.id == job_id)
+                                    .values(targets=snapshot, progress=_overall_progress(snapshot))
+                                )
+                                await s.commit()
+                        except Exception:
+                            log.exception("Couldn't save progress for job %s", job_id)
 
-            def _on_progress(pct: int, detail: str | None = None, p=provider_str) -> None:
-                # Connectors call this from a worker thread or the loop; only
-                # write when the bar moves a whole point or the line changes.
-                moved = pct > last["pct"]
-                changed = detail is not None and detail != last["detail"]
-                if not (moved or changed):
-                    return
-                last["pct"] = max(pct, last["pct"])
-                if changed:
-                    last["detail"] = detail
+                def _on_progress(pct: int, detail: str | None = None, p=provider_str) -> None:
+                    # Connectors call this from a worker thread or the loop; only
+                    # write when the bar moves a whole point or the line changes.
+                    moved = pct > last["pct"]
+                    changed = detail is not None and detail != last["detail"]
+                    if not (moved or changed):
+                        return
+                    last["pct"] = max(pct, last["pct"])
+                    if changed:
+                        last["detail"] = detail
 
-                async def _update() -> None:
-                    current = dict(targets.get(p) or {})
-                    current["progress"] = last["pct"]
-                    if last["detail"] is not None:
-                        current["detail"] = last["detail"]
-                    current.setdefault("status", "uploading")
-                    targets[p] = current
+                    async def _update() -> None:
+                        current = dict(targets.get(p) or {})
+                        current["progress"] = last["pct"]
+                        if last["detail"] is not None:
+                            current["detail"] = last["detail"]
+                        current.setdefault("status", "uploading")
+                        targets[p] = current
+                        await _write_live()
+
+                    pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
+
+                async def _save_draft(draft_id: str, p=provider_str) -> None:
+                    targets[p] = {**(targets.get(p) or {}), "draft_id": draft_id}
                     await _write_live()
 
-                pending.append(asyncio.run_coroutine_threadsafe(_update(), loop))
+                meta.draft_id = previous.get("draft_id")
+                meta.draft_cb = _save_draft
 
-            async def _save_draft(draft_id: str, p=provider_str) -> None:
-                targets[p] = {**(targets.get(p) or {}), "draft_id": draft_id}
-                await _write_live()
+                async def _save_session(session_data: dict, connection_id=connection.id) -> None:
+                    # Its own session and a targeted UPDATE: this lands mid-upload,
+                    # and must neither wait on nor break the job's session.
+                    from app.security import encrypt_token
+                    from app.services.platforms._browser import serialize_storage_state
 
-            meta.draft_id = previous.get("draft_id")
-            meta.draft_cb = _save_draft
-
-            async def _save_session(session_data: dict, connection_id=connection.id) -> None:
-                # Its own session and a targeted UPDATE: this lands mid-upload,
-                # and must neither wait on nor break the job's session.
-                from app.security import encrypt_token
-                from app.services.platforms._browser import serialize_storage_state
-
-                async with AsyncSessionLocal() as s:
-                    await s.execute(
-                        update(PlatformConnection)
-                        .where(PlatformConnection.id == connection_id)
-                        .values(
-                            session_data_encrypted=encrypt_token(
-                                serialize_storage_state(session_data)
+                    async with AsyncSessionLocal() as s:
+                        await s.execute(
+                            update(PlatformConnection)
+                            .where(PlatformConnection.id == connection_id)
+                            .values(
+                                session_data_encrypted=encrypt_token(
+                                    serialize_storage_state(session_data)
+                                )
                             )
                         )
-                    )
-                    await s.commit()
+                        await s.commit()
 
-            # The session the connector ended with: BeatStars rotates its refresh
-            # token, and a failed upload attaches it to the error.
-            ended_with: dict | None = None
-            try:
+                # The session the connector ended with: BeatStars rotates its refresh
+                # token, and a failed upload attaches it to the error.
+                ended_with: dict | None = None
                 try:
-                    handle = await connector.upload(
-                        connection,
-                        file_path=primary_path,
-                        meta=meta,
-                        progress_cb=_on_progress,
-                        session_cb=_save_session,
+                    try:
+                        handle = await connector.upload(
+                            connection,
+                            file_path=primary_path,
+                            meta=meta,
+                            progress_cb=_on_progress,
+                            session_cb=_save_session,
+                        )
+                    finally:
+                        await asyncio.gather(
+                            *(asyncio.wrap_future(f) for f in pending), return_exceptions=True
+                        )
+                    ended_with = handle.session_data
+                    targets[provider_str] = {
+                        "status": "done",
+                        "progress": 100,
+                        "external_id": handle.external_id,
+                        "public_url": handle.public_url,
+                    }
+                    platform_statuses[provider_str] = BeatPlatformStatus.live
+                    first_public_url = first_public_url or handle.public_url
+                    any_succeeded = True
+                    if provider == PlatformProvider.beatstars and handle.public_url:
+                        beatstars_url = handle.public_url
+                except Exception as exc:  # noqa: BLE001
+                    log.exception("Upload to %s failed for job %s", provider, job_id)
+                    if isinstance(exc, PlatformSessionExpired):
+                        # Flag the connection so the Platforms page asks for a
+                        # reconnect, instead of every upload failing the same way.
+                        connection.status = PlatformStatus.error
+                        connection.last_error = str(exc)[:500]
+                    else:
+                        ended_with = getattr(exc, "session_data", None)
+                    targets[provider_str] = keep_draft(
+                        {"status": "failed", "progress": 0, "error": _target_error(exc)},
+                        targets.get(provider_str),
                     )
-                finally:
-                    await asyncio.gather(
-                        *(asyncio.wrap_future(f) for f in pending), return_exceptions=True
-                    )
-                ended_with = handle.session_data
-                targets[provider_str] = {
-                    "status": "done",
-                    "progress": 100,
-                    "external_id": handle.external_id,
-                    "public_url": handle.public_url,
-                }
-                platform_statuses[provider_str] = BeatPlatformStatus.live
-                first_public_url = first_public_url or handle.public_url
-                any_succeeded = True
-                if provider == PlatformProvider.beatstars and handle.public_url:
-                    beatstars_url = handle.public_url
-            except Exception as exc:  # noqa: BLE001
-                log.exception("Upload to %s failed for job %s", provider, job_id)
-                if isinstance(exc, PlatformSessionExpired):
-                    # Flag the connection so the Platforms page asks for a
-                    # reconnect, instead of every upload failing the same way.
-                    connection.status = PlatformStatus.error
-                    connection.last_error = str(exc)[:500]
-                else:
-                    ended_with = getattr(exc, "session_data", None)
-                targets[provider_str] = keep_draft(
-                    {"status": "failed", "progress": 0, "error": _target_error(exc)},
-                    targets.get(provider_str),
-                )
-                platform_statuses[provider_str] = BeatPlatformStatus.failed
-                any_failed = True
+                    platform_statuses[provider_str] = BeatPlatformStatus.failed
+                    any_failed = True
 
-            # Outside the try above: failing to save the session mustn't turn a
-            # published beat into a failed target that Retry publishes again.
-            if ended_with is not None:
-                try:
-                    await _save_session(ended_with)
-                except Exception:
-                    log.exception("Couldn't save the %s session for job %s", provider, job_id)
+                # Outside the try above: failing to save the session mustn't turn a
+                # published beat into a failed target that Retry publishes again.
+                if ended_with is not None:
+                    try:
+                        await _save_session(ended_with)
+                    except Exception:
+                        log.exception("Couldn't save the %s session for job %s", provider, job_id)
 
-            job.targets = dict(targets)
-            job.progress = _overall_progress(targets)
-            await db.commit()
+                # Inside the lock, so the next upload sees a reconnect flag.
+                job.targets = dict(targets)
+                job.progress = _overall_progress(targets)
+                await db.commit()
 
         job.targets = dict(targets)
         if any_succeeded:

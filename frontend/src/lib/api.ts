@@ -137,7 +137,11 @@ export const api = {
         body: JSON.stringify(payload),
       }),
     beatstarsSms: (payload: { challenge_id: string; code: string }) =>
-      request<{ status: "connected"; account_label: string }>(
+      // wrong_code: BeatStars rejected it, and the login waits for another try.
+      request<
+        | { status: "connected"; account_label: string }
+        | { status: "wrong_code"; tries_left: number | null }
+      >(
         "/platforms/beatstars/sms",
         {
           method: "POST",

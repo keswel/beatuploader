@@ -63,7 +63,18 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
 
   const smsMutation = useMutation({
     mutationFn: api.platforms.beatstarsSms,
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (data.status === "wrong_code") {
+        // Same challenge, same SMS: just type it again.
+        const left = data.tries_left;
+        setError(
+          left
+            ? `That code didn't work. Check it and try again (${left} ${left === 1 ? "try" : "tries"} left).`
+            : "That code didn't work. Check it and try again.",
+        );
+        setCode("");
+        return;
+      }
       qc.invalidateQueries({ queryKey: ["platforms"] });
       void refresh(); // connecting can fill in the producer's name
       onOpenChange(false);
@@ -89,8 +100,7 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
 
   const handleOpenChange = (next: boolean) => {
     if (!next && stage.kind === "sms") {
-      // User dismissed the dialog mid-challenge — tell the server to drop it
-      // so the parked browser closes promptly.
+      // Dismissed mid-challenge: tell the server, so the waiting login ends now.
       api.platforms.beatstarsSmsCancel(stage.challengeId).catch(() => {});
     }
     onOpenChange(next);
