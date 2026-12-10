@@ -2,11 +2,14 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy, Sparkles, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { IS_DESKTOP } from "@/lib/target";
 
 const CONTACT_EMAIL = "hello@beatuploader.app";
 // Saved by the local backend (localStorage starts empty every launch, since
-// the app gets a new port) and injected into index.html.
+// the app gets a new port) and injected into index.html. Gated so the
+// website's build-time prerender, which has no `document`, can load this module.
 const DISMISSED_AT_LAUNCH =
+  IS_DESKTOP &&
   document.querySelector<HTMLMetaElement>('meta[name="beatuploader-dev-notice"]')?.content ===
   "dismissed";
 
