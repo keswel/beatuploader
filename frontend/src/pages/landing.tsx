@@ -93,7 +93,6 @@ export function LandingPage() {
 
   return (
     <div className="landing" ref={setRoot}>
-      <HolidaySnow />
       <SiteFonts />
       <SiteHeader>
         <a href="#features">What it does</a>
@@ -104,6 +103,7 @@ export function LandingPage() {
 
       <main>
         <Collage preset="hero" className="hero">
+          <HolidaySnow />
           <div className="wrap">
             <div className="hero-copy">
               <h1>
@@ -158,6 +158,7 @@ export function LandingPage() {
         </section>
 
         <Collage preset="pale" className="features" id="features">
+          <HolidaySnow />
           <div className="wrap">
             <h2><span className="strip">What it does for you</span></h2>
             <ul className="feature-grid">
@@ -228,6 +229,7 @@ export function LandingPage() {
         </section>
 
         <Collage preset="deep" className="closing">
+          <HolidaySnow />
           <div className="wrap">
             <div className="paper final-cta">
               <h2>Upload your next beat in one go.</h2>
@@ -245,16 +247,17 @@ export function LandingPage() {
   );
 }
 
-/** Snow over the page from 1 December to 6 January, so it switches itself off
- * after the holidays. Decided in the browser, not baked in at prerender, and
- * skipped when the visitor prefers reduced motion. */
+/** Snow in a sky section (place it first inside a <Collage>), from 1 December
+ * to 6 January, so it switches itself off after the holidays. Decided in the
+ * browser, not baked in at prerender, and skipped when the visitor prefers
+ * reduced motion. */
 function HolidaySnow() {
   const [flakes, setFlakes] = useState(0);
   useEffect(() => {
     const now = new Date();
     const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (season && !calm) setFlakes(window.innerWidth < 640 ? 60 : 140);
+    if (season && !calm) setFlakes(window.innerWidth < 640 ? 30 : 70);
   }, []);
   if (!flakes) return null;
   return (
@@ -265,8 +268,9 @@ function HolidaySnow() {
       speed={[0.5, 1.6]}
       wind={[-0.4, 1]}
       opacity={[0.55, 1]}
-      // Above the sticky header (3), below the download dialog (50).
-      style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", zIndex: 4 }}
+      // Clipped to the section (.collage hides overflow and isolates), over its
+      // sky canvas (also -1, but earlier) and behind the cards and text.
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: -1 }}
     />
   );
 }
