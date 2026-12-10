@@ -82,6 +82,13 @@ export function BeatStarsCredentialsDialog({ open, onOpenChange }: Props) {
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.detail : "Couldn't verify the code");
+      // The attempt is over (tries used up, expired, cancelled), so another code
+      // can't help: back to signing in, which sends a new one. A 409 means a
+      // code is still being checked, so stay.
+      if (!(err instanceof ApiError && err.status === 409)) {
+        setCode("");
+        setStage({ kind: "credentials" });
+      }
     },
   });
 

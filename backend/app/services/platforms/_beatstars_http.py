@@ -108,10 +108,9 @@ class BeatStarsUnreachable(BeatStarsApiError):
 # A retry finishes the draft its earlier attempt made (BeatMetadata.draft_id).
 # When BeatStars refuses that draft, it may already be published, so making a
 # fresh one here could publish the beat twice.
-_DRAFT_REFUSED = (
-    "BeatStars refused the draft from this beat's last attempt: it may already "
-    "be published, or was deleted. Check your BeatStars studio, then upload "
-    "the beat again if it isn't there."
+_DRAFT_HINT = (
+    "This retry finished the draft from the beat's last attempt, so check your "
+    "BeatStars studio: it may already be published."
 )
 
 
@@ -930,7 +929,9 @@ async def upload(
                     raise
                 except BeatStarsApiError as exc:
                     if meta.draft_id:
-                        raise BeatStarsApiError(_DRAFT_REFUSED) from exc
+                        # Keep BeatStars' reason (a validation error stays
+                        # fixable); add why the draft may be live already.
+                        raise BeatStarsApiError(f"{exc} {_DRAFT_HINT}") from exc
                     raise
 
             tagged = meta.tagged_path
