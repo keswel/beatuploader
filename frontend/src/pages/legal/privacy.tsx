@@ -2,7 +2,7 @@ import { LegalLayout } from "@/pages/legal/layout";
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy" updated="2026-12-09">
+    <LegalLayout title="Privacy policy" updated="2026-12-10">
       <p>
         Beatuploader is a desktop app that runs on your own computer. It has
         no accounts and no servers of ours in the middle: your files, your
@@ -47,9 +47,9 @@ export function PrivacyPage() {
           genre, price), plus the status of each upload.
         </li>
         <li>
-          <strong>Logs.</strong> A local log file used to diagnose failed
-          uploads. It can include error messages returned by BeatStars or
-          YouTube.
+          <strong>Logs.</strong> Local log files used to diagnose failed
+          uploads, startup problems and updates. They can include error
+          messages returned by BeatStars or YouTube, and stay on your PC.
         </li>
       </ul>
 

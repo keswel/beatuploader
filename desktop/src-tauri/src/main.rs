@@ -25,12 +25,27 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_updater::UpdaterExt;
 
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Backend(Mutex<Option<Child>>);
+
+/// The shell's log file: `shell.log` beside the backend's `backend.log`, in
+/// the folder `default_data_dir()` in backend/app/config.py uses, so both are
+/// in one place when a producer sends them. It never leaves the PC.
+fn log_target() -> TargetKind {
+    let file_name = Some("shell".to_string());
+    match std::env::var_os("APPDATA") {
+        Some(appdata) => TargetKind::Folder {
+            path: PathBuf::from(appdata).join("Beatuploader").join("logs"),
+            file_name,
+        },
+        None => TargetKind::LogDir { file_name },
+    }
+}
 
 fn free_port() -> std::io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
@@ -256,15 +271,34 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    // Release builds abort on panic, so record why before the default hook runs.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default_hook(info);
+    }));
+
+    let mut logger = tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .target(Target::new(log_target()))
+        .level(log::LevelFilter::Info)
+        .max_file_size(1_000_000)
+        .rotation_strategy(RotationStrategy::KeepSome(3));
+    if cfg!(debug_assertions) {
+        logger = logger.target(Target::new(TargetKind::Stdout));
+    }
+
     tauri::Builder::default()
         // Must be first: a second launch just focuses the running instance.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+        .plugin(logger.build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend::default())
         .setup(|app| {
+            log::info!("Beatuploader {} starting", app.package_info().version);
             build_tray(app.handle())?;
             start_backend(app.handle().clone());
             Ok(())
