@@ -19,7 +19,7 @@ export function PrivacyPage() {
         exception is an email address you choose to give us: when you
         download, on the early-release form, or when you ask for YouTube
         access in the app (only after you type it and press Request). We
-        use it to add that Google account to YouTube access during the beta
+        use it to add that Google account to YouTube access while Google reviews the app
         and email you when it's done, to tell you about early releases and
         Premium, and to track founding membership, and nothing else. To be
         removed, email{" "}
@@ -125,7 +125,7 @@ export function PrivacyPage() {
         early-release forms, or sent from the app's YouTube access request,
         are stored in our database (hosted by Render and
         Neon), emailed through Resend, and never shared or sold. To give a
-        beta tester YouTube access, we add their email to our Google Cloud
+        producer YouTube access, we add their email to our Google Cloud
         project's tester list.
       </p>
 

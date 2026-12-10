@@ -23,7 +23,7 @@ const BY_HAND = [
 ];
 
 const WITH_APP = [
-  "Drop the files in, or render them straight from FL Studio",
+  "Drop the files in, or let it export them from FL Studio",
   "Type the title, BPM and key once",
   "Press Upload",
 ];
@@ -34,7 +34,7 @@ const FEATURES = [
   { title: "Licenses from your files", body: "Add a WAV and stems and the matching license tiers turn on, at your own BeatStars prices." },
   { title: "A YouTube video, made for you", body: "No video? It makes one from your cover art and the WAV." },
   { title: "Your description, written once", body: "Set up a YouTube description template and each video gets its title, BPM, key and BeatStars link filled in." },
-  { title: "See every upload through", body: "Each platform shows what it's doing, from sending the stems to going live." },
+  { title: "See every upload through", body: "Each platform shows what it's doing until it's live. If one stops partway, Retry finishes it and never posts the beat twice." },
 ];
 
 const FAQ = [
@@ -62,11 +62,11 @@ const FAQ = [
     q: "Does YouTube work right away?",
     a: (
       <>
-        BeatStars works as soon as you sign in. During the beta, Google only
-        lets accounts we add by hand connect to YouTube, so after you download,
-        tell us the Google account you post with and we'll add it within a day
-        or two. Videos go up as private for now; you publish them in YouTube
-        Studio.
+        BeatStars works as soon as you sign in. Google is still reviewing
+        Beatuploader, so for now only accounts we add can connect to YouTube.
+        After you download, tell us the Google account you post with and we'll
+        add it within a day or two. Videos go up as private for now; you
+        publish them in YouTube Studio.
       </>
     ),
   },
@@ -112,9 +112,9 @@ export function LandingPage() {
               </h1>
               <div className="paper intro" id="download">
                 <p>
-                  A free Windows app for producers. Render your beat straight
-                  from FL Studio, or drop in its files, press Upload, and it
-                  goes to <b>BeatStars</b> and <b>YouTube</b> at the same time.
+                  Free for Windows. Beatuploader exports your beat from FL Studio
+                  for you, MP3, WAV and stems, and posts it to <b>BeatStars</b>{" "}
+                  and <b>YouTube</b> in one go.
                 </p>
                 <DownloadButton onClick={started} />
               </div>
@@ -420,7 +420,7 @@ function DownloadStartedDialog({
 }
 
 /**
- * During the beta, YouTube only works for Google accounts added to the app's
+ * Until Google approves the app, YouTube only works for Google accounts added to its
  * tester list by hand, so the download dialog asks for that account. The
  * backend emails the producer (and the owner) about it.
  */
@@ -459,8 +459,9 @@ function YouTubeAccessForm() {
     <form className="yt-access" onSubmit={onSubmit}>
       <b>Want YouTube uploads too?</b>
       <p>
-        During the beta we add YouTube accounts by hand. Tell us the Google
-        account you post with and we'll email you when it's on.
+        Google is still reviewing Beatuploader, so we add YouTube accounts by
+        hand for now. Tell us the Google account you post with and we'll email
+        you when it's on.
       </p>
       <label htmlFor={inputId}>Google account</label>
       <div className="early-form">
