@@ -106,6 +106,14 @@ export function LandingPage() {
           <HolidaySnow />
           <div className="wrap">
             <div className="hero-copy">
+              <Link to="/devlog" className="paper release-note">
+                <span className="release-dot" aria-hidden />
+                <span>
+                  <b>1.0 is out now!</b> Thanks to everyone who tested the beta.
+                  Uploads are steadier than ever.{" "}
+                  <span className="release-more">See what's new →</span>
+                </span>
+              </Link>
               <h1>
                 <span className="row"><span className="strip">Upload once.</span></span>
                 <span className="row"><span className="strip">Post everywhere.</span></span>
