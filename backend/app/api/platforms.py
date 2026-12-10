@@ -126,15 +126,18 @@ async def start_connect(provider: PlatformProvider, user: CurrentUser) -> dict:
             user_id=user.id,
             redirect_uri="",  # connectors compute their own callback URL from settings
         )
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    # NotImplementedError is a RuntimeError, so it has to be caught first.
     except NotImplementedError as exc:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail=str(exc),
+            detail="This platform doesn't connect through a browser sign-in.",
+        ) from exc
+    except RuntimeError as exc:
+        # Missing operator credentials (e.g. no client ID in this build).
+        log.exception("Couldn't start connecting %s", provider)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This platform can't be connected in this version of Beatuploader.",
         ) from exc
     if get_settings().local_mode:
         # Desktop: hand the consent screen to the system browser. The callback

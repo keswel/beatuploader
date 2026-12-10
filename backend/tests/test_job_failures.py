@@ -284,3 +284,71 @@ async def test_job_without_files_fails_its_unfinished_targets(sm, connectors, tm
         assert "No audio files" in job.targets["youtube"]["error"]
         assert job.status == UploadStatus.done  # partial: BeatStars has it, so Retry shows
     assert connectors[PlatformProvider.youtube].descriptions == []
+
+
+# ─── Failed targets show producer-facing text, never raw exception text ─────
+
+
+@pytest.mark.parametrize(
+    ("exc", "shown"),
+    [
+        (RuntimeError("BeatStars requires a genre — pick one on the upload form."),
+         "BeatStars requires a genre — pick one on the upload form."),
+        (OSError(r"[Errno 2] No such file: C:\Users\me\secret\beat.wav"), jobs._CRASHED),
+        (ValueError("Expecting value: line 1 column 1 (char 0)"), jobs._CRASHED),
+        (NotImplementedError("internal endpoint name"), jobs._CRASHED),
+    ],
+)
+async def test_failed_target_shows_only_producer_messages(
+    sm, connectors, tmp_path, exc, shown
+) -> None:
+    async def fail(*args, **kwargs):
+        raise exc
+
+    connectors[PlatformProvider.youtube].upload = fail
+    job_id, user_id = await _job(sm, tmp_path)
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["beatstars"]["status"] == "done"
+        assert job.targets["youtube"] == {"status": "failed", "progress": 0, "error": shown}
+
+
+async def test_target_without_a_connector_fails_alone(
+    sm, connectors, tmp_path, monkeypatch
+) -> None:
+    def get_connector(provider):
+        if provider not in connectors:
+            raise ValueError(f"No connector registered for provider: {provider}")
+        return connectors[provider]
+
+    monkeypatch.setattr(jobs, "get_connector", get_connector)
+    job_id, user_id = await _job(
+        sm, tmp_path,
+        targets={p: {"status": "queued", "progress": 0} for p in (*BOTH, "spotify")},
+    )
+
+    await jobs._run_job(job_id, user_id, _payload())
+
+    async with sm() as db:
+        job = await db.get(UploadJob, job_id)
+        assert job.targets["spotify"] == {
+            "status": "failed", "progress": 0, "error": jobs._UNSUPPORTED,
+        }
+        assert job.targets["beatstars"]["status"] == "done"
+        assert job.targets["youtube"]["status"] == "done"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"title": "x" * 256}, {"tags": ["x" * 101]}, {"tags": ["t"] * 101}],
+)
+def test_upload_rejects_oversized_title_and_tags(extra) -> None:
+    with pytest.raises(ValueError):
+        UploadCreate(filename="beat.mp3", size_bytes=1, targets=list(BOTH), **extra)
+    UploadCreate(  # the limits themselves are allowed
+        filename="beat.mp3", size_bytes=1, targets=list(BOTH),
+        title="x" * 255, tags=["x" * 100] * 100,
+    )

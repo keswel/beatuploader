@@ -149,3 +149,24 @@ def test_every_callback_skips_the_desktop_session_check() -> None:
     for provider in PlatformProvider:
         assert f"/api/platforms/{provider.value}/callback" in LocalSessionMiddleware._CALLBACKS
     assert "/api/platforms" not in LocalSessionMiddleware._CALLBACKS
+
+
+# ─── POST /api/platforms/{provider}/connect: errors carry no internals ──────
+
+
+async def test_start_connect_errors_are_generic(client, user_id, monkeypatch) -> None:
+    from app.config import get_settings
+    from app.security import create_access_token
+
+    headers = {"Authorization": f"Bearer {create_access_token(str(user_id))}"}
+    monkeypatch.setattr(get_settings(), "youtube_client_id", "")
+
+    # Not configured in this build: the reason ("YOUTUBE_CLIENT_ID not set…") stays in the log.
+    res = await client.post("/api/platforms/youtube/connect", headers=headers)
+    assert res.status_code == 400
+    assert "YOUTUBE_CLIENT_ID" not in res.text
+
+    # BeatStars signs in with credentials; its message names an internal route.
+    res = await client.post("/api/platforms/beatstars/connect", headers=headers)
+    assert res.status_code == 501
+    assert "/api/" not in res.text
