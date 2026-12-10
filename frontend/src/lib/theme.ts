@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import { api } from "./api";
-import { IS_DESKTOP } from "./target";
+import { api } from "@/lib/api";
+import { IS_DESKTOP } from "@/lib/target";
 
 /**
  * Light / dark mode for the desktop app. An explicit choice is remembered;

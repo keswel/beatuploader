@@ -9,9 +9,9 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { api, getToken, setToken, setUnauthorizedHandler } from "./api";
-import { IS_DESKTOP } from "./target";
-import type { User } from "./types";
+import { api, getToken, setToken, setUnauthorizedHandler } from "@/lib/api";
+import { IS_DESKTOP } from "@/lib/target";
+import type { User } from "@/lib/types";
 
 interface AuthContextValue {
   user: User | null;

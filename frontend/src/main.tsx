@@ -3,11 +3,11 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Analytics } from "@vercel/analytics/react";
-import App from "./App";
-import { AuthProvider } from "./lib/auth";
-import { IS_DESKTOP } from "./lib/target";
-import { initTheme } from "./lib/theme";
-import "./index.css";
+import App from "@/App";
+import { AuthProvider } from "@/lib/auth";
+import { IS_DESKTOP } from "@/lib/target";
+import { initTheme } from "@/lib/theme";
+import "@/index.css";
 
 // The website keeps its own look; only the app has light and dark modes.
 if (IS_DESKTOP) initTheme();

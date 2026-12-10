@@ -1,4 +1,4 @@
-import { LegalLayout } from "./layout";
+import { LegalLayout } from "@/pages/legal/layout";
 
 export function TermsPage() {
   return (
