@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,8 +11,9 @@ class UploadCreate(BaseModel):
     filename: str = Field(min_length=1, max_length=512)
     size_bytes: int = Field(ge=0)
     targets: list[PlatformProvider] = Field(default_factory=list, min_length=1)
-    title: str | None = None
-    tags: list[str] | None = None
+    # Matches Beat.title (String(255)); a longer one would fail after publishing.
+    title: str | None = Field(default=None, max_length=255)
+    tags: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=100)
     bpm: int | None = Field(default=None, ge=20, le=400)
     music_key: str | None = Field(default=None, max_length=16)
     price_cents: int | None = Field(default=None, ge=0)

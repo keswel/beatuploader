@@ -35,7 +35,7 @@ def _parse_metadata(raw: str) -> UploadCreate:
     except json.JSONDecodeError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Invalid metadata JSON: {exc}",
+            detail="Invalid metadata JSON.",
         ) from exc
     try:
         return UploadCreate.model_validate(data)

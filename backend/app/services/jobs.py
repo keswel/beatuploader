@@ -80,6 +80,22 @@ _INTERRUPTED = (
 )
 
 
+_UNSUPPORTED = "Beatuploader can't upload to this platform yet."
+
+
+def _target_error(exc: Exception) -> str:
+    """What a failed target shows. Connectors raise RuntimeError (and its
+    subclasses) or PlatformSessionExpired with a message written for the
+    producer; anything else is internal (network, disk, parsing), so it stays
+    in the log and the producer gets the generic message."""
+    # NotImplementedError is a RuntimeError, but its messages are for developers.
+    if isinstance(exc, (RuntimeError, PlatformSessionExpired)) and not isinstance(
+        exc, NotImplementedError
+    ):
+        return str(exc)[:500]
+    return _CRASHED
+
+
 # A video-only upload, or stored files that went missing (e.g. the hosted
 # server's disk was wiped by a redeploy).
 _NO_FILES = "No audio files attached. Upload the beat again."
@@ -230,7 +246,18 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     beatstars_url = previous["public_url"]
                 continue
 
-            connector = get_connector(provider)
+            try:
+                connector = get_connector(provider)
+            except ValueError:
+                # A target the API accepts but no connector handles yet.
+                targets[provider_str] = {
+                    "status": "failed",
+                    "progress": 0,
+                    "error": _UNSUPPORTED,
+                }
+                platform_statuses[provider_str] = BeatPlatformStatus.failed
+                any_failed = True
+                continue
 
             # Find the user's connection for this provider
             connection = await db.scalar(
@@ -381,7 +408,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 targets[provider_str] = {
                     "status": "failed",
                     "progress": 0,
-                    "error": str(exc)[:500],
+                    "error": _target_error(exc),
                 }
                 platform_statuses[provider_str] = BeatPlatformStatus.failed
                 any_failed = True
