@@ -192,8 +192,8 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   changed or fixed. Features, reworks and fixes only, no docs or infra.
 
 ### Dev environment
-- The backend dev port is **8001** (`start-backend.ps1`, `BACKEND_BASE_URL`,
+- The backend dev port is **8001** (`npm run dev:api`, `BACKEND_BASE_URL`,
   `frontend/.env.local`, Google redirect URIs). Change them all together or
   not at all.
-- The primary dev machine is Windows (PowerShell scripts, `.venv\Scripts`).
+- The primary dev machine is Windows (`.venv\Scripts`; npm scripts run in cmd).
   Keep paths and scripts Windows-compatible.

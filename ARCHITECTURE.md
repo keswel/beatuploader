@@ -153,8 +153,9 @@ fixed-name `Beatuploader-setup.exe` that the website links to.
   (`job.targets = dict(targets)`). SQLite drops tzinfo on round-trip, so
   coerce naive datetimes to UTC before comparing.
 
-**Dev.** `./start.ps1` starts both servers. The backend dev port is **8001**
-(Windows leaves zombie listeners on 8000): `start-backend.ps1`,
+**Dev.** `npm run dev` (repo root) runs the hosted API and the website
+together; `dev:api` / `dev:web` run one. The backend dev port is **8001**
+(Windows leaves zombie listeners on 8000): the root `package.json`,
 `BACKEND_BASE_URL=http://localhost:8001`, `frontend/.env.local`
 (`VITE_API_BASE=http://127.0.0.1:8001/api`) and the Google Console redirect
 URIs must change together. Tests: `cd backend && python -m pytest tests/`.

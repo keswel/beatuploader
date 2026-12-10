@@ -21,7 +21,7 @@ import type {
 import { IS_DESKTOP } from "@/lib/target";
 
 // Desktop: the local backend serves this bundle, so the API is same-origin.
-// Hosted dev fallback matches start-backend.ps1 (port 8001). In hosted prod,
+// Hosted dev fallback matches `npm run dev:api` (port 8001). In hosted prod,
 // VITE_API_BASE MUST be set at build time — otherwise the bundle hits localhost.
 export const API_BASE = IS_DESKTOP
   ? "/api"
