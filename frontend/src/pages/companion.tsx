@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, ImageIcon, Loader2, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { AuthedImage } from "@/components/authed-image";
@@ -86,51 +87,93 @@ export function CompanionPage() {
   const status = jobStatus(job.run, job.upload);
   const form = useCompanionForm(project);
 
-  if (mode === "expanded") {
-    return (
-      <Shell>
-        <Panel
-          projectLabel={projectLabel}
-          companion={form}
-          job={job}
-          status={status}
-          onClose={() => setMode("collapsed")}
-        />
-      </Shell>
-    );
-  }
   return (
     <Shell>
-      <button
-        type="button"
-        onMouseEnter={() => mode === "collapsed" && setMode("hover")}
-        onMouseLeave={() => mode === "hover" && setMode("collapsed")}
-        onClick={() => setMode("expanded")}
-        className={cn(
-          "flex h-11 items-center gap-2.5 rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised focus-ring",
-          mode === "hover" && "pl-4",
+      <AnimatePresence initial={false} mode="popLayout">
+        {mode === "expanded" ? (
+          <motion.div
+            key="panel"
+            className="h-full w-full"
+            style={{ transformOrigin: "100% 100%" }}
+            // The shell widens the window's clip a frame or two after the
+            // mode changes; starting just after keeps the first frames whole.
+            initial={{ opacity: 0, scale: 0.94, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.26, ease: SMOOTH, delay: 0.03 } }}
+            exit={{ opacity: 0, scale: 0.94, y: 8, transition: { duration: 0.16, ease: SMOOTH } }}
+          >
+            <Panel
+              projectLabel={projectLabel}
+              companion={form}
+              job={job}
+              status={status}
+              onClose={() => setMode("collapsed")}
+            />
+          </motion.div>
+        ) : (
+          <motion.button
+            key="bubble"
+            type="button"
+            style={{ transformOrigin: "100% 50%" }}
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1, transition: { duration: 0.2, ease: SMOOTH } }}
+            exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.12, ease: SMOOTH } }}
+            onMouseEnter={() => mode === "collapsed" && setMode("hover")}
+            onMouseLeave={() => mode === "hover" && setMode("collapsed")}
+            onClick={() => setMode("expanded")}
+            className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
+            aria-label="Upload this beat with Beatuploader"
+          >
+            <PillLabel open={mode === "hover"} status={status} projectLabel={projectLabel} />
+            <Badge status={status} />
+          </motion.button>
         )}
-        aria-label="Upload this beat with Beatuploader"
-      >
-        {mode === "hover" && (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{pillText(status, projectLabel)}</span>
-            {status.kind === "idle" && (
-              <>
-                <span className="text-zinc-500">·</span>
-                <span className="text-lilac-ink">Upload</span>
-              </>
-            )}
-          </span>
-        )}
-        <Badge status={status} />
-      </button>
+      </AnimatePresence>
     </Shell>
   );
 }
 
+// As the app: the sidebar's spring, and its ease for distance-based moves.
+const SPRING = { type: "spring", stiffness: 380, damping: 32 } as const;
+const SMOOTH = [0.22, 1, 0.36, 1] as const;
+
+/** The project name and "Upload", sliding out of the logo on hover. */
+function PillLabel({
+  open,
+  status,
+  projectLabel,
+}: {
+  open: boolean;
+  status: Status;
+  projectLabel: string;
+}) {
+  return (
+    <motion.span
+      aria-hidden={!open}
+      initial={false}
+      animate={open ? { width: "auto", opacity: 1 } : { width: 0, opacity: 0 }}
+      transition={{
+        // Opening waits a frame for the shell to widen the clip.
+        width: { ...SPRING, delay: open ? 0.03 : 0 },
+        opacity: { duration: open ? 0.2 : 0.1, ease: SMOOTH, delay: open ? 0.08 : 0 },
+      }}
+      className="block max-w-[236px] overflow-hidden whitespace-nowrap"
+    >
+      <span className="flex min-w-0 items-center gap-1.5 pl-3 pr-2.5">
+        <span className="truncate">{pillText(status, projectLabel)}</span>
+        {status.kind === "idle" && (
+          <>
+            <span className="text-zinc-500">·</span>
+            <span className="text-lilac-ink">Upload</span>
+          </>
+        )}
+      </span>
+    </motion.span>
+  );
+}
+
 /** Pins the page's content to the bottom-right of the window, which the shell
- * pins to FL's bottom-right. The inset leaves room for the shadow. */
+ * pins to FL's bottom-right and clips to what's shown. The inset leaves room
+ * for the shadow. */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 flex items-end justify-end overflow-hidden p-1.5">

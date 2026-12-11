@@ -16,11 +16,12 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows_sys::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetAncestor, GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
@@ -35,7 +36,15 @@ const LABEL: &str = "companion";
 const FL_MAIN_CLASS: &str = "TFruityLoopsMainForm";
 /// Gap between the bubble and FL's bottom-right corner, in logical pixels.
 const MARGIN: f64 = 16.0;
-const TICK: Duration = Duration::from_millis(100);
+/// How often the bubble follows FL and its own mode: once a frame, so the
+/// clip grows with the page's animation.
+const FRAME: Duration = Duration::from_millis(16);
+/// How long a shrinking clip waits: the page's collapse animation (a spring
+/// that settles in about 250 ms) must finish first.
+const SHRINK_DELAY: Duration = Duration::from_millis(300);
+/// The panel's corner diameter in logical pixels (its 14 px radius, doubled,
+/// plus the shadow inset).
+const PANEL_CORNER: f64 = 40.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
@@ -53,13 +62,21 @@ impl Mode {
         }
     }
 
-    /// Window size in logical pixels; the page draws inside it with room for
-    /// its shadow.
+    /// The visible size in logical pixels, with room for the shadow: what the
+    /// window is clipped to. The window itself is always the panel's size.
     fn size(self) -> (f64, f64) {
         match self {
             Mode::Collapsed => (56.0, 56.0),
             Mode::Hover => (300.0, 56.0),
             Mode::Expanded => (380.0, 620.0),
+        }
+    }
+
+    fn rank(self) -> u8 {
+        match self {
+            Mode::Collapsed => 0,
+            Mode::Hover => 1,
+            Mode::Expanded => 2,
         }
     }
 }
@@ -79,6 +96,8 @@ struct Placement {
     y: i32,
     w: i32,
     h: i32,
+    clip: Mode,
+    scale_milli: i32,
     noactivate: bool,
 }
 
@@ -170,14 +189,52 @@ fn poll_sidecar(app: &AppHandle, port: u16, session: &str, state: &Mutex<State>)
     }
 }
 
+/// The shape the window is clipped to. It follows the mode at once when the
+/// bubble grows (so the page's animation isn't cut off), and only after
+/// `SHRINK_DELAY` when it shrinks (so the collapse animation can finish).
+fn next_clip(clip: Mode, mode: Mode, shrinking_since: Option<Instant>, now: Instant) -> (Mode, Option<Instant>) {
+    if mode == clip {
+        return (clip, None);
+    }
+    if mode.rank() > clip.rank() {
+        return (mode, None);
+    }
+    match shrinking_since {
+        Some(since) if now.duration_since(since) >= SHRINK_DELAY => (mode, None),
+        Some(since) => (clip, Some(since)),
+        None => (clip, Some(now)),
+    }
+}
+
+/// `clip`'s rectangle in a window of `w`×`h` physical pixels: the bottom-right
+/// corner, where the page draws the bubble, pill or panel. Returns
+/// (left, top, right, bottom, corner diameter).
+fn clip_rect(w: i32, h: i32, clip: Mode, scale: f64) -> (i32, i32, i32, i32, i32) {
+    let (lw, lh) = clip.size();
+    let (cw, ch) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
+    let corner = match clip {
+        // Fully round ends, like the pill.
+        Mode::Collapsed | Mode::Hover => ch,
+        Mode::Expanded => (PANEL_CORNER * scale).round() as i32,
+    };
+    (w - cw, h - ch, w, h, corner)
+}
+
 /// Every tick: show the window pinned to FL while FL or the window itself is
 /// in front, hide it otherwise.
+///
+/// The window never changes size: it's always panel-sized, anchored to FL's
+/// bottom-right corner, and clipped (a window region) to what the page shows,
+/// so clicks around the bubble go to FL. Resizing it instead made each change
+/// jump: the window moves at once, the web view redraws a moment later.
 fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state: &Mutex<State>) {
     let class: Vec<u16> = FL_MAIN_CLASS.encode_utf16().chain(Some(0)).collect();
     let mut applied: Option<Placement> = None;
     let mut was_ours = false;
+    let mut clip = Mode::Collapsed;
+    let mut shrinking_since: Option<Instant> = None;
     loop {
-        std::thread::sleep(TICK);
+        std::thread::sleep(FRAME);
         let s = *state.lock().unwrap();
         let fg = unsafe { GetForegroundWindow() };
         let ours = !fg.is_null() && (fg == hwnd || unsafe { GetAncestor(fg, GA_ROOTOWNER) } == hwnd);
@@ -207,25 +264,42 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
             if applied.take().is_some() {
                 unsafe { ShowWindow(hwnd, SW_HIDE) };
             }
+            // Shown again, it starts from what the page shows then.
+            clip = s.mode;
+            shrinking_since = None;
             continue;
         }
 
         let Some(frame) = frame(fl) else { continue };
+        (clip, shrinking_since) = next_clip(clip, s.mode, shrinking_since, Instant::now());
         let scale = window.scale_factor().unwrap_or(1.0);
-        let (lw, lh) = s.mode.size();
+        let (lw, lh) = Mode::Expanded.size();
         let (w, h) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
         let margin = (MARGIN * scale).round() as i32;
         let place = Placement {
             x: frame.right - margin - w,
-            // A panel taller than FL's window still starts inside it.
-            y: (frame.bottom - margin - h).max(frame.top),
+            // The page draws from the bottom, so the bubble stays in FL's
+            // corner even when FL is shorter than the panel.
+            y: frame.bottom - margin - h,
             w,
             h,
+            clip,
+            scale_milli: (scale * 1000.0).round() as i32,
             noactivate: s.mode != Mode::Expanded,
         };
         if applied != Some(place) {
             if applied.map(|a| a.noactivate) != Some(place.noactivate) {
                 set_exstyle(hwnd, WS_EX_NOACTIVATE, place.noactivate);
+            }
+            if applied.map(|a| (a.clip, a.w, a.h, a.scale_milli))
+                != Some((place.clip, place.w, place.h, place.scale_milli))
+            {
+                let (l, t, r, b, corner) = clip_rect(w, h, clip, scale);
+                unsafe {
+                    // The window owns the region from here on.
+                    let region = CreateRoundRectRgn(l, t, r + 1, b + 1, corner, corner);
+                    SetWindowRgn(hwnd, region, 1);
+                }
             }
             unsafe {
                 SetWindowPos(
@@ -313,4 +387,57 @@ fn request(
         return Err(format!("{method} {path}: HTTP {status}"));
     }
     Ok(body.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn the_clip_grows_at_once() {
+        let now = Instant::now();
+        assert_eq!(next_clip(Mode::Collapsed, Mode::Hover, None, now), (Mode::Hover, None));
+        assert_eq!(next_clip(Mode::Hover, Mode::Expanded, None, now), (Mode::Expanded, None));
+        assert_eq!(next_clip(Mode::Collapsed, Mode::Expanded, None, now), (Mode::Expanded, None));
+    }
+
+    #[test]
+    fn the_clip_shrinks_only_after_the_collapse_animation() {
+        let start = Instant::now();
+        // The mode shrinks: the clip waits.
+        let (clip, since) = next_clip(Mode::Expanded, Mode::Collapsed, None, start);
+        assert_eq!((clip, since), (Mode::Expanded, Some(start)));
+        // Still waiting just before the delay is up.
+        let (clip, since) = next_clip(clip, Mode::Collapsed, since, start + SHRINK_DELAY - T);
+        assert_eq!(clip, Mode::Expanded);
+        // Then it follows.
+        let (clip, since) = next_clip(clip, Mode::Collapsed, since, start + SHRINK_DELAY);
+        assert_eq!((clip, since), (Mode::Collapsed, None));
+    }
+
+    #[test]
+    fn growing_again_while_waiting_to_shrink_cancels_the_shrink() {
+        let start = Instant::now();
+        let (clip, since) = next_clip(Mode::Hover, Mode::Collapsed, None, start);
+        assert_eq!(clip, Mode::Hover);
+        // The pointer comes back before the pill finished collapsing.
+        let (clip, since) = next_clip(clip, Mode::Hover, since, start + T);
+        assert_eq!((clip, since), (Mode::Hover, None));
+        // A later shrink starts its own wait.
+        let later = start + SHRINK_DELAY * 2;
+        assert_eq!(next_clip(clip, Mode::Collapsed, since, later), (Mode::Hover, Some(later)));
+    }
+
+    #[test]
+    fn the_clip_sits_in_the_windows_bottom_right_corner() {
+        // 150% scale: the window is the panel's 380×620, so 570×930.
+        let (l, t, r, b, corner) = clip_rect(570, 930, Mode::Collapsed, 1.5);
+        assert_eq!((l, t, r, b, corner), (570 - 84, 930 - 84, 570, 930, 84));
+        let (l, t, _, _, corner) = clip_rect(570, 930, Mode::Hover, 1.5);
+        assert_eq!((l, t, corner), (570 - 450, 930 - 84, 84));
+        let (l, t, _, _, corner) = clip_rect(570, 930, Mode::Expanded, 1.5);
+        assert_eq!((l, t, corner), (0, 0, 60));
+    }
 }

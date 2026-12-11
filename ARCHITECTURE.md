@@ -346,13 +346,19 @@ so, like the main window, it gets **no Tauri IPC**. The shell learns what it
 should look like by long-polling `GET /api/companion/window` (raw HTTP with
 the session secret, like the health check): `mode` (`collapsed` logo,
 `hover` logo with the project name, `expanded` panel), `driving` and
-`enabled`. The page sets the mode with `PUT /companion/window`. Every 100 ms
-a shell thread:
+`enabled`. The page sets the mode with `PUT /companion/window`. Every frame
+(16 ms) a shell thread:
 - shows the window only while `enabled`, not `driving`, FL's main window
   (class `TFruityLoopsMainForm`) is visible and not minimised, and the
   foreground window belongs to FL's process **or** to the companion (its own
   popups count, via the root owner);
-- sizes it for the mode and pins it 16 px in from FL's bottom-right corner;
+- pins it 16 px in from FL's bottom-right corner, **always panel-sized**,
+  and clips it with a window region to what the page shows (bubble, pill or
+  panel, drawn from the bottom-right), so clicks around the bubble reach FL.
+  The clip grows at once and shrinks only after the page's collapse
+  animation (`SHRINK_DELAY`). **Don't resize the window per mode**: the
+  window moves at once but the web view redraws a moment later, so the
+  content visibly jumps;
 - **never activates it**: it's shown and moved with `SetWindowPos(…
   SWP_NOACTIVATE)` (Tauri's `show()` would take focus from FL) and is
   `WS_EX_NOACTIVATE` except while expanded. Opening the panel takes focus,
