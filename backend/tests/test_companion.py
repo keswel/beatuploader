@@ -280,6 +280,17 @@ async def test_opening_a_project_keeps_the_bubble_aside_until_done(local, monkey
     assert (await client.get("/api/companion/window")).json()["driving"] is False
 
 
+async def test_only_one_render_at_a_time(local, monkeypatch):
+    client, _ = local
+    _fake_fl(monkeypatch)
+    fl_studio_api._renders["busy"] = fl_studio_api._Render(id="busy", dir=None)  # type: ignore[arg-type]
+
+    res = await client.post("/api/companion/runs", json=RUN)
+
+    assert res.status_code == 409
+    assert (await client.get("/api/companion/window")).json()["driving"] is False
+
+
 async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatch):
     # The bubble and the Upload page can both start a render. Checking that
     # FL is running takes a moment (tasklist); two clicks in that moment
@@ -301,17 +312,6 @@ async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatc
     )
 
     assert sorted([first.status_code, second.status_code]) == [202, 409]
-
-
-async def test_only_one_render_at_a_time(local, monkeypatch):
-    client, _ = local
-    _fake_fl(monkeypatch)
-    fl_studio_api._renders["busy"] = fl_studio_api._Render(id="busy", dir=None)  # type: ignore[arg-type]
-
-    res = await client.post("/api/companion/runs", json=RUN)
-
-    assert res.status_code == 409
-    assert (await client.get("/api/companion/window")).json()["driving"] is False
 
 
 @pytest.mark.parametrize("bad", [{"targets": []}, {"bpm": 5}, {"title": ""}, {"music_key": ""}])
