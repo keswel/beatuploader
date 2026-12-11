@@ -36,14 +36,6 @@ const FL_MAIN_CLASS: &str = "TFruityLoopsMainForm";
 /// Gap between the bubble and FL's bottom-right corner, in logical pixels.
 const MARGIN: f64 = 16.0;
 const TICK: Duration = Duration::from_millis(100);
-const BANNER_LABEL: &str = "companion-banner";
-/// The export banner's size, and its gap from the top of FL's window, in
-/// logical pixels.
-const BANNER_SIZE: (f64, f64) = (680.0, 64.0);
-const BANNER_TOP: f64 = 24.0;
-/// The banner only appears and goes (nothing animates with the window), so
-/// 10 checks a second are plenty.
-const BANNER_TICK: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
@@ -281,6 +273,15 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
         }
     }
 }
+
+const BANNER_LABEL: &str = "companion-banner";
+/// The export banner's size, and its gap from the top of FL's window, in
+/// logical pixels.
+const BANNER_SIZE: (f64, f64) = (680.0, 64.0);
+const BANNER_TOP: f64 = 24.0;
+/// The banner only appears and goes (nothing animates with the window), so
+/// 10 checks a second are plenty.
+const BANNER_TICK: Duration = Duration::from_millis(100);
 
 /// Every tick: show the banner top-centre on FL from a render's start until it
 /// has said it's done (top-centre on the main monitor before FL's window is
