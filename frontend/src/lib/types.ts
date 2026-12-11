@@ -128,7 +128,16 @@ export interface CompanionWindowOut {
   version: number;
   mode: CompanionMode;
   driving: boolean;
+  /** From a render's start until a moment after it ends: the banner. */
+  export: CompanionExport | null;
   enabled: boolean;
+}
+
+/** driving: FL's windows are being driven. rendering: FL renders on its own.
+ * done / failed: shown for a moment after the render ends. */
+export interface CompanionExport {
+  project: string;
+  phase: "driving" | "rendering" | "done" | "failed";
 }
 
 export interface CompanionRunCreate {

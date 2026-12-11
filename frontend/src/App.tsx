@@ -11,6 +11,7 @@ import { PlatformsPage } from "@/pages/platforms";
 import { LibraryPage } from "@/pages/library";
 import { SettingsPage } from "@/pages/settings";
 import { CompanionPage } from "@/pages/companion";
+import { CompanionBannerPage } from "@/pages/companion-banner";
 import { PrivacyPage } from "@/pages/legal/privacy";
 import { TermsPage } from "@/pages/legal/terms";
 import { DevlogPage } from "@/pages/devlog";
@@ -71,6 +72,8 @@ function DesktopRoutes() {
         </Route>
         {/* The bubble the shell shows over FL Studio, in its own window. */}
         <Route path="/companion" element={<CompanionPage />} />
+        {/* "Exporting <project>…", then "Done!", during a render, in its own window. */}
+        <Route path="/companion/banner" element={<CompanionBannerPage />} />
       </Route>
         <Route path="*" element={<Navigate to="/upload" replace />} />
     </Routes>

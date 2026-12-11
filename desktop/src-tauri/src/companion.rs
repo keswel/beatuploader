@@ -69,6 +69,8 @@ struct State {
     version: i64,
     mode: Mode,
     driving: bool,
+    /// From a render's start until the banner has said it's done.
+    exporting: bool,
     enabled: bool,
 }
 
@@ -82,9 +84,11 @@ struct Placement {
     noactivate: bool,
 }
 
-pub fn start(app: &AppHandle, port: u16, session: String) {
-    let url = Url::parse(&format!("http://127.0.0.1:{port}/companion")).unwrap();
-    let window = match WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
+/// A hidden, borderless, transparent, always-on-top tool window (out of the
+/// taskbar and Alt+Tab) that never activates, loading `path` from the sidecar.
+fn overlay(app: &AppHandle, label: &str, port: u16, path: &str) -> Option<(WebviewWindow, HWND)> {
+    let url = Url::parse(&format!("http://127.0.0.1:{port}{path}")).unwrap();
+    let window = match WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Beatuploader")
         .decorations(false)
         .transparent(true)
@@ -98,19 +102,32 @@ pub fn start(app: &AppHandle, port: u16, session: String) {
         .build()
     {
         Ok(w) => w,
-        Err(e) => return log::error!("companion window: {e}"),
+        Err(e) => {
+            log::error!("{label} window: {e}");
+            return None;
+        }
     };
     let hwnd = match window.hwnd() {
         Ok(h) => h.0 as HWND,
-        Err(e) => return log::error!("companion hwnd: {e}"),
+        Err(e) => {
+            log::error!("{label} hwnd: {e}");
+            return None;
+        }
     };
-    // A tool window stays out of Alt+Tab.
     set_exstyle(hwnd, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, true);
+    Some((window, hwnd))
+}
+
+pub fn start(app: &AppHandle, port: u16, session: String) {
+    let Some((window, hwnd)) = overlay(app, LABEL, port, "/companion") else {
+        return;
+    };
 
     let state = Arc::new(Mutex::new(State {
         version: -1,
         mode: Mode::Collapsed,
         driving: false,
+        exporting: false,
         enabled: true,
     }));
     let _ = SIDECAR.set((port, session.clone()));
@@ -119,6 +136,14 @@ pub fn start(app: &AppHandle, port: u16, session: String) {
         let session = session.clone();
         let app = app.clone();
         std::thread::spawn(move || poll_sidecar(&app, port, &session, &state));
+    }
+    // "Exporting <project>…" while a render runs, then "Done!", so a producer
+    // whose cursor is taken over knows why. Clicks pass through it to FL.
+    if let Some((banner, banner_hwnd)) = overlay(app, BANNER_LABEL, port, "/companion/banner") {
+        let _ = banner.set_ignore_cursor_events(true);
+        let state = state.clone();
+        let bits = banner_hwnd as isize;
+        std::thread::spawn(move || follow_banner(banner, bits as HWND, &state));
     }
     let hwnd_bits = hwnd as isize;
     std::thread::spawn(move || follow_fl(window, hwnd_bits as HWND, port, &session, &state));
@@ -154,6 +179,7 @@ fn poll_sidecar(app: &AppHandle, port: u16, session: &str, state: &Mutex<State>)
                     s.version = v["version"].as_i64().unwrap_or(-1);
                     s.mode = Mode::parse(v["mode"].as_str().unwrap_or(""));
                     s.driving = v["driving"].as_bool().unwrap_or(false);
+                    s.exporting = v["export"].is_object();
                     s.enabled = v["enabled"].as_bool().unwrap_or(true);
                     crate::sync_companion_toggle(app, s.enabled);
                 }
@@ -244,6 +270,74 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
                 unsafe { SetForegroundWindow(hwnd) };
             }
             applied = Some(place);
+        }
+    }
+}
+
+const BANNER_LABEL: &str = "companion-banner";
+/// The export banner's size, and its gap from the top of FL's window, in
+/// logical pixels.
+const BANNER_SIZE: (f64, f64) = (680.0, 64.0);
+const BANNER_TOP: f64 = 24.0;
+/// The banner only appears and goes (nothing animates with the window), so
+/// 10 checks a second are plenty.
+const BANNER_TICK: Duration = Duration::from_millis(100);
+
+/// Every tick: show the banner top-centre on FL from a render's start until it
+/// has said it's done (top-centre on the main monitor before FL's window is
+/// up), hide it otherwise.
+/// It sits well above FL's export dialogs, which open centred, so it never
+/// covers what the render clicks and reads.
+fn follow_banner(banner: WebviewWindow, hwnd: HWND, state: &Mutex<State>) {
+    let class: Vec<u16> = FL_MAIN_CLASS.encode_utf16().chain(Some(0)).collect();
+    let mut shown: Option<(i32, i32, i32, i32)> = None;
+    loop {
+        std::thread::sleep(BANNER_TICK);
+        if !state.lock().unwrap().exporting {
+            if shown.take().is_some() {
+                unsafe { ShowWindow(hwnd, SW_HIDE) };
+            }
+            continue;
+        }
+        let fl = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+        let area = if !fl.is_null()
+            && unsafe { IsWindowVisible(fl) } != 0
+            && unsafe { IsIconic(fl) } == 0
+        {
+            frame(fl)
+        } else {
+            banner.primary_monitor().ok().flatten().map(|m| RECT {
+                left: m.position().x,
+                top: m.position().y,
+                right: m.position().x + m.size().width as i32,
+                bottom: m.position().y + m.size().height as i32,
+            })
+        };
+        let Some(area) = area else { continue };
+        let scale = banner.scale_factor().unwrap_or(1.0);
+        let (w, h) = (
+            (BANNER_SIZE.0 * scale).round() as i32,
+            (BANNER_SIZE.1 * scale).round() as i32,
+        );
+        let place = (
+            area.left + (area.right - area.left - w) / 2,
+            area.top + (BANNER_TOP * scale).round() as i32,
+            w,
+            h,
+        );
+        if shown != Some(place) {
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    place.0,
+                    place.1,
+                    place.2,
+                    place.3,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+            };
+            shown = Some(place);
         }
     }
 }
