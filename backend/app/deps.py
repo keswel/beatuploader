@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -35,7 +36,13 @@ async def get_local_user(db: AsyncSession) -> User:
     if user is None:
         user = User(email=LOCAL_USER_EMAIL, handle=LOCAL_USER_HANDLE)
         db.add(user)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Another request made it first (the main window and the FL
+            # companion's window load at the same moment): use that one.
+            await db.rollback()
+            return await db.scalar(select(User).order_by(User.id).limit(1))
         await db.refresh(user)
     return user
 
