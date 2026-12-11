@@ -476,8 +476,24 @@ async def test_turning_the_bubble_off_wakes_the_shell(with_prefs):
 async def test_saving_other_prefs_doesnt_wake_the_shell(with_prefs):
     client = with_prefs
     v = (await client.get("/api/companion/window")).json()["version"]
-    await client.patch("/api/prefs", json={"theme": "light"})
+    await client.patch("/api/prefs", json={"welcome_seen": True})
     assert (await client.get("/api/companion/window")).json()["version"] == v
+
+
+async def test_switching_the_theme_reaches_the_companion(with_prefs):
+    # The bubble and banner are separate windows; they follow the theme the
+    # main window saves through the long-poll they already make.
+    client = with_prefs
+    v = (await client.get("/api/companion/window")).json()["version"]
+    poll = asyncio.create_task(
+        client.get("/api/companion/window", params={"since": v, "wait": 5})
+    )
+    await asyncio.sleep(0.05)
+
+    await client.patch("/api/prefs", json={"theme": "light"})
+
+    woke = (await asyncio.wait_for(poll, 2)).json()
+    assert woke["theme"] == "light" and woke["version"] > v
 
 
 async def test_a_null_switch_is_ignored(with_prefs):

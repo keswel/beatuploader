@@ -44,6 +44,14 @@ export function setTheme(theme: Theme) {
   });
 }
 
+/** Take on a theme chosen elsewhere (the FL companion's windows follow the
+ * main window's choice), without saving it again. null follows Windows. */
+export function followTheme(theme: Theme | null) {
+  if (theme === choice) return;
+  choice = theme;
+  apply(theme ?? (media().matches ? "light" : "dark"));
+}
+
 function subscribe(onChange: () => void) {
   window.addEventListener(EVENT, onChange);
   return () => window.removeEventListener(EVENT, onChange);

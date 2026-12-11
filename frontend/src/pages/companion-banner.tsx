@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { followTheme } from "@/lib/theme";
 import { api } from "@/lib/api";
 import type { CompanionExport } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function CompanionBannerPage() {
         try {
           const next = await api.companion.window(since, 25, ctrl.signal);
           since = next.version;
+          followTheme(next.theme);
           // Kept once it ends, so the text doesn't blank while the shell
           // hides the window.
           if (next.export) setCurrent(next.export);

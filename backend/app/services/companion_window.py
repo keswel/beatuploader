@@ -31,6 +31,7 @@ class Window:
         self._changed = asyncio.Event()
 
     def out(self) -> CompanionWindowOut:
+        prefs = local_state.read_prefs()
         return CompanionWindowOut(
             version=self.version,
             mode=self.mode,
@@ -38,7 +39,8 @@ class Window:
             export=CompanionExportOut(project=self._export[0], phase=self._export[1])
             if self._export
             else None,
-            enabled=local_state.read_prefs().companion_enabled,
+            enabled=prefs.companion_enabled,
+            theme=prefs.theme,
         )
 
     def set(self, *, mode: CompanionMode | None = None, driving: bool | None = None) -> None:

@@ -112,6 +112,7 @@ async def patch_prefs(update: PrefsUpdate) -> PrefsOut:
             ) from None
     before = local_state.read_prefs()
     prefs = local_state.update_prefs(**changes)
-    if prefs.companion_enabled != before.companion_enabled:
+    # The companion's windows read these from the long-poll.
+    if (prefs.companion_enabled, prefs.theme) != (before.companion_enabled, before.theme):
         companion.notify_window()
     return prefs

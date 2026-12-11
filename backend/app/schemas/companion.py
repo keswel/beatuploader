@@ -58,6 +58,9 @@ class CompanionWindowOut(BaseModel):
     export: CompanionExportOut | None = None
     # The "Show bubble in FL Studio" pref.
     enabled: bool
+    # The theme chosen in the main window (None: follow Windows), so the
+    # companion's windows switch with it.
+    theme: Literal["light", "dark"] | None = None
 
 
 class CompanionWindowUpdate(BaseModel):
