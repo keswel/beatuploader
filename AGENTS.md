@@ -172,6 +172,13 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   `lilac-ink` for lilac text), used for focus, selection, progress, the active
   nav item and a screen's one primary button. Other colour only means state
   (done, working, error). Don't add colour for decoration.
+- **One source of truth per piece of UI.** If the app already has a piece
+  (a field, a toggle, a rule like the BPM range, a link like Reset to
+  template), reuse it; don't write a second version for another screen, e.g.
+  the FL companion's panel. When a piece lives inside one page, move it into
+  a shared component (`components/upload-fields.tsx`,
+  `components/reset-to-template.tsx`) and use it from both, without changing
+  how the original page looks or behaves.
 - **Light mode** swaps tokens and flips the `zinc`, `red`, `emerald` and
   `amber` scales under `[data-theme="light"]` in `index.css`. Use those scales
   or the theme tokens for colour; never literal `white`/`black` or other

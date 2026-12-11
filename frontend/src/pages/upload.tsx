@@ -25,6 +25,7 @@ import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { ResetToTemplate } from "@/components/reset-to-template";
+import { bpmProblem, Field, GenreInput, PlatformCheck } from "@/components/upload-fields";
 import { useConnectPlatform } from "@/components/connect-platform";
 import {
   GmailFallback,
@@ -34,7 +35,6 @@ import {
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { COMMON_GENRES } from "@/lib/genres";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -251,8 +251,9 @@ export function UploadPage() {
       });
       return;
     }
-    if (!Number.isInteger(bpm) || bpm < 20 || bpm > 400) {
-      setFlRender({ state: "failed", message: "BPM must be a whole number from 20 to 400." });
+    const badBpm = bpmProblem(bpm);
+    if (badBpm) {
+      setFlRender({ state: "failed", message: badBpm });
       return;
     }
     setFlNeedsFields(false);
@@ -709,18 +710,12 @@ export function UploadPage() {
           <div className="mt-3 flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-2.5">
               <Field label="Genre" htmlFor="up-genre">
-                <Input
+                <GenreInput
                   id="up-genre"
-                  list="bs-genres"
-                  placeholder="BeatStars default"
+                  listId="bs-genres"
                   value={meta.genre}
-                  onChange={(e) => setMeta({ ...meta, genre: e.target.value })}
+                  onChange={(genre) => setMeta({ ...meta, genre })}
                 />
-                <datalist id="bs-genres">
-                  {COMMON_GENRES.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
               </Field>
               <Field label="License" htmlFor="up-license">
                 <div className="relative">
@@ -974,25 +969,6 @@ function DismissButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-xs font-medium text-zinc-500">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
 /** One platform in the Send to group: a toggle once connected, else a Connect button. */
 function TargetToggle({
   platform,
@@ -1047,33 +1023,7 @@ function TargetToggle({
     );
   }
 
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onToggle}
-      className={cn(
-        "flex h-[34px] items-center gap-2.5 rounded-[9px] px-3 text-[13.5px] font-medium transition-[background-color,box-shadow,color] duration-200 ease-out-spring focus-ring",
-        selected ? "bg-raised text-foreground shadow-raised" : "text-zinc-500 hover:text-foreground",
-      )}
-    >
-      <span
-        className={cn(
-          "flex h-4 w-4 items-center justify-center rounded-[5px] transition-colors duration-200",
-          selected ? "bg-lilac text-on-lilac" : "ring-[1.5px] ring-inset ring-zinc-600",
-        )}
-      >
-        <Check
-          className={cn(
-            "h-3 w-3 transition-[opacity,transform] duration-200",
-            selected ? "scale-100 opacity-100" : "scale-50 opacity-0",
-          )}
-          strokeWidth={3}
-        />
-      </span>
-      {label}
-    </button>
-  );
+  return <PlatformCheck label={label} selected={selected} onToggle={onToggle} />;
 }
 
 /**
