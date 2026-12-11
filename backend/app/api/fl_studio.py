@@ -10,7 +10,9 @@ import asyncio
 import logging
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
@@ -87,6 +89,15 @@ async def pick_project() -> FlPickOut:
 
 @router.post("/renders", response_model=FlRenderOut, status_code=status.HTTP_202_ACCEPTED)
 async def start_render(body: FlRenderCreate) -> FlRenderOut:
+    return (await begin_render(body)).out()
+
+
+async def begin_render(
+    body: FlRenderCreate, on_driven: Callable[[], None] = lambda: None
+) -> _Render:
+    """Start a render (one at a time; the FL companion shares this). The
+    returned render's ``task`` finishes when it's done or failed.
+    ``on_driven`` is passed to ``fl_render.render_open_project``."""
     if any(r.status == "rendering" for r in _renders.values()):
         raise HTTPException(status.HTTP_409_CONFLICT, "A render is already running")
     install = fl_render.find_install()
@@ -114,8 +125,10 @@ async def start_render(body: FlRenderCreate) -> FlRenderOut:
     render = _Render(id=render_id, dir=root / render_id)
     (render.dir / "fl").mkdir(parents=True)
     _renders[render.id] = render
-    render.task = asyncio.create_task(_run(render, install, project, fallback_name, body))
-    return render.out()
+    render.task = asyncio.create_task(
+        _run(render, install, project, fallback_name, body, on_driven)
+    )
+    return render
 
 
 async def _run(
@@ -124,6 +137,7 @@ async def _run(
     project: Path | None,
     fallback_name: str,
     body: FlRenderCreate,
+    on_driven: Callable[[], None],
 ) -> None:
     def on_status(message: str) -> None:
         render.message = message
@@ -131,7 +145,10 @@ async def _run(
     try:
         if project is None:
             stem = await asyncio.to_thread(
-                fl_render.render_open_project, render.dir / "fl", fallback_name, on_status
+                partial(fl_render.render_open_project, on_driven=on_driven),
+                render.dir / "fl",
+                fallback_name,
+                on_status,
             )
         else:
             stem = await asyncio.to_thread(

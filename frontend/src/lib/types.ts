@@ -104,6 +104,50 @@ export interface BeatOut {
   created_at: string;
 }
 
+// FL Studio companion (desktop only) — app/schemas/companion.py
+export type CompanionMode = "collapsed" | "hover" | "expanded";
+
+/** The companion's own form, as typed (BPM text, tags comma-separated). */
+export interface CompanionForm {
+  project: string | null;
+  title: string;
+  bpm: string;
+  music_key: string;
+  tags: string;
+  targets: PlatformProvider[];
+  genre: string;
+  description: string | null;
+}
+
+export interface CompanionFormOut {
+  form: CompanionForm;
+  artwork: { name: string; size_bytes: number } | null;
+}
+
+export interface CompanionWindowOut {
+  version: number;
+  mode: CompanionMode;
+  driving: boolean;
+  enabled: boolean;
+}
+
+export interface CompanionRunCreate {
+  title: string;
+  bpm: number;
+  music_key: string;
+  tags: string[];
+  targets: PlatformProvider[];
+  genre: string | null;
+  description: string | null;
+}
+
+export interface CompanionRunOut {
+  id: string;
+  phase: "rendering" | "uploading" | "failed";
+  message: string;
+  upload_id: number | null;
+}
+
 // FL Studio render (desktop only) — app/schemas/fl_studio.py
 export type FlFileRole = "tagged" | "master" | "stems";
 
@@ -166,6 +210,9 @@ export interface Prefs {
   /** Set once the hosted waitlist took the producer's YouTube tester request. */
   youtube_access_email: string | null;
   youtube_access_requested_at: string | null;
+  /** The bubble over FL Studio (also the tray's "Show bubble in FL Studio"). */
+  companion_enabled: boolean;
+  start_with_windows: boolean;
 }
 
 export interface YouTubeAccessOut {

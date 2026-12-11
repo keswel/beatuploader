@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
 import aiofiles
@@ -110,6 +111,24 @@ async def write_limited(file: UploadFile, target: Path, role: str) -> int:
                 pass
         raise
     return written
+
+
+def store_local_file(
+    user_id: int, job_id: int, source: Path, role: str, *, move: bool = True
+) -> tuple[Path, int]:
+    """Put a file already on this PC (a render, the companion's cover) into a
+    job, under the same extension and size rules as an upload. Returns
+    (path, size)."""
+    limit, allowed = ROLE_LIMITS[role]
+    size = source.stat().st_size
+    if source.suffix.lower() not in allowed or size > limit:
+        raise ValueError(f"{source.name} can't be used as {role}")
+    target = upload_path(user_id, job_id, source.name, role=role)
+    if move:
+        shutil.move(source, target)
+    else:
+        shutil.copyfile(source, target)
+    return target, size
 
 
 def remove_upload(path: str | None) -> None:

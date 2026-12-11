@@ -33,6 +33,7 @@ import {
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { COMMON_GENRES } from "@/lib/genres";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -47,31 +48,6 @@ import type {
   PlatformProvider,
   UploadOut,
 } from "@/lib/types";
-
-// BeatStars's most common genres. Their input is autocomplete-only — typing
-// something not in their list silently fails to add a chip. Stay on the safe side.
-const COMMON_GENRES = [
-  "Hip Hop",
-  "Trap",
-  "R&B",
-  "Drill",
-  "Pop",
-  "Afrobeat",
-  "Dancehall",
-  "House",
-  "EDM",
-  "Reggaeton",
-  "Latin",
-  "Rock",
-  "Country",
-  "Lo-fi",
-  "Pluggnb",
-  "Phonk",
-  "Alternative Hip Hop",
-  "Soul",
-  "Funk",
-  "Jazz",
-];
 
 function classify(file: File): DraftRole | null {
   const name = file.name.toLowerCase();

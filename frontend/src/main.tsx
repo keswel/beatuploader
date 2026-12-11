@@ -12,6 +12,11 @@ import "@/index.css";
 
 // The website keeps its own look; only the app has light and dark modes.
 if (IS_DESKTOP) initTheme();
+// The FL companion's window is transparent around the bubble, from the first
+// paint (before its page, or the loading spinner, renders).
+if (IS_DESKTOP && window.location.pathname === "/companion") {
+  document.documentElement.classList.add("companion");
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,6 +1,15 @@
 from fastapi import APIRouter
 
-from app.api import auth, fl_studio, library, local_state, platforms, uploads, waitlist
+from app.api import (
+    auth,
+    companion,
+    fl_studio,
+    library,
+    local_state,
+    platforms,
+    uploads,
+    waitlist,
+)
 from app.config import get_settings
 
 api_router = APIRouter(prefix="/api")
@@ -16,6 +25,8 @@ if get_settings().local_mode:
     api_router.include_router(local_auth)
     # Drives FL Studio on the producer's PC, so it only makes sense on desktop.
     api_router.include_router(fl_studio.router)
+    # The bubble over FL Studio, and the shell's view of its window.
+    api_router.include_router(companion.router)
     # The Upload draft and UI prefs, kept in the data folder across restarts.
     api_router.include_router(local_state.router)
 else:

@@ -499,12 +499,16 @@ def render_open_project(
     on_status: StatusCallback = lambda _: None,
     *,
     render_timeout: float = 1800,
+    on_driven: Callable[[], None] = lambda: None,
 ) -> str:
     """Render the project open in FL Studio, as it is now (unsaved changes
     included), into the empty ``out_dir``. FL stays open and its export
     settings are the producer's own; only WAV, MP3 and Split mixer tracks are
     ticked. Returns the file stem: the project's name, or ``fallback_name``
-    for a project that was never saved."""
+    for a project that was never saved.
+
+    ``on_driven`` runs once FL's windows have been driven and FL renders on
+    its own: from then on, other windows may cover FL again."""
     if sys.platform != "win32":
         raise FlRenderError("Rendering from FL Studio works on Windows only.")
     open_project = find_open_project()
@@ -514,6 +518,7 @@ def render_open_project(
     stem = open_project.name or fallback_name
     pid = open_project.pid
     _export(pid, open_project.window, out_dir, stem, on_status)
+    on_driven()
     on_status("Rendering in FL Studio")
     _wait_for_render(out_dir, stem, lambda: pid in _fl_pids(), render_timeout)
     # Leave the producer's FL as it was: close the render window if it lingers.

@@ -1,5 +1,11 @@
 import type {
   BeatOut,
+  CompanionForm,
+  CompanionFormOut,
+  CompanionMode,
+  CompanionRunCreate,
+  CompanionRunOut,
+  CompanionWindowOut,
   DraftFileOut,
   DraftMeta,
   DraftOut,
@@ -220,6 +226,32 @@ export const api = {
     /** A finished render's file, as a File the Upload page can put in a slot. */
     file: (id: string, role: FlFileRole, name: string) =>
       fetchFile(`/fl-studio/renders/${id}/files/${role}`, name, "Couldn't load the rendered file"),
+  },
+  /** Desktop: the bubble over FL Studio (pages/companion.tsx). */
+  companion: {
+    form: () => request<CompanionFormOut>("/companion/form"),
+    putForm: (form: CompanionForm) =>
+      request<void>("/companion/form", { method: "PUT", body: JSON.stringify(form) }),
+    putArtwork: (file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return request<{ name: string; size_bytes: number }>("/companion/artwork", {
+        method: "PUT",
+        body: form,
+      });
+    },
+    deleteArtwork: () => request<void>("/companion/artwork", { method: "DELETE" }),
+    /** Answers when the window's state moves past `since`, or after `wait` s. */
+    window: (since: number, wait: number, signal?: AbortSignal) =>
+      request<CompanionWindowOut>(`/companion/window?since=${since}&wait=${wait}`, { signal }),
+    setMode: (mode: CompanionMode) =>
+      request<CompanionWindowOut>("/companion/window", {
+        method: "PUT",
+        body: JSON.stringify({ mode }),
+      }),
+    run: (body: CompanionRunCreate) =>
+      request<CompanionRunOut>("/companion/runs", { method: "POST", body: JSON.stringify(body) }),
+    getRun: (id: string) => request<CompanionRunOut>(`/companion/runs/${id}`),
   },
   /** Desktop: the Upload draft, kept in the data folder across restarts. */
   draft: {

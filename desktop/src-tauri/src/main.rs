@@ -13,6 +13,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod companion;
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -21,9 +23,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use rand::distributions::{Alphanumeric, DistString};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_updater::UpdaterExt;
@@ -89,6 +91,11 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
     }
 
     if !cfg!(debug_assertions) {
+        // For "Start with Windows" (backend/app/services/autostart.py). Not
+        // in dev builds, so they never register themselves.
+        if let Ok(exe) = std::env::current_exe() {
+            cmd.env("BEATUPLOADER_SHELL_EXE", exe);
+        }
         // Backend logs to %APPDATA%\Beatuploader\logs; no console window.
         cmd.stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)]
@@ -174,6 +181,7 @@ fn start_backend(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
+        companion::start(&app, port, session);
         if !cfg!(debug_assertions) {
             tauri::async_runtime::spawn(check_for_updates(app.clone(), false));
         }
@@ -237,11 +245,33 @@ async fn check_for_updates(app: AppHandle, user_initiated: bool) {
     }
 }
 
+/// The tray's "Show bubble in FL Studio" item, kept in step with the pref.
+struct CompanionToggle(CheckMenuItem<Wry>);
+
+/// Called by the companion's long-poll with the saved pref, which Settings
+/// can change too.
+pub(crate) fn sync_companion_toggle(app: &AppHandle, enabled: bool) {
+    if let Some(toggle) = app.try_state::<CompanionToggle>() {
+        if toggle.0.is_checked().ok() != Some(enabled) {
+            let _ = toggle.0.set_checked(enabled);
+        }
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Beatuploader", true, None::<&str>)?;
+    let bubble = CheckMenuItem::with_id(
+        app,
+        "companion",
+        "Show bubble in FL Studio",
+        true,
+        true,
+        None::<&str>,
+    )?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &update, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &bubble, &update, &quit])?;
+    app.manage(CompanionToggle(bubble));
 
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().unwrap().clone())
@@ -250,6 +280,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
+            // The menu has already flipped the check mark.
+            "companion" => {
+                if let Some(toggle) = app.try_state::<CompanionToggle>() {
+                    companion::set_enabled(toggle.0.is_checked().unwrap_or(true));
+                }
+            }
             "update" => {
                 tauri::async_runtime::spawn(check_for_updates(app.clone(), true));
             }
@@ -300,6 +336,10 @@ fn main() {
         .setup(|app| {
             log::info!("Beatuploader {} starting", app.package_info().version);
             build_tray(app.handle())?;
+            // Started with Windows: stay in the tray (the window starts hidden).
+            if !std::env::args().any(|a| a == "--hidden") {
+                show_main_window(app.handle());
+            }
             start_backend(app.handle().clone());
             Ok(())
         })
