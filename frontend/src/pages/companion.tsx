@@ -49,7 +49,10 @@ export function CompanionPage() {
     return () => ctrl.abort();
   }, []);
   const mode = win?.mode ?? "collapsed";
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
   const setMode = useCallback((next: CompanionMode) => {
+    modeNow.current = next;
     setWin((w) => (w ? { ...w, mode: next } : w));
     void api.companion.setMode(next).catch(() => {});
   }, []);
@@ -117,8 +120,11 @@ export function CompanionPage() {
             initial={{ opacity: 0, scale: 0.85 }}
             animate={{ opacity: 1, scale: 1, transition: { duration: 0.2, ease: SMOOTH } }}
             exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.12, ease: SMOOTH } }}
-            onMouseEnter={() => mode === "collapsed" && setMode("hover")}
-            onMouseLeave={() => mode === "hover" && setMode("collapsed")}
+            // Read the mode now, not when this rendered: after a click the
+            // bubble animates out with its old handlers, and leaving it then
+            // must not collapse the panel that just opened.
+            onMouseEnter={() => modeNow.current === "collapsed" && setMode("hover")}
+            onMouseLeave={() => modeNow.current === "hover" && setMode("collapsed")}
             onClick={() => setMode("expanded")}
             className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
             aria-label="Upload this beat with Beatuploader"
