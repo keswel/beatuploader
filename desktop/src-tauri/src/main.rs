@@ -14,6 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod companion;
+mod features;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -31,6 +32,13 @@ use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_updater::UpdaterExt;
 
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The FL companion (the bubble over FL Studio, its export banner and its tray
+/// item): the `companion` feature flag (see features.rs), off in releases for
+/// now. The Upload page's own "Render from FL Studio" is unaffected.
+fn companion_on() -> bool {
+    features::enabled("companion")
+}
 
 #[derive(Default)]
 struct Backend(Mutex<Option<Child>>);
@@ -89,6 +97,8 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
     if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
         cmd.env("YOUTUBE_CLIENT_SECRET", secret);
     }
+    // The page asks the sidecar which features this build has.
+    cmd.env("FEATURES", serde_json::to_string(features::all()).unwrap_or_default());
 
     if !cfg!(debug_assertions) {
         // For "Start with Windows" (backend/app/services/autostart.py). Not
@@ -181,7 +191,9 @@ fn start_backend(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
-        companion::start(&app, port, session);
+        if companion_on() {
+            companion::start(&app, port, session);
+        }
         if !cfg!(debug_assertions) {
             tauri::async_runtime::spawn(check_for_updates(app.clone(), false));
         }
@@ -270,8 +282,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &bubble, &update, &quit])?;
-    app.manage(CompanionToggle(bubble));
+    let menu = if companion_on() {
+        let menu = Menu::with_items(app, &[&open, &bubble, &update, &quit])?;
+        app.manage(CompanionToggle(bubble));
+        menu
+    } else {
+        Menu::with_items(app, &[&open, &update, &quit])?
+    };
 
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().unwrap().clone())

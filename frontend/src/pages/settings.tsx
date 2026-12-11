@@ -8,6 +8,7 @@ import { Input, fieldClass } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useFeature } from "@/lib/features";
 import type { Prefs } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,8 @@ export function SettingsPage() {
     queryFn: api.platforms.list,
   });
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
+  // The FL companion's switches, only in builds that have it.
+  const companion = useFeature("companion");
 
   return (
     <>
@@ -38,7 +41,7 @@ export function SettingsPage() {
             connectedCount={connectedCount}
             totalCount={platforms.length}
           />
-          <FlStudioSection />
+          {companion && <FlStudioSection />}
         </div>
       )}
     </>

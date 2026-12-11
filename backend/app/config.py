@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     # X-Beatuploader-Session. Stops other websites in the user's browser from
     # driving the local API (CSRF / DNS rebinding).
     local_session_token: str = ""
+    # The build's feature flags, e.g. {"companion": false}. Set by the shell
+    # (FEATURES, JSON) from desktop/features.json; see desktop features.rs.
+    # Served at GET /api/features. Empty means every feature is off.
+    features: dict[str, bool] = {}
     # Built desktop frontend (vite build --mode desktop). Served at / in local mode.
     frontend_dist_dir: str = ""
 

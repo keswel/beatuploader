@@ -151,6 +151,10 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 - Don't show controls that don't work yet. Gate them on `SHOW_UNFINISHED`
   (also `lib/target.ts`, `false` during the beta). When a feature works,
   delete its gate.
+- A working desktop feature that a build should or shouldn't have (e.g. a
+  supporter feature) gets a flag in `desktop/features.json`: the shell checks
+  `features::enabled(name)`, the page `useFeature(name)`. Flags are fixed at
+  build time; never read them from a file on the user's PC.
 - **Desktop: never keep anything that must survive a restart in
   `localStorage` or IndexedDB.** The app gets a new port, so a new empty
   storage, every launch. Use `/api/draft` or `/api/prefs` (see
