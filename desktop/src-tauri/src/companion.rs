@@ -15,7 +15,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -29,6 +29,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
+use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetMessageW, EVENT_SYSTEM_FOREGROUND, MSG, WINEVENT_OUTOFCONTEXT,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_STYLE, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION,
     WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
@@ -40,9 +44,79 @@ const LABEL: &str = "companion";
 const FL_MAIN_CLASS: &str = "TFruityLoopsMainForm";
 /// Gap between the bubble and FL's bottom-right corner, in logical pixels.
 const MARGIN: f64 = 16.0;
-/// How often the bubble follows FL and its own mode: once a frame, so the
-/// clip grows with the page's animation.
+/// How often the bubble follows FL and its own mode while something moves:
+/// once a frame, so the clip and position keep up. Otherwise it checks less
+/// often (FL sessions can be heavy, so it stays out of the way), and a mode
+/// change from the sidecar wakes it at once.
 const FRAME: Duration = Duration::from_millis(16);
+const SHOWN_PAUSE: Duration = Duration::from_millis(100);
+/// Hidden, it only needs to notice FL coming to the front, which
+/// `watch_foreground` reports at once; this is the fallback.
+const HIDDEN_PAUSE: Duration = Duration::from_millis(1000);
+/// How long after FL's window last moved it's still followed every frame.
+const MOVING: Duration = Duration::from_millis(500);
+
+static WAKE: Condvar = Condvar::new();
+static WOKEN: Mutex<bool> = Mutex::new(false);
+
+/// Wake the follow loop now (the sidecar reported a change).
+fn wake() {
+    *WOKEN.lock().unwrap() = true;
+    WAKE.notify_all();
+}
+
+/// Wake the follow loop whenever another window comes to the front, so the
+/// bubble appears as soon as FL does, however slowly it's polling. The hook's
+/// callbacks arrive on the thread that set it, through its message loop.
+fn watch_foreground() {
+    std::thread::spawn(|| unsafe {
+        unsafe extern "system" fn on_foreground(
+            _hook: HWINEVENTHOOK,
+            _event: u32,
+            _hwnd: HWND,
+            _object: i32,
+            _child: i32,
+            _thread: u32,
+            _time: u32,
+        ) {
+            wake();
+        }
+        let hook = SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            Some(on_foreground),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
+        if hook.is_null() {
+            log::warn!("companion: no foreground hook; falling back to polling");
+            return;
+        }
+        let mut msg: MSG = std::mem::zeroed();
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
+    });
+}
+
+/// How long to pause while the bubble is shown: a frame while the clip is
+/// changing or FL's window moved recently, otherwise `SHOWN_PAUSE`.
+fn shown_pace(clip_changing: bool, since_fl_moved: Duration) -> Duration {
+    if clip_changing || since_fl_moved < MOVING {
+        FRAME
+    } else {
+        SHOWN_PAUSE
+    }
+}
+
+/// Sleep for `pause`, or until `wake` is called.
+fn sleep_or_wake(pause: Duration) {
+    let mut woken = WOKEN.lock().unwrap();
+    if !*woken {
+        woken = WAKE.wait_timeout(woken, pause).unwrap().0;
+    }
+    *woken = false;
+}
 /// How long a shrinking clip waits: the page's collapse animation (a spring
 /// that settles in about 250 ms) must finish first.
 const SHRINK_DELAY: Duration = Duration::from_millis(300);
@@ -205,6 +279,8 @@ fn poll_sidecar(app: &AppHandle, port: u16, session: &str, state: &Mutex<State>)
                     s.exporting = v["export"].is_object();
                     s.enabled = v["enabled"].as_bool().unwrap_or(true);
                     crate::sync_companion_toggle(app, s.enabled);
+                    drop(s);
+                    wake();
                 }
                 Err(e) => {
                     log::warn!("companion state: {e}");
@@ -284,8 +360,16 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
     }
+    // Fast only while something moves (the clip changing, FL being dragged);
+    // a mode change from the sidecar, or another window coming to the front,
+    // wakes the loop at once.
+    watch_foreground();
+    let mut pause = HIDDEN_PAUSE;
+    let mut last_frame: Option<(i32, i32, i32, i32)> = None;
+    let mut moved_at = Instant::now();
+    let mut scale = 1.0;
     loop {
-        std::thread::sleep(FRAME);
+        sleep_or_wake(pause);
         let s = *state.lock().unwrap();
         let fg = unsafe { GetForegroundWindow() };
         let ours = !fg.is_null() && (fg == hwnd || unsafe { GetAncestor(fg, GA_ROOTOWNER) } == hwnd);
@@ -318,12 +402,22 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
             // Shown again, it starts from what the page shows then.
             clip = s.mode;
             shrinking_since = None;
+            last_frame = None;
+            pause = HIDDEN_PAUSE;
             continue;
         }
 
         let Some(frame) = frame(fl) else { continue };
-        (clip, shrinking_since) = next_clip(clip, s.mode, shrinking_since, Instant::now());
-        let scale = window.scale_factor().unwrap_or(1.0);
+        let now = Instant::now();
+        (clip, shrinking_since) = next_clip(clip, s.mode, shrinking_since, now);
+        let bounds = (frame.left, frame.top, frame.right, frame.bottom);
+        if last_frame != Some(bounds) {
+            // Asked only when FL moves: it's a round trip to the main thread.
+            scale = window.scale_factor().unwrap_or(1.0);
+            last_frame = Some(bounds);
+            moved_at = now;
+        }
+        pause = shown_pace(shrinking_since.is_some(), now.duration_since(moved_at));
         let (lw, lh) = Mode::Expanded.size();
         let (w, h) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
         let margin = (MARGIN * scale).round() as i32;
@@ -547,6 +641,26 @@ mod tests {
         // A later shrink starts its own wait.
         let later = start + SHRINK_DELAY * 2;
         assert_eq!(next_clip(clip, Mode::Collapsed, since, later), (Mode::Hover, Some(later)));
+    }
+
+    #[test]
+    fn it_follows_every_frame_only_while_something_moves() {
+        assert_eq!(shown_pace(true, Duration::from_secs(10)), FRAME);
+        assert_eq!(shown_pace(false, Duration::ZERO), FRAME);
+        assert_eq!(shown_pace(false, MOVING - T), FRAME);
+        assert_eq!(shown_pace(false, MOVING), SHOWN_PAUSE);
+    }
+
+    #[test]
+    fn a_wake_cuts_a_pause_short() {
+        wake();
+        let start = Instant::now();
+        sleep_or_wake(Duration::from_secs(5));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        // The wake is used up: the next pause runs its course.
+        let start = Instant::now();
+        sleep_or_wake(Duration::from_millis(30));
+        assert!(start.elapsed() >= Duration::from_millis(25));
     }
 
     #[test]
