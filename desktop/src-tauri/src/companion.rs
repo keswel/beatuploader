@@ -41,6 +41,9 @@ const BANNER_LABEL: &str = "companion-banner";
 /// logical pixels.
 const BANNER_SIZE: (f64, f64) = (680.0, 64.0);
 const BANNER_TOP: f64 = 24.0;
+/// The banner only appears and goes (nothing animates with the window), so
+/// 10 checks a second are plenty.
+const BANNER_TICK: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
@@ -288,7 +291,7 @@ fn follow_banner(banner: WebviewWindow, hwnd: HWND, state: &Mutex<State>) {
     let class: Vec<u16> = FL_MAIN_CLASS.encode_utf16().chain(Some(0)).collect();
     let mut shown: Option<(i32, i32, i32, i32)> = None;
     loop {
-        std::thread::sleep(TICK);
+        std::thread::sleep(BANNER_TICK);
         if !state.lock().unwrap().exporting {
             if shown.take().is_some() {
                 unsafe { ShowWindow(hwnd, SW_HIDE) };
