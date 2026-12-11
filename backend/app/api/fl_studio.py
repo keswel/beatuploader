@@ -53,6 +53,7 @@ class _Render:
 
 _renders: dict[str, _Render] = {}
 _pick_lock = asyncio.Lock()
+_start_lock = asyncio.Lock()
 
 
 def _files(package: Package) -> dict[FlFileRole, Path]:
@@ -98,6 +99,14 @@ async def begin_render(body: FlRenderCreate) -> _Render:
     While it drives FL's windows, the companion's bubble is moved aside: the
     render clicks and reads pixels in FL's dialogs, so nothing may cover them
     or take focus."""
+    # From the "already running?" check until the render is registered: the
+    # checks await (FL running?), and a second start in that gap would pass
+    # them too, then wipe the first render's folder and drive FL alongside it.
+    async with _start_lock:
+        return await _begin(body)
+
+
+async def _begin(body: FlRenderCreate) -> _Render:
     if any(r.status == "rendering" for r in _renders.values()):
         raise HTTPException(status.HTTP_409_CONFLICT, "A render is already running")
     install = fl_render.find_install()
