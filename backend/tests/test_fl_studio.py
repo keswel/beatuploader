@@ -157,3 +157,70 @@ def test_saved_settings_are_restored_exactly(monkeypatch):
 )
 def test_project_name_from_title(title, expected):
     assert fl_render.project_name_from_title(title) == expected
+
+
+def _solid(rgb: tuple[int, int, int]) -> fl_render.Patch:
+    return (rgb,) * 25
+
+
+OFF_GREY = _solid((70, 74, 78))
+LIT = {
+    "pink": _solid((235, 90, 160)),
+    "green (FL default)": _solid((120, 220, 60)),
+    "white": _solid((235, 235, 235)),
+    "dim orange": _solid((170, 110, 40)),
+}
+
+
+@pytest.mark.parametrize("lit", LIT.values(), ids=LIT.keys())
+def test_a_lit_led_is_a_change_and_more_vivid_in_any_theme(lit):
+    assert fl_render._changed(OFF_GREY, lit)
+    assert fl_render._vividness(lit) > fl_render._vividness(OFF_GREY)
+
+
+def test_a_few_noisy_pixels_are_not_a_change():
+    noisy = ((80, 80, 80),) * 3 + OFF_GREY[3:]
+    assert not fl_render._changed(OFF_GREY, noisy)
+
+
+class _FakeLed:
+    """An LED in FL's render window: a click flips it unless it misses."""
+
+    def __init__(self, on: bool, misses: bool = False) -> None:
+        self.on, self.misses, self.clicks = on, misses, 0
+
+    def install(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        def click(_x, _y):
+            self.clicks += 1
+            if not self.misses:
+                self.on = not self.on
+
+        monkeypatch.setattr(fl_render, "_frame", lambda _h: (0, 0, 433, 600))
+        monkeypatch.setattr(fl_render, "_focus", lambda _h: None)
+        monkeypatch.setattr(fl_render, "_click", click)
+        monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: LIT["green (FL default)"] if self.on else OFF_GREY)
+        monkeypatch.setattr(fl_render, "_user32", SimpleNamespace(SetCursorPos=lambda _x, _y: None), raising=False)
+        monkeypatch.setattr(fl_render.time, "sleep", lambda _s: None)
+
+
+def test_ensure_on_turns_an_off_led_on(monkeypatch):
+    led = _FakeLed(on=False)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on and led.clicks == 1
+
+
+def test_ensure_on_leaves_an_on_led_on(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on and led.clicks == 2
+
+
+def test_ensure_on_fails_when_the_click_misses(monkeypatch):
+    led = _FakeLed(on=False, misses=True)
+    led.install(monkeypatch)
+    with pytest.raises(fl_render.FlRenderError, match="MP3"):
+        fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")

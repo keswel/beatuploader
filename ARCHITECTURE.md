@@ -308,8 +308,11 @@ a producer would. Opening a project (FL closed):
    change it. Typing it is only the fallback.
 5. In "Rendering to…", MP3 and Split mixer tracks **don't** follow the saved
    settings, so they're clicked. Positions are measured on FL 2025's dialog
-   and scaled to its real size; each LED is checked by pixel colour (pink =
-   on) after the click, and the render stops if one didn't take.
+   and scaled to its real size. **LEDs are judged by colour change, never by
+   a colour**: FL themes colour them differently (green by default). Each LED
+   is sampled, clicked and sampled again with the cursor moved off it. No
+   change means the click missed and the render stops; a duller colour means
+   it was already on, so it's clicked back.
 6. Start. FL creates every output empty, fills them, then deletes the ones
    with no audio; done = master and MP3 non-empty, no empty files, no
    change for 6 s.
