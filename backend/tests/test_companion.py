@@ -5,6 +5,7 @@ FL is never driven and nothing is uploaded: the render is a fake that writes
 files, and start_job is stubbed."""
 
 import asyncio
+import time
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from app.api import companion
 from app.api import fl_studio as fl_studio_api
 from app.config import get_settings
 from app.db import get_db
+from app.deps import get_local_user
 from app.models.upload import UploadJob
 from app.services import companion_window, fl_render
 
@@ -36,6 +38,9 @@ async def local(tmp_path, monkeypatch, db_engine):
     monkeypatch.setattr(companion_window, "window", companion_window.Window())
     companion._runs.clear()
     fl_studio_api._renders.clear()
+    # Each test has its own event loop; a lock that made someone wait under
+    # an earlier one can't be used again.
+    monkeypatch.setattr(fl_studio_api, "_start_lock", asyncio.Lock())
 
     async def override_get_db():
         async with sessions() as s:
@@ -273,6 +278,29 @@ async def test_opening_a_project_keeps_the_bubble_aside_until_done(local, monkey
 
     assert seen == [True]
     assert (await client.get("/api/companion/window")).json()["driving"] is False
+
+
+async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatch):
+    # The bubble and the Upload page can both start a render. Checking that
+    # FL is running takes a moment (tasklist); two clicks in that moment
+    # must not both get through, or two renders would drive FL at once.
+    client, sessions = local
+    _fake_fl(monkeypatch)
+    _stub_jobs(monkeypatch)
+    async with sessions() as db:
+        await get_local_user(db)  # as on any install past its first request
+
+    def slow_check() -> bool:
+        time.sleep(0.2)
+        return True
+
+    monkeypatch.setattr(fl_render, "is_fl_running", slow_check)
+    first, second = await asyncio.gather(
+        client.post("/api/companion/runs", json=RUN),
+        client.post("/api/companion/runs", json=RUN),
+    )
+
+    assert sorted([first.status_code, second.status_code]) == [202, 409]
 
 
 async def test_only_one_render_at_a_time(local, monkeypatch):
