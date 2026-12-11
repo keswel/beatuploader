@@ -209,7 +209,7 @@ function jobStatus(run: CompanionRunOut | null, upload: UploadOut | undefined): 
     return { kind: "uploading", progress: upload?.progress ?? 0 };
   }
   if (upload.status === "done") return { kind: "done" };
-  return { kind: "failed", message: "The upload failed. Retry it in Beatuploader." };
+  return { kind: "failed", message: "The upload failed." };
 }
 
 function pillText(status: Status, projectLabel: string): string {
@@ -396,6 +396,24 @@ function Panel({
   const toggle = (id: PlatformProvider) =>
     set({ targets: form.targets.includes(id) ? form.targets.filter((t) => t !== id) : [...form.targets, id] });
 
+  // A failed upload is retried as it is in the main app: only the platforms
+  // that failed run again. A failed render has no upload yet, so it's run
+  // again from the start (submit).
+  const uploadFailed = status.kind === "failed" && job.upload !== undefined;
+  const retryUpload = async () => {
+    if (!job.upload) return;
+    setProblem(null);
+    setStarting(true);
+    try {
+      await api.uploads.retry(job.upload.id);
+      await qc.invalidateQueries({ queryKey: ["uploads"] });
+    } catch (err) {
+      setProblem(err instanceof ApiError ? err.detail : "Couldn't retry the upload.");
+    } finally {
+      setStarting(false);
+    }
+  };
+
   const submit = async () => {
     const bpm = Number(form.bpm);
     const tags = parseTags(form.tags);
@@ -528,9 +546,17 @@ function Panel({
       </div>
       <div className="flex flex-col gap-2 border-t border-hair px-4 py-3">
         <StatusLine status={status} problem={problem} />
-        <Button onClick={() => void submit()} disabled={busy}>
+        <Button onClick={() => void (uploadFailed ? retryUpload() : submit())} disabled={busy}>
           {busy && <Loader2 className="animate-spin" />}
-          {status.kind === "rendering" ? "Rendering…" : status.kind === "uploading" ? "Uploading…" : "Render & upload"}
+          {status.kind === "rendering"
+            ? "Rendering…"
+            : status.kind === "uploading"
+              ? "Uploading…"
+              : uploadFailed
+                ? "Retry upload"
+                : status.kind === "failed"
+                  ? "Try again"
+                  : "Render & upload"}
         </Button>
       </div>
     </PanelFrame>

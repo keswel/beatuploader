@@ -399,7 +399,10 @@ Upload page's open-project render (`fl_studio.begin_render`, shared, so still
 one at a time), then an ordinary `UploadJob` made from the packaged files on
 disk (moved; the cover copied), without passing them through the webview.
 From then on it's the normal pipeline: the page follows the job through
-`GET /uploads`, and Retry is on the main app's upload list.
+`GET /uploads`. If it fails, the panel's button becomes "Retry upload"
+(`POST /uploads/{id}/retry`, so only the failed platforms run again; also
+on the main app's upload list); a failed render has no job yet, so its
+"Try again" starts a new run.
 
 **Turning it off:** the "Show bubble in FL Studio" pref (`companion_enabled`,
 Settings and a tray checkbox). Changing it wakes the shell's long-poll, which
