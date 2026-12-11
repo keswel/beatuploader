@@ -406,8 +406,8 @@ has an `export`: from a render's start until `EXPORT_LINGER` seconds after it
 ends. It reads "Exporting <project>, this will only take a few seconds" over
 a lilac fill that moves by phase (`driving`, then `rendering` once FL renders
 on its own; FL doesn't report its progress, so the fill eases toward a stop
-and completes only when done), then "Done! <project> is exported. You can
-close it now…" (or that it failed). It sits top-centre on FL's window (the
+and completes only when done), then "Done! <project> is exported, so you
+don't need to keep it open." (or that it failed). It sits top-centre on FL's window (the
 main monitor before FL's window is up), is click-through
 (`set_ignore_cursor_events`), never activated, and well above FL's export
 dialogs, which open centred. The project is the `.flp` being opened, else the
