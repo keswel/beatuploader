@@ -60,6 +60,7 @@ export function CompanionPage() {
   }, []);
 
   const qc = useQueryClient();
+  const { refresh: refreshUser } = useAuth();
   const { data: open, dataUpdatedAt } = useQuery({
     queryKey: ["fl-studio", "open"],
     queryFn: api.flStudio.open,
@@ -81,8 +82,12 @@ export function CompanionPage() {
       setAskedAt(Date.now());
       void qc.invalidateQueries({ queryKey: ["fl-studio", "open"] });
     }
-    if (mode === "expanded") void qc.invalidateQueries({ queryKey: ["platforms"] });
-  }, [mode, qc]);
+    if (mode === "expanded") {
+      void qc.invalidateQueries({ queryKey: ["platforms"] });
+      // The description template may have changed in Settings since.
+      void refreshUser().catch(() => {});
+    }
+  }, [mode, qc, refreshUser]);
   const known = dataUpdatedAt >= askedAt;
   const project = known ? (open?.project ?? null) : null;
   const projectLabel = known ? (project ?? "Unsaved project") : "FL Studio";
@@ -325,8 +330,13 @@ function useCompanionForm(project: string | null) {
   // platforms and genre carry over. The first beat also picks every
   // connected platform, as the Upload page does.
   useEffect(() => {
-    if (!form || project === null || template === null || !platforms) return;
-    if (form.project === project) return;
+    if (!form || template === null) return;
+    // Never filled in (null, unlike an emptied ""): start from the template.
+    if (form.description === null) {
+      setForm({ ...form, description: template });
+      return;
+    }
+    if (project === null || !platforms || form.project === project) return;
     setForm({
       ...form,
       project,
@@ -347,7 +357,7 @@ function useCompanionForm(project: string | null) {
     return () => clearTimeout(timer);
   }, [form]);
 
-  return { form, setForm, failed, artwork: saved?.artwork ?? null, connected };
+  return { form, setForm, failed, artwork: saved?.artwork ?? null, connected, template };
 }
 
 // ---------------------------------------------------------------- panel
@@ -366,7 +376,7 @@ function Panel({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const { form, setForm, failed: formFailed, artwork, connected } = companion;
+  const { form, setForm, failed: formFailed, artwork, connected, template } = companion;
   const [problem, setProblem] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const busy = starting || status.kind === "rendering" || status.kind === "uploading";
@@ -536,7 +546,22 @@ function Panel({
             </datalist>
           </Field>
         )}
-        <Field label="YouTube description" htmlFor="c-desc">
+        <Field
+          label="YouTube description"
+          htmlFor="c-desc"
+          // As on the Upload page: shown once the text differs from the template.
+          action={
+            template && form.description !== template ? (
+              <button
+                type="button"
+                onClick={() => set({ description: template })}
+                className="focus-ring rounded text-[11.5px] text-zinc-500 transition-colors hover:text-foreground"
+              >
+                Reset to template
+              </button>
+            ) : null
+          }
+        >
           <textarea
             id="c-desc"
             rows={4}
@@ -696,18 +721,24 @@ function Field({
   label,
   htmlFor,
   className,
+  action,
   children,
 }: {
   label: string;
   htmlFor: string;
   className?: string;
+  /** Shown at the end of the label's line. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="text-xs font-medium text-zinc-500">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={htmlFor} className="text-xs font-medium text-zinc-500">
+          {label}
+        </label>
+        {action}
+      </div>
       {children}
     </div>
   );
