@@ -19,7 +19,7 @@ from app.api import fl_studio as fl_studio_api
 from app.config import get_settings
 from app.db import get_db
 from app.models.upload import UploadJob
-from app.services import fl_render
+from app.services import companion_window, fl_render
 
 STEM = "night ride"
 
@@ -33,7 +33,7 @@ async def local(tmp_path, monkeypatch, db_engine):
     monkeypatch.setattr(settings, "storage_dir", str(tmp_path / "storage"))
     sessions = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr(companion, "AsyncSessionLocal", sessions)
-    monkeypatch.setattr(companion, "_window", companion._Window())
+    monkeypatch.setattr(companion_window, "window", companion_window.Window())
     companion._runs.clear()
     fl_studio_api._renders.clear()
 
@@ -138,7 +138,7 @@ def _fake_fl(monkeypatch, *, fail: bool = False, seen: list | None = None):
 
     def render(out_dir, fallback_name, on_status, *, on_driven=lambda: None, **_):
         if seen is not None:
-            seen.append(companion._window.driving)
+            seen.append(companion_window.window.driving)
         if fail:
             raise fl_render.FlRenderError("FL Studio's render window didn't open.")
         (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
@@ -223,6 +223,55 @@ async def test_a_run_needs_fl_open(local, monkeypatch):
     res = await client.post("/api/companion/runs", json=RUN)
 
     assert res.status_code == 409
+    assert (await client.get("/api/companion/window")).json()["driving"] is False
+
+
+async def test_the_upload_pages_render_also_moves_the_bubble_aside(local, monkeypatch):
+    # "Render from FL Studio" on the Upload page drives FL's windows the same
+    # way, so the bubble must be out of the way for it too.
+    client, _ = local
+    seen: list = []
+    _fake_fl(monkeypatch, seen=seen)
+    app = FastAPI()
+    app.include_router(fl_studio_api.router, prefix="/api")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as fl:
+        res = await fl.post(
+            "/api/fl-studio/renders", json={"title": "Night Ride", "bpm": 140, "music_key": "A min"}
+        )
+        assert res.status_code == 202
+        render = fl_studio_api._renders[res.json()["id"]]
+        await render.task
+
+    assert seen == [True]
+    assert (await client.get("/api/companion/window")).json()["driving"] is False
+
+
+async def test_opening_a_project_keeps_the_bubble_aside_until_done(local, monkeypatch, tmp_path):
+    # FL closed: Beatuploader opens the project and drives FL from launch to
+    # the end, with no "driven" moment, so the bubble stays aside throughout.
+    client, _ = local
+    _fake_fl(monkeypatch)
+    seen: list = []
+
+    def render_project(install, project, out_dir, on_status, **_):
+        seen.append(companion_window.window.driving)
+        (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
+        (out_dir / f"{STEM}_Master.wav").write_bytes(b"master")
+        (out_dir / f"{STEM}_Drums.wav").write_bytes(b"drums")
+        return STEM
+
+    monkeypatch.setattr(fl_render, "render_project", render_project)
+    flp = tmp_path / f"{STEM}.flp"
+    flp.write_bytes(b"flp")
+    app = FastAPI()
+    app.include_router(fl_studio_api.router, prefix="/api")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as fl:
+        res = await fl.post("/api/fl-studio/renders", json={
+            "project_path": str(flp), "title": "Night Ride", "bpm": 140, "music_key": "A min",
+        })
+        await fl_studio_api._renders[res.json()["id"]].task
+
+    assert seen == [True]
     assert (await client.get("/api/companion/window")).json()["driving"] is False
 
 

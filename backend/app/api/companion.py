@@ -28,7 +28,6 @@ from app.schemas.companion import (
     CompanionArtworkOut,
     CompanionForm,
     CompanionFormOut,
-    CompanionMode,
     CompanionRunCreate,
     CompanionRunOut,
     CompanionWindowOut,
@@ -36,7 +35,7 @@ from app.schemas.companion import (
 )
 from app.schemas.fl_studio import FlRenderCreate
 from app.schemas.upload import UploadCreate
-from app.services import local_state
+from app.services import companion_window, local_state
 from app.services.fl_package import Package
 from app.services.jobs import start_job
 from app.services.storage import remove_upload, store_local_file
@@ -87,48 +86,9 @@ async def delete_artwork() -> None:
 
 # -------------------------------------------------------------- window
 
-class _Window:
-    """What the bubble's window should look like. Every change bumps
-    ``version`` and wakes the shell's long-poll."""
-
-    def __init__(self) -> None:
-        self.version = 0
-        self.mode: CompanionMode = "collapsed"
-        self.driving = False
-        self._changed = asyncio.Event()
-
-    def out(self) -> CompanionWindowOut:
-        return CompanionWindowOut(
-            version=self.version,
-            mode=self.mode,
-            driving=self.driving,
-            enabled=local_state.read_prefs().companion_enabled,
-        )
-
-    def set(self, *, mode: CompanionMode | None = None, driving: bool | None = None) -> None:
-        if mode is not None:
-            self.mode = mode
-        if driving is not None:
-            self.driving = driving
-        self.version += 1
-        self._changed.set()
-        self._changed = asyncio.Event()
-
-    async def wait(self, since: int, timeout: float) -> None:
-        if since != self.version:
-            return
-        try:
-            await asyncio.wait_for(self._changed.wait(), timeout)
-        except asyncio.TimeoutError:
-            pass
-
-
-_window = _Window()
-
-
 def notify_window() -> None:
     """Wake the shell's long-poll: something it reads (a pref) changed."""
-    _window.set()
+    companion_window.window.set()
 
 
 @router.get("/window", response_model=CompanionWindowOut)
@@ -138,15 +98,17 @@ async def get_window(
 ) -> CompanionWindowOut:
     """The window's state. With ``since`` (the version last seen) and
     ``wait``, answers as soon as it changes, or after ``wait`` seconds."""
-    await _window.wait(since, wait)
-    return _window.out()
+    window = companion_window.window
+    await window.wait(since, wait)
+    return window.out()
 
 
 @router.put("/window", response_model=CompanionWindowOut)
 async def put_window(body: CompanionWindowUpdate) -> CompanionWindowOut:
-    if body.mode != _window.mode:
-        _window.set(mode=body.mode)
-    return _window.out()
+    window = companion_window.window
+    if body.mode != window.mode:
+        window.set(mode=body.mode)
+    return window.out()
 
 
 # ---------------------------------------------------------------- runs
@@ -173,21 +135,10 @@ _runs: dict[str, _Run] = {}
 
 @router.post("/runs", response_model=CompanionRunOut, status_code=status.HTTP_202_ACCEPTED)
 async def start_run(body: CompanionRunCreate, user: CurrentUser) -> CompanionRunOut:
-    loop = asyncio.get_running_loop()
-
-    def driven() -> None:  # called from the render's thread
-        loop.call_soon_threadsafe(lambda: _window.set(driving=False))
-
-    # Out of FL's way before the render touches its windows.
-    _window.set(mode="collapsed", driving=True)
-    try:
-        render = await fl_studio.begin_render(
-            FlRenderCreate(title=body.title, bpm=body.bpm, music_key=body.music_key),
-            on_driven=driven,
-        )
-    except Exception:
-        _window.set(driving=False)
-        raise
+    # begin_render moves the bubble aside while FL is driven.
+    render = await fl_studio.begin_render(
+        FlRenderCreate(title=body.title, bpm=body.bpm, music_key=body.music_key)
+    )
     _runs.clear()
     run = _Run(id=uuid.uuid4().hex, render=render)
     _runs[run.id] = run
@@ -216,10 +167,6 @@ async def _finish(run: _Run, body: CompanionRunCreate, user_id: int) -> None:
     except Exception:
         log.exception("Companion run failed")
         run.phase, run.message = "failed", "The upload couldn't start. See the log for details."
-    finally:
-        # A render that failed before FL was driven never said so.
-        if _window.driving:
-            _window.set(driving=False)
 
 
 async def _create_job(user_id: int, package: Package, body: CompanionRunCreate) -> int:

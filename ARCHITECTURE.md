@@ -356,10 +356,13 @@ a shell thread:
   so typing works and a click back into FL (the foreground leaving the
   companion) sets the mode back to `collapsed`.
 
-**Out of FL's way while it's driven.** A run sets `driving` before the render
-touches FL's windows; `render_open_project` calls `on_driven` once FL renders
-on its own, which clears it (as does any failure). The render clicks positions
-in FL's dialog and reads pixels, so nothing may cover it or take focus then.
+**Out of FL's way while it's driven.** Every FL render, the Upload page's
+too, sets `driving` before it touches FL's windows (`fl_studio.begin_render`;
+the state is `services/companion_window.py`). `render_open_project` calls
+`on_driven` once FL renders on its own, which clears it; opening a project
+(FL closed) drives FL throughout, so it's cleared when the render ends, as it
+is on any failure. The render clicks positions in FL's dialog and reads
+pixels, so nothing may cover it or take focus then.
 
 **The form** is the bubble's own, apart from the Upload draft:
 `GET/PUT /companion/form` (as typed: `<data_dir>/companion/form.json`) and
