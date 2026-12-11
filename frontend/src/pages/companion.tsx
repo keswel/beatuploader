@@ -53,12 +53,33 @@ export function CompanionPage() {
     void api.companion.setMode(next).catch(() => {});
   }, []);
 
-  const { data: open } = useQuery({
+  const qc = useQueryClient();
+  const { data: open, dataUpdatedAt } = useQuery({
     queryKey: ["fl-studio", "open"],
     queryFn: api.flStudio.open,
     refetchInterval: mode === "collapsed" ? false : 3000,
   });
-  const project = open?.project ?? null;
+  // This window lives for the whole session, so what it last heard can be
+  // long out of date (FL opened since, a platform connected in the main
+  // window). Ask again each time the bubble is hovered or opened, and don't
+  // name a project until FL has answered since.
+  const [askedAt, setAskedAt] = useState(0);
+  const wasCollapsed = useRef(true);
+  useEffect(() => {
+    if (mode === "collapsed") {
+      wasCollapsed.current = true;
+      return;
+    }
+    if (wasCollapsed.current) {
+      wasCollapsed.current = false;
+      setAskedAt(Date.now());
+      void qc.invalidateQueries({ queryKey: ["fl-studio", "open"] });
+    }
+    if (mode === "expanded") void qc.invalidateQueries({ queryKey: ["platforms"] });
+  }, [mode, qc]);
+  const known = dataUpdatedAt >= askedAt;
+  const project = known ? (open?.project ?? null) : null;
+  const projectLabel = known ? (project ?? "Unsaved project") : "FL Studio";
 
   // Both live here, not in the panel, so collapsing it loses nothing.
   const job = useJob();
@@ -69,7 +90,7 @@ export function CompanionPage() {
     return (
       <Shell>
         <Panel
-          project={project}
+          projectLabel={projectLabel}
           companion={form}
           job={job}
           status={status}
@@ -93,7 +114,7 @@ export function CompanionPage() {
       >
         {mode === "hover" && (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{pillText(status, project)}</span>
+            <span className="truncate">{pillText(status, projectLabel)}</span>
             {status.kind === "idle" && (
               <>
                 <span className="text-zinc-500">·</span>
@@ -138,10 +159,10 @@ function jobStatus(run: CompanionRunOut | null, upload: UploadOut | undefined): 
   return { kind: "failed", message: "The upload failed. Retry it in Beatuploader." };
 }
 
-function pillText(status: Status, project: string | null): string {
+function pillText(status: Status, projectLabel: string): string {
   switch (status.kind) {
     case "idle":
-      return project ?? "Unsaved project";
+      return projectLabel;
     case "rendering":
       return "Rendering…";
     case "uploading":
@@ -277,13 +298,13 @@ function useCompanionForm(project: string | null) {
 // ---------------------------------------------------------------- panel
 
 function Panel({
-  project,
+  projectLabel,
   companion,
   job,
   status,
   onClose,
 }: {
-  project: string | null;
+  projectLabel: string;
   companion: ReturnType<typeof useCompanionForm>;
   job: ReturnType<typeof useJob>;
   status: Status;
@@ -301,14 +322,14 @@ function Panel({
 
   if (formFailed) {
     return (
-      <PanelFrame project={project} onClose={onClose} onKey={onKey}>
+      <PanelFrame projectLabel={projectLabel} onClose={onClose} onKey={onKey}>
         <p className="p-4 text-sm text-red-400">Couldn't load the form. Close this and try again.</p>
       </PanelFrame>
     );
   }
   if (!form) {
     return (
-      <PanelFrame project={project} onClose={onClose} onKey={onKey}>
+      <PanelFrame projectLabel={projectLabel} onClose={onClose} onKey={onKey}>
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
         </div>
@@ -362,7 +383,7 @@ function Panel({
   };
 
   return (
-    <PanelFrame project={project} onClose={onClose} onKey={onKey}>
+    <PanelFrame projectLabel={projectLabel} onClose={onClose} onKey={onKey}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
         <div className="flex gap-3">
           <ArtworkSlot
@@ -464,12 +485,12 @@ function Panel({
 }
 
 function PanelFrame({
-  project,
+  projectLabel,
   onClose,
   onKey,
   children,
 }: {
-  project: string | null;
+  projectLabel: string;
   onClose: () => void;
   onKey: (e: React.KeyboardEvent) => void;
   children: React.ReactNode;
@@ -483,7 +504,7 @@ function PanelFrame({
         <Logo className="h-5 w-5 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="text-[13.5px] font-semibold leading-tight">Upload from FL Studio</div>
-          <div className="truncate text-[11.5px] text-zinc-500">{project ?? "Unsaved project"}</div>
+          <div className="truncate text-[11.5px] text-zinc-500">{projectLabel}</div>
         </div>
         <button
           type="button"
