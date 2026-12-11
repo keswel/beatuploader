@@ -293,7 +293,7 @@ async def test_only_one_render_at_a_time(local, monkeypatch):
 
 async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatch):
     # The bubble and the Upload page can both start a render. Checking that
-    # FL is running takes a moment (tasklist); two clicks in that moment
+    # FL is running takes a moment (it asks Windows); two clicks in that moment
     # must not both get through, or two renders would drive FL at once.
     client, sessions = local
     _fake_fl(monkeypatch)
