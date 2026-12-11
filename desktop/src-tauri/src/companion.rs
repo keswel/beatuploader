@@ -39,7 +39,7 @@ const TICK: Duration = Duration::from_millis(100);
 const BANNER_LABEL: &str = "companion-banner";
 /// The export banner's size, and its gap from the top of FL's window, in
 /// logical pixels.
-const BANNER_SIZE: (f64, f64) = (560.0, 64.0);
+const BANNER_SIZE: (f64, f64) = (680.0, 64.0);
 const BANNER_TOP: f64 = 24.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,6 +74,8 @@ struct State {
     version: i64,
     mode: Mode,
     driving: bool,
+    /// From a render's start until the banner has said it's done.
+    exporting: bool,
     enabled: bool,
 }
 
@@ -130,6 +132,7 @@ pub fn start(app: &AppHandle, port: u16, session: String) {
         version: -1,
         mode: Mode::Collapsed,
         driving: false,
+        exporting: false,
         enabled: true,
     }));
     let _ = SIDECAR.set((port, session.clone()));
@@ -139,8 +142,8 @@ pub fn start(app: &AppHandle, port: u16, session: String) {
         let app = app.clone();
         std::thread::spawn(move || poll_sidecar(&app, port, &session, &state));
     }
-    // "Exporting <project>…" while a render drives FL, so a producer whose
-    // cursor is taken over knows why. Clicks pass through it to FL.
+    // "Exporting <project>…" while a render runs, then "Done!", so a producer
+    // whose cursor is taken over knows why. Clicks pass through it to FL.
     if let Some((banner, banner_hwnd)) = overlay(app, BANNER_LABEL, port, "/companion/banner") {
         let _ = banner.set_ignore_cursor_events(true);
         let state = state.clone();
@@ -181,6 +184,7 @@ fn poll_sidecar(app: &AppHandle, port: u16, session: &str, state: &Mutex<State>)
                     s.version = v["version"].as_i64().unwrap_or(-1);
                     s.mode = Mode::parse(v["mode"].as_str().unwrap_or(""));
                     s.driving = v["driving"].as_bool().unwrap_or(false);
+                    s.exporting = v["export"].is_object();
                     s.enabled = v["enabled"].as_bool().unwrap_or(true);
                     crate::sync_companion_toggle(app, s.enabled);
                 }
@@ -275,8 +279,9 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
     }
 }
 
-/// Every tick: show the banner top-centre on FL while a render drives it (or
-/// top-centre on the main monitor before FL's window is up), hide it otherwise.
+/// Every tick: show the banner top-centre on FL from a render's start until it
+/// has said it's done (top-centre on the main monitor before FL's window is
+/// up), hide it otherwise.
 /// It sits well above FL's export dialogs, which open centred, so it never
 /// covers what the render clicks and reads.
 fn follow_banner(banner: WebviewWindow, hwnd: HWND, state: &Mutex<State>) {
@@ -284,7 +289,7 @@ fn follow_banner(banner: WebviewWindow, hwnd: HWND, state: &Mutex<State>) {
     let mut shown: Option<(i32, i32, i32, i32)> = None;
     loop {
         std::thread::sleep(TICK);
-        if !state.lock().unwrap().driving {
+        if !state.lock().unwrap().exporting {
             if shown.take().is_some() {
                 unsafe { ShowWindow(hwnd, SW_HIDE) };
             }

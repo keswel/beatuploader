@@ -130,7 +130,7 @@ async def begin_render(body: FlRenderCreate) -> _Render:
     else:
         open_project = await asyncio.to_thread(fl_render.find_open_project)
         name = (open_project.name if open_project else None) or body.title
-    companion_window.window.start_driving(name)
+    companion_window.window.start_export(name)
     render.task = asyncio.create_task(_run(render, install, project, fallback_name, body))
     return render
 
@@ -148,7 +148,7 @@ async def _run(
     loop = asyncio.get_running_loop()
 
     def on_driven() -> None:  # called from the render's thread
-        loop.call_soon_threadsafe(lambda: companion_window.window.set(driving=False))
+        loop.call_soon_threadsafe(companion_window.window.driven)
 
     try:
         if project is None:
@@ -181,10 +181,9 @@ async def _run(
         log.exception("FL Studio render crashed")
         render.status, render.message = "failed", "The render failed. See the log for details."
     finally:
-        # Opening a project (FL closed) never reports "driven", and a render
-        # can fail before it does.
-        if companion_window.window.driving:
-            companion_window.window.set(driving=False)
+        # Also ends the driving: opening a project (FL closed) never reports
+        # "driven", and a render can fail before it does.
+        companion_window.window.finish_export(ok=render.status == "done")
 
 
 def _get(render_id: str) -> _Render:

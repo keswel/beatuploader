@@ -36,6 +36,16 @@ class CompanionFormOut(BaseModel):
     artwork: CompanionArtworkOut | None
 
 
+# driving: FL's windows are being driven. rendering: FL renders on its own.
+# done / failed: shown for a moment after the render ends.
+ExportPhase = Literal["driving", "rendering", "done", "failed"]
+
+
+class CompanionExportOut(BaseModel):
+    project: str
+    phase: ExportPhase
+
+
 class CompanionWindowOut(BaseModel):
     # Bumped on every change; the shell long-polls with the last one it saw.
     version: int
@@ -43,9 +53,9 @@ class CompanionWindowOut(BaseModel):
     # True while a render drives FL's windows: the bubble must be out of the
     # way and must not take focus.
     driving: bool
-    # While driving: the project being exported, for the shell's banner
-    # ("Exporting <project>…") so a producer knows why their cursor moves.
-    driving_project: str | None = None
+    # From a render's start until a moment after it ends: the export banner
+    # ("Exporting <project>…"), so a producer knows why their cursor moves.
+    export: CompanionExportOut | None = None
     # The "Show bubble in FL Studio" pref.
     enabled: bool
 

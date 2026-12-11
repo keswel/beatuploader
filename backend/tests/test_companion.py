@@ -152,7 +152,7 @@ def _fake_fl(
         if seen is not None:
             seen.append(companion_window.window.driving)
         if banner is not None:
-            banner.append(companion_window.window.out().driving_project)
+            banner.append(_export())
         if fail:
             raise fl_render.FlRenderError("FL Studio's render window didn't open.")
         (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
@@ -289,9 +289,14 @@ async def test_opening_a_project_keeps_the_bubble_aside_until_done(local, monkey
     assert (await client.get("/api/companion/window")).json()["driving"] is False
 
 
+def _export() -> dict | None:
+    export = companion_window.window.out().export
+    return export.model_dump() if export else None
+
+
 @pytest.mark.parametrize(("open_name", "shown"), [(STEM, STEM), (None, "Night Ride")])
 async def test_the_export_banner_names_the_project_being_driven(local, monkeypatch, open_name, shown):
-    # The shell shows "Exporting <project>…" while FL is driven, so a
+    # The shell shows "Exporting <project>…" while a render runs, so a
     # producer whose cursor is taken over knows why. A never-saved project
     # goes by the title typed for it.
     client, _ = local
@@ -302,9 +307,62 @@ async def test_the_export_banner_names_the_project_being_driven(local, monkeypat
     res = await client.post("/api/companion/runs", json=RUN)
     await _wait_for_run(client, res.json()["id"])
 
-    assert banner == [shown]
+    assert banner == [{"project": shown, "phase": "driving"}]
     after = (await client.get("/api/companion/window")).json()
-    assert after["driving"] is False and after["driving_project"] is None
+    assert after["driving"] is False
+    # It stays up a moment to say it's done.
+    assert after["export"] == {"project": shown, "phase": "done"}
+
+
+async def test_a_failed_export_says_so(local, monkeypatch):
+    client, _ = local
+    _fake_fl(monkeypatch, fail=True)
+
+    res = await client.post("/api/companion/runs", json=RUN)
+    await _wait_for_run(client, res.json()["id"])
+
+    assert (await client.get("/api/companion/window")).json()["export"] == {
+        "project": STEM, "phase": "failed",
+    }
+
+
+async def test_the_banner_goes_once_it_has_said_done(local, monkeypatch):
+    client, _ = local
+    monkeypatch.setattr(companion_window, "EXPORT_LINGER", 0.05)
+    _fake_fl(monkeypatch)
+    _stub_jobs(monkeypatch)
+    res = await client.post("/api/companion/runs", json=RUN)
+    await _wait_for_run(client, res.json()["id"])
+    v = (await client.get("/api/companion/window")).json()["version"]
+
+    # The long-poll wakes when it goes, so the shell hides it.
+    gone = (await client.get("/api/companion/window", params={"since": v, "wait": 2})).json()
+
+    assert gone["export"] is None
+
+
+async def test_export_phases_through_a_render():
+    window = companion_window.Window()
+
+    window.start_export("night ride")
+    assert window.driving and window.out().export.phase == "driving"
+    window.driven()
+    assert not window.driving and window.out().export.phase == "rendering"
+    window.finish_export(ok=True)
+    assert window.out().export.phase == "done"
+
+
+async def test_a_new_export_isnt_cleared_by_the_last_ones_timer(monkeypatch):
+    monkeypatch.setattr(companion_window, "EXPORT_LINGER", 0.05)
+    window = companion_window.Window()
+    window.start_export("first")
+    window.finish_export(ok=True)
+
+    window.start_export("second")
+    await asyncio.sleep(0.15)
+
+    assert window.out().export.project == "second"
+    assert window.out().export.phase == "driving"
 
 
 async def test_the_export_banner_names_a_project_being_opened(local, monkeypatch, tmp_path):
@@ -313,7 +371,7 @@ async def test_the_export_banner_names_a_project_being_opened(local, monkeypatch
     banner: list = []
 
     def render_project(install, project, out_dir, on_status, **_):
-        banner.append(companion_window.window.out().driving_project)
+        banner.append(_export())
         (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
         (out_dir / f"{STEM}_Master.wav").write_bytes(b"master")
         (out_dir / f"{STEM}_Drums.wav").write_bytes(b"drums")
@@ -330,7 +388,7 @@ async def test_the_export_banner_names_a_project_being_opened(local, monkeypatch
         })
         await fl_studio_api._renders[res.json()["id"]].task
 
-    assert banner == ["tape hiss"]
+    assert banner == [{"project": "tape hiss", "phase": "driving"}]
 
 
 async def test_only_one_render_at_a_time(local, monkeypatch):
