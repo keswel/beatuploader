@@ -117,6 +117,7 @@ fn sleep_or_wake(pause: Duration) {
     }
     *woken = false;
 }
+
 /// How long a shrinking clip waits: the page's collapse animation (a spring
 /// that settles in about 250 ms) must finish first.
 const SHRINK_DELAY: Duration = Duration::from_millis(300);
