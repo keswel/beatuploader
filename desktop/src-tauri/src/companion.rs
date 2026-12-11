@@ -29,7 +29,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
+use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows_sys::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCPAINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetMessageW, EVENT_SYSTEM_FOREGROUND, MSG, WINEVENT_OUTOFCONTEXT,
 };
@@ -327,6 +330,24 @@ fn clip_rect(w: i32, h: i32, clip: Mode, scale: f64) -> (i32, i32, i32, i32, i32
     (w - cw, h - ch, w, h, corner)
 }
 
+/// The bubble window's frame messages: activation changes are passed on
+/// with `lParam = -1`, which tells Windows not to repaint the frame for them,
+/// and frame painting itself is skipped (the window has no visible frame).
+unsafe extern "system" fn no_frame_paint(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match msg {
+        WM_NCACTIVATE => DefSubclassProc(hwnd, msg, wparam, -1),
+        WM_NCPAINT => 0,
+        _ => DefSubclassProc(hwnd, msg, wparam, lparam),
+    }
+}
+
 /// `style` with every frame and caption style replaced by `WS_POPUP`.
 fn popup_style(style: u32) -> u32 {
     (style & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_POPUP
@@ -360,6 +381,16 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
+    }
+    // Even as a popup, activating it (clicking the panel) had Windows paint a
+    // title bar into it, which then showed through the page's transparent
+    // edges until the next full redraw. Hook its messages so the frame is
+    // never painted. Subclassing has to happen on the window's own thread.
+    let bits = hwnd as isize;
+    if let Err(e) = window.run_on_main_thread(move || unsafe {
+        SetWindowSubclass(bits as HWND, Some(no_frame_paint), 1, 0);
+    }) {
+        log::warn!("companion: couldn't hook frame painting: {e}");
     }
     // Fast only while something moves (the clip changing, FL being dragged);
     // a mode change from the sidecar, or another window coming to the front,
