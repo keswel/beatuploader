@@ -57,6 +57,11 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
   existing helpers before writing new ones.
 - Prefer the simplest thing that works. Don't add an abstraction, dependency
   or config option for a hypothetical future need.
+- **Never hardcode what one machine looked like.** Anything the user can
+  change (theme, language, install location, display scale, app version) must
+  be detected, or judged relative to the user's own state, not assumed. For
+  example, FL's LEDs are checked by whether their colour changed, never by
+  being pink.
 - Comments explain *why*, not *what*. Delete comments your change made
   untrue.
 - Add or update tests for backend logic you change, especially connectors,

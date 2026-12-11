@@ -371,19 +371,38 @@ def _frame(hwnd: int) -> tuple[int, int, int, int]:
     return rect.left, rect.top, rect.right, rect.bottom
 
 
-def _is_lit(x: int, y: int) -> bool:
-    """FL's option LEDs are pink when on and grey when off."""
+Patch = tuple[tuple[int, int, int], ...]
+
+
+def _patch(x: int, y: int) -> Patch:
+    """The screen's colours in a small grid around an LED, as (r, g, b)."""
     hdc = _user32.GetDC(0)
     try:
+        pixels = []
         for dy in range(-4, 5, 2):
             for dx in range(-4, 5, 2):
                 c = _gdi32.GetPixel(hdc, x + dx, y + dy)
-                r, g = c & 0xFF, (c >> 8) & 0xFF
-                if r > 170 and r - g > 40:
-                    return True
-        return False
+                pixels.append((c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF))
+        return tuple(pixels)
     finally:
         _user32.ReleaseDC(0, hdc)
+
+
+# FL themes colour their LEDs differently (green by default, anything in a
+# custom theme), so the LED's colour can't say on or off. A click that took
+# changes it, and in every theme the lit LED is the brighter, more saturated
+# of the two.
+_CHANGE_THRESHOLD = 24
+
+
+def _changed(a: Patch, b: Patch) -> bool:
+    diff = sum(abs(p - q) for pa, pb in zip(a, b) for p, q in zip(pa, pb))
+    return diff / len(a) > _CHANGE_THRESHOLD
+
+
+def _vividness(patch: Patch) -> float:
+    # Brightness (the top channel) plus saturation (top minus bottom channel).
+    return sum(2 * max(px) - min(px) for px in patch) / len(patch)
 
 
 def _dpi_aware() -> None:
@@ -413,18 +432,37 @@ def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, 
 
 
 def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
+    """Click the LED, then judge by how its colour changed: no change means
+    the click missed; a duller colour means it was already on, so click it
+    back. Unlike checking for one colour, this works with any FL theme."""
     frame = _frame(dialog)
     x, y = _at(frame, point)
-    if _is_lit(x, y):
+    # Read colours with the cursor off the LED, so a hover highlight isn't
+    # taken for a change. The middle of the title bar is safe to rest on.
+    rest = ((frame[0] + frame[2]) // 2, frame[1] + 8)
+    failed = FlRenderError(
+        f"Couldn't turn on \"{label}\" in FL Studio's render window. "
+        "This FL version's layout may differ."
+    )
+
+    def toggle() -> Patch:
+        _focus(dialog)
+        _click(x, y)
+        _user32.SetCursorPos(*rest)
+        time.sleep(0.6)
+        return _patch(x, y)
+
+    _user32.SetCursorPos(*rest)
+    time.sleep(0.2)
+    before = _patch(x, y)
+    after = toggle()
+    if not _changed(before, after):
+        raise failed
+    if _vividness(after) > _vividness(before):
         return
-    _focus(dialog)
-    _click(x, y)
-    time.sleep(0.6)
-    if not _is_lit(x, y):
-        raise FlRenderError(
-            f"Couldn't turn on \"{label}\" in FL Studio's render window. "
-            "This FL version's layout may differ."
-        )
+    # It was on and that click turned it off: turn it back on.
+    if _changed(before, toggle()):
+        raise failed
 
 
 def _wait_for_render(
