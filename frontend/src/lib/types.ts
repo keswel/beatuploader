@@ -131,6 +131,8 @@ export interface CompanionWindowOut {
   /** From a render's start until a moment after it ends: the banner. */
   export: CompanionExport | null;
   enabled: boolean;
+  /** The main window's theme choice (null: follow Windows). */
+  theme: "light" | "dark" | null;
 }
 
 /** driving: FL's windows are being driven. rendering: FL renders on its own.

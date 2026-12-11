@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
+import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { COMMON_GENRES } from "@/lib/genres";
@@ -39,6 +40,7 @@ export function CompanionPage() {
         try {
           const next = await api.companion.window(since, 25, ctrl.signal);
           since = next.version;
+          followTheme(next.theme);
           setWin(next);
         } catch {
           if (ctrl.signal.aborted) return;
