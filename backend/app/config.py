@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     # X-Beatuploader-Session. Stops other websites in the user's browser from
     # driving the local API (CSRF / DNS rebinding).
     local_session_token: str = ""
+    # The FL companion (the bubble over FL Studio) is in this build. Set by the
+    # shell, which only includes it when built with BEATUPLOADER_COMPANION;
+    # off in releases until supporter activation exists.
+    companion_available: bool = False
     # Built desktop frontend (vite build --mode desktop). Served at / in local mode.
     frontend_dist_dir: str = ""
 

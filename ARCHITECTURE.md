@@ -340,6 +340,17 @@ A bubble pinned to FL Studio's bottom-right corner that renders the open
 project and uploads it. `desktop/src-tauri/src/companion.rs` (the window),
 `api/companion.py` (local mode only), `pages/companion.tsx`.
 
+**Off in releases for now.** It's meant to become a supporter feature, so
+the shell includes it only when built with `BEATUPLOADER_COMPANION` set
+(`const COMPANION`, via `option_env!`; the release workflow doesn't set it).
+Without it there's no bubble or banner window and no tray item; the shell
+passes `COMPANION_AVAILABLE=true` to the sidecar only when it's in, and
+`GET /fl-studio` reports it as `companion`, so Settings shows the bubble's
+switches only then. The companion API stays mounted either way (nothing
+calls it). The Upload page's own "Render from FL Studio" is unaffected. For
+a dev build with it: `BEATUPLOADER_COMPANION=1` in the environment of
+`cargo run` / `tauri dev` (cargo rebuilds when it changes).
+
 **The window.** A second Tauri window: borderless, transparent, always on
 top, out of the taskbar and Alt+Tab. It loads `/companion` from the sidecar,
 so, like the main window, it gets **no Tauri IPC**. The shell learns what it

@@ -18,6 +18,8 @@ export function SettingsPage() {
     queryFn: api.platforms.list,
   });
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
+  // The FL companion's switches, only in builds that have it.
+  const { data: flStudio } = useQuery({ queryKey: ["fl-studio"], queryFn: api.flStudio.get });
 
   return (
     <>
@@ -38,7 +40,7 @@ export function SettingsPage() {
             connectedCount={connectedCount}
             totalCount={platforms.length}
           />
-          <FlStudioSection />
+          {flStudio?.companion && <FlStudioSection />}
         </div>
       )}
     </>

@@ -32,6 +32,12 @@ use tauri_plugin_updater::UpdaterExt;
 
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The FL companion (the bubble over FL Studio, its export banner and its tray
+/// item) is in builds made with `BEATUPLOADER_COMPANION` set. Releases leave
+/// it out until supporter activation exists. The Upload page's own "Render
+/// from FL Studio" is unaffected.
+const COMPANION: bool = option_env!("BEATUPLOADER_COMPANION").is_some();
+
 #[derive(Default)]
 struct Backend(Mutex<Option<Child>>);
 
@@ -88,6 +94,9 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
     }
     if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
         cmd.env("YOUTUBE_CLIENT_SECRET", secret);
+    }
+    if COMPANION {
+        cmd.env("COMPANION_AVAILABLE", "true");
     }
 
     if !cfg!(debug_assertions) {
@@ -181,7 +190,9 @@ fn start_backend(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
-        companion::start(&app, port, session);
+        if COMPANION {
+            companion::start(&app, port, session);
+        }
         if !cfg!(debug_assertions) {
             tauri::async_runtime::spawn(check_for_updates(app.clone(), false));
         }
@@ -270,8 +281,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &bubble, &update, &quit])?;
-    app.manage(CompanionToggle(bubble));
+    let menu = if COMPANION {
+        let menu = Menu::with_items(app, &[&open, &bubble, &update, &quit])?;
+        app.manage(CompanionToggle(bubble));
+        menu
+    } else {
+        Menu::with_items(app, &[&open, &update, &quit])?
+    };
 
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().unwrap().clone())
