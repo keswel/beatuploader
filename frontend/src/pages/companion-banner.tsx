@@ -66,10 +66,12 @@ export function CompanionBannerPage() {
 
   const project = current?.project ?? "your beat";
   // Once exported, FL isn't needed any more: the files are in Beatuploader
-  // (and a bubble run uploads them on its own), so say the project can go.
+  // (and a bubble run uploads them on its own). Say it's optional to keep it
+  // open, not an instruction to close it, and without calling it a
+  // "project" (producers say beat, song...).
   const text =
     phase === "done"
-      ? `Done! ${project} is exported. You can close it now, Beatuploader takes it from here.`
+      ? `Done! ${project} is exported, so you don't need to keep it open.`
       : phase === "failed"
         ? `Couldn't export ${project}. Open Beatuploader to see why.`
         : `Exporting ${project}, this will only take a few seconds`;
