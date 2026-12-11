@@ -385,7 +385,12 @@ the session secret, like the health check): `mode` (`collapsed` logo,
   SWP_NOACTIVATE)` (Tauri's `show()` would take focus from FL) and is
   `WS_EX_NOACTIVATE` except while expanded. Opening the panel takes focus,
   so typing works and a click back into FL (the foreground leaving the
-  companion) sets the mode back to `collapsed`.
+  companion) sets the mode back to `collapsed`;
+- **never paints a frame**: it's a plain `WS_POPUP`, and its messages are
+  subclassed (`no_frame_paint`) so `WM_NCACTIVATE` goes on with
+  `lParam = -1` and `WM_NCPAINT` is skipped. Otherwise activating it (a
+  click on the panel) has Windows paint a title bar into it, which shows
+  through the page's transparent edges.
 
 **Out of FL's way while it's driven.** Every FL render, the Upload page's
 too, sets `driving` before it touches FL's windows (`fl_studio.begin_render`;
