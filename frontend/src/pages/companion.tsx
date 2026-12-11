@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
+import { ResetToTemplate } from "@/components/reset-to-template";
 import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -549,17 +550,12 @@ function Panel({
         <Field
           label="YouTube description"
           htmlFor="c-desc"
-          // As on the Upload page: shown once the text differs from the template.
           action={
-            template && form.description !== template ? (
-              <button
-                type="button"
-                onClick={() => set({ description: template })}
-                className="focus-ring rounded text-[11.5px] text-zinc-500 transition-colors hover:text-foreground"
-              >
-                Reset to template
-              </button>
-            ) : null
+            <ResetToTemplate
+              template={template}
+              value={form.description}
+              onReset={(description) => set({ description })}
+            />
           }
         >
           <textarea
