@@ -396,22 +396,6 @@ async def test_the_export_banner_names_a_project_being_opened(local, monkeypatch
     assert banner == [{"project": "tape hiss", "phase": "driving"}]
 
 
-@pytest.mark.parametrize("available", [False, True])
-async def test_fl_studio_says_whether_the_companion_is_in_this_build(monkeypatch, available):
-    # Off in releases until supporter activation exists; the shell turns it on.
-    monkeypatch.setattr(get_settings(), "companion_available", available)
-    monkeypatch.setattr(fl_render, "find_install", lambda: None)
-    app = FastAPI()
-    app.include_router(fl_studio_api.router, prefix="/api")
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as fl:
-        assert (await fl.get("/api/fl-studio")).json()["companion"] is available
-
-
-def test_the_companion_is_off_unless_the_shell_says_so():
-    from app.config import Settings
-
-    assert Settings().companion_available is False
-
 
 async def test_only_one_render_at_a_time(local, monkeypatch):
     client, _ = local

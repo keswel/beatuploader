@@ -163,8 +163,6 @@ export type FlFileRole = "tagged" | "master" | "stems";
 export interface FlStudioOut {
   installed: boolean;
   name: string | null;
-  /** The FL companion is in this build (off in releases for now). */
-  companion: boolean;
 }
 
 export interface FlOpenOut {

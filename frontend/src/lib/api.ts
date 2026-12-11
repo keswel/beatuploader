@@ -227,6 +227,8 @@ export const api = {
     file: (id: string, role: FlFileRole, name: string) =>
       fetchFile(`/fl-studio/renders/${id}/files/${role}`, name, "Couldn't load the rendered file"),
   },
+  /** Desktop: the build's feature flags (lib/features.ts). */
+  features: () => request<Record<string, boolean>>("/features"),
   /** Desktop: the bubble over FL Studio (pages/companion.tsx). */
   companion: {
     form: () => request<CompanionFormOut>("/companion/form"),

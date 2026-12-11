@@ -17,7 +17,6 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import FileResponse
 
-from app.config import get_settings
 from app.schemas.fl_studio import (
     FlFileRole,
     FlOpenOut,
@@ -68,11 +67,7 @@ def _renders_root() -> Path:
 @router.get("", response_model=FlStudioOut)
 async def get_fl_studio() -> FlStudioOut:
     install = fl_render.find_install()
-    return FlStudioOut(
-        installed=install is not None,
-        name=install.name if install else None,
-        companion=get_settings().companion_available,
-    )
+    return FlStudioOut(installed=install is not None, name=install.name if install else None)
 
 
 @router.get("/open", response_model=FlOpenOut)

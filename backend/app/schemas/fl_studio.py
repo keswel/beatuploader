@@ -8,8 +8,6 @@ FlFileRole = Literal["tagged", "master", "stems"]
 class FlStudioOut(BaseModel):
     installed: bool
     name: str | None = None  # e.g. "FL Studio 2025"
-    # The FL companion is in this build (Settings shows its switches).
-    companion: bool = False
 
 
 class FlOpenOut(BaseModel):

@@ -119,6 +119,20 @@ in `desktop.spec`, is a GPL build run as a separate process) and makes the
 YouTube video. The installer is NSIS, per-user, no admin, about 53 MiB
 (ffmpeg is about 27 MiB of that).
 
+**Feature flags.** `desktop/features.json` (committed) says which features a
+build has, e.g. `{"companion": false}`. The shell reads it **at compile time**
+(`src/features.rs`, `include_str!`), so a feature can't be turned on by
+editing a file on the user's PC; releases use it as committed.
+`BEATUPLOADER_FEATURES` at build time overrides it for one build
+(`companion` on, `-companion` off, comma-separated; cargo rebuilds when it
+changes). The shell gates its own parts with `features::enabled(name)` and
+passes the result to the sidecar as `FEATURES` (JSON); the sidecar serves it
+at `GET /api/features` (local mode only), and the page reads it with
+`useFeature(name)` (`lib/features.ts`), off until loaded. A supporter build
+would be the same code with a feature on; it would also need its own updater
+feed, or updating from the public `latest.json` would replace it with the
+public build.
+
 **Auto-update and releases.** `tauri-plugin-updater` checks
 `https://github.com/keswel/beatuploader/releases/latest/download/latest.json`
 on launch and from tray → "Check for updates". Pushing a `v*` tag runs
@@ -340,16 +354,13 @@ A bubble pinned to FL Studio's bottom-right corner that renders the open
 project and uploads it. `desktop/src-tauri/src/companion.rs` (the window),
 `api/companion.py` (local mode only), `pages/companion.tsx`.
 
-**Off in releases for now.** It's meant to become a supporter feature, so
-the shell includes it only when built with `BEATUPLOADER_COMPANION` set
-(`const COMPANION`, via `option_env!`; the release workflow doesn't set it).
-Without it there's no bubble or banner window and no tray item; the shell
-passes `COMPANION_AVAILABLE=true` to the sidecar only when it's in, and
-`GET /fl-studio` reports it as `companion`, so Settings shows the bubble's
-switches only then. The companion API stays mounted either way (nothing
-calls it). The Upload page's own "Render from FL Studio" is unaffected. For
-a dev build with it: `BEATUPLOADER_COMPANION=1` in the environment of
-`cargo run` / `tauri dev` (cargo rebuilds when it changes).
+**Off in releases for now.** It's meant to become a supporter feature: the
+`companion` feature flag (see Feature flags), `false` in `features.json`.
+Without it there's no bubble or banner window and no tray item, and Settings
+hides the bubble's switches (`useFeature("companion")`). The companion API
+stays mounted either way (nothing calls it). The Upload page's own "Render
+from FL Studio" is unaffected. For a dev build with it:
+`BEATUPLOADER_FEATURES=companion`.
 
 **The window.** A second Tauri window: borderless, transparent, always on
 top, out of the taskbar and Alt+Tab. It loads `/companion` from the sidecar,
