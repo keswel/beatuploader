@@ -72,7 +72,7 @@ function DesktopRoutes() {
         </Route>
         {/* The bubble the shell shows over FL Studio, in its own window. */}
         <Route path="/companion" element={<CompanionPage />} />
-        {/* "Exporting <project>…" while a render drives FL, in its own window. */}
+        {/* "Exporting <project>…", then "Done!", during a render, in its own window. */}
         <Route path="/companion/banner" element={<CompanionBannerPage />} />
       </Route>
         <Route path="*" element={<Navigate to="/upload" replace />} />
