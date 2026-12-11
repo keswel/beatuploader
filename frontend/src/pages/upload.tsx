@@ -24,6 +24,7 @@ import { BarPopover, PageBar, useDismiss } from "@/components/page-bar";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { UploadQueue } from "@/components/upload-queue";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
+import { ResetToTemplate } from "@/components/reset-to-template";
 import { useConnectPlatform } from "@/components/connect-platform";
 import {
   GmailFallback,
@@ -761,15 +762,11 @@ export function UploadPage() {
                 <label htmlFor="up-desc" className="text-xs font-medium text-zinc-500">
                   YouTube description
                 </label>
-                {template && meta.description !== template && (
-                  <button
-                    type="button"
-                    onClick={() => setMeta({ ...meta, description: template })}
-                    className="focus-ring rounded text-[11.5px] text-zinc-500 transition-colors hover:text-foreground"
-                  >
-                    Reset to template
-                  </button>
-                )}
+                <ResetToTemplate
+                  template={template}
+                  value={meta.description}
+                  onReset={(description) => setMeta({ ...meta, description })}
+                />
               </div>
               <textarea
                 id="up-desc"
