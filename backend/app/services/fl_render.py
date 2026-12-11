@@ -73,15 +73,31 @@ def find_install(program_files: Path | None = None) -> FlInstall | None:
     return best[1] if best else None
 
 
+def _pids(image: str) -> list[int]:
+    """Processes running ``image`` (e.g. "FL64.exe"), from Windows' process
+    list. Asked often (the Upload page and the FL companion poll whether FL
+    is open), so it reads the list directly: running ``tasklist`` for it took
+    ~300 ms and a new process each time; this takes a few ms."""
+    if sys.platform != "win32":
+        return []
+    snapshot = _kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, -1, ctypes.c_void_p(-1).value):
+        return []
+    entry = _PROCESSENTRY32W(dwSize=ctypes.sizeof(_PROCESSENTRY32W))
+    found: list[int] = []
+    try:
+        more = _kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            if entry.szExeFile.lower() == image.lower():
+                found.append(entry.th32ProcessID)
+            more = _kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        _kernel32.CloseHandle(snapshot)
+    return found
+
+
 def _fl_pids() -> list[int]:
-    out = subprocess.run(
-        ["tasklist", "/FI", "IMAGENAME eq FL64.exe", "/FO", "CSV", "/NH"],
-        capture_output=True,
-        text=True,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    ).stdout
-    # '"FL64.exe","1234","Console","1","812,000 K"'
-    return [int(m.group(1)) for m in re.finditer(r'^"FL64\.exe","(\d+)"', out, re.MULTILINE)]
+    return _pids("FL64.exe")
 
 
 def is_fl_running() -> bool:
@@ -199,6 +215,26 @@ if sys.platform == "win32":
         ]
 
     _user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
+
+    class _PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", ctypes.c_wchar * 260),
+        ]
+
+    _kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    _kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
     class _KEYBDINPUT(ctypes.Structure):
         _fields_ = [
