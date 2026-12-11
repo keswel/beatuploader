@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ImageIcon, Loader2, X } from "lucide-react";
+import { ImageIcon, Loader2, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { AuthedImage } from "@/components/authed-image";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,10 @@ import { Input, fieldClass } from "@/components/ui/input";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { ResetToTemplate } from "@/components/reset-to-template";
+import { bpmProblem, Field, GenreInput, PlatformCheck } from "@/components/upload-fields";
 import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { COMMON_GENRES } from "@/lib/genres";
 import { cn, ICON_STROKE } from "@/lib/utils";
 import type {
   CompanionForm,
@@ -430,20 +430,18 @@ function Panel({
   const submit = async () => {
     const bpm = Number(form.bpm);
     const tags = parseTags(form.tags);
-    const missing =
-      !form.title.trim()
-        ? "Add a title."
-        : !Number.isInteger(bpm) || bpm < 20 || bpm > 400
-          ? "BPM must be a whole number from 20 to 400."
-          : !form.music_key.trim()
-            ? "Add the key."
-            : targets.length === 0
-              ? connected.length
-                ? "Pick a platform."
-                : "Connect a platform in Beatuploader first."
-              : beatstars && tags.length === 0
-                ? "BeatStars needs at least one tag."
-                : null;
+    const missing = !form.title.trim()
+      ? "Add a title."
+      : (bpmProblem(bpm) ??
+        (!form.music_key.trim()
+          ? "Add the key."
+          : targets.length === 0
+            ? connected.length
+              ? "Pick a platform."
+              : "Connect a platform in Beatuploader first."
+            : beatstars && tags.length === 0
+              ? "BeatStars needs at least one tag."
+              : null));
     setProblem(missing);
     if (missing) return;
     setStarting(true);
@@ -501,50 +499,30 @@ function Panel({
           <TagInput id="c-tags" value={form.tags} onChange={(tags) => set({ tags })} placeholder="trap, dark, 808" />
         </Field>
         <Field label="Send to" htmlFor="c-targets">
-          <div id="c-targets" className="flex flex-wrap gap-1 rounded-[11px] bg-sunken p-1 shadow-pressed">
+          <div id="c-targets" className="flex flex-wrap gap-1 rounded-xl bg-sunken p-1 shadow-pressed">
             {connected.length === 0 && (
               <span className="px-2 py-1.5 text-[12.5px] text-zinc-500">
                 Connect a platform in Beatuploader first.
               </span>
             )}
             {connected.map((id) => (
-              <button
+              <PlatformCheck
                 key={id}
-                type="button"
-                aria-pressed={targets.includes(id)}
-                onClick={() => toggle(id)}
-                className={cn(
-                  "flex h-8 items-center gap-2 rounded-[9px] px-2.5 text-[13px] font-medium transition-colors focus-ring",
-                  targets.includes(id) ? "bg-raised text-foreground shadow-raised" : "text-zinc-500 hover:text-foreground",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex h-4 w-4 items-center justify-center rounded-[5px]",
-                    targets.includes(id) ? "bg-lilac text-on-lilac" : "ring-[1.5px] ring-inset ring-zinc-600",
-                  )}
-                >
-                  {targets.includes(id) && <Check className="h-3 w-3" strokeWidth={3} />}
-                </span>
-                {PROVIDER_LABEL[id]}
-              </button>
+                label={PROVIDER_LABEL[id] ?? id}
+                selected={targets.includes(id)}
+                onToggle={() => toggle(id)}
+              />
             ))}
           </div>
         </Field>
         {beatstars && (
           <Field label="BeatStars genre" htmlFor="c-genre">
-            <Input
+            <GenreInput
               id="c-genre"
-              list="c-genres"
-              placeholder="BeatStars default"
+              listId="c-genres"
               value={form.genre}
-              onChange={(e) => set({ genre: e.target.value })}
+              onChange={(genre) => set({ genre })}
             />
-            <datalist id="c-genres">
-              {COMMON_GENRES.map((g) => (
-                <option key={g} value={g} />
-              ))}
-            </datalist>
           </Field>
         )}
         <Field
@@ -709,33 +687,6 @@ function ArtworkSlot({
           e.target.value = "";
         }}
       />
-    </div>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  className,
-  action,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  className?: string;
-  /** Shown at the end of the label's line. */
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn("space-y-1.5", className)}>
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={htmlFor} className="text-xs font-medium text-zinc-500">
-          {label}
-        </label>
-        {action}
-      </div>
-      {children}
     </div>
   );
 }
