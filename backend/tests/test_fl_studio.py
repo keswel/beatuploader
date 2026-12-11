@@ -159,6 +159,16 @@ def test_project_name_from_title(title, expected):
     assert fl_render.project_name_from_title(title) == expected
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows process list")
+def test_pids_finds_running_processes_by_image_name():
+    import os
+
+    image = Path(sys.executable).name
+    assert os.getpid() in fl_render._pids(image)
+    assert os.getpid() in fl_render._pids(image.upper())  # Windows names ignore case
+    assert fl_render._pids("no-such-program-here.exe") == []
+
+
 def _solid(rgb: tuple[int, int, int]) -> fl_render.Patch:
     return (rgb,) * 25
 
