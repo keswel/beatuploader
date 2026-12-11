@@ -123,7 +123,9 @@ export function CompanionPage() {
             className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
             aria-label="Upload this beat with Beatuploader"
           >
-            <PillLabel open={mode === "hover"} status={status} projectLabel={projectLabel} />
+            {/* Opens once FL has named the project, so the text doesn't change
+                mid-slide (a fraction of a second after the hover). */}
+            <PillLabel open={mode === "hover" && known} status={status} projectLabel={projectLabel} />
             <Badge status={status} />
           </motion.button>
         )}
@@ -156,9 +158,11 @@ function PillLabel({
         width: { ...SPRING, delay: open ? 0.03 : 0 },
         opacity: { duration: open ? 0.2 : 0.1, ease: SMOOTH, delay: open ? 0.08 : 0 },
       }}
-      className="block max-w-[236px] overflow-hidden whitespace-nowrap"
+      // The label keeps its full width while the pill grows over it, so it's
+      // revealed, not re-cut ("titl…") on every frame.
+      className="flex max-w-[236px] justify-end overflow-hidden whitespace-nowrap"
     >
-      <span className="flex min-w-0 items-center gap-1.5 pl-3 pr-2.5">
+      <span className="flex w-max max-w-[236px] shrink-0 items-center gap-1.5 pl-3 pr-2.5">
         <span className="truncate">{pillText(status, projectLabel)}</span>
         {status.kind === "idle" && (
           <>

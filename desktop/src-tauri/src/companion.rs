@@ -29,6 +29,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GWL_STYLE, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+};
 
 const LABEL: &str = "companion";
 /// FL Studio's main window class. The backend's render finds FL by its
@@ -220,6 +224,11 @@ fn clip_rect(w: i32, h: i32, clip: Mode, scale: f64) -> (i32, i32, i32, i32, i32
     (w - cw, h - ch, w, h, corner)
 }
 
+/// `style` with every frame and caption style replaced by `WS_POPUP`.
+fn popup_style(style: u32) -> u32 {
+    (style & !(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_POPUP
+}
+
 /// Every tick: show the window pinned to FL while FL or the window itself is
 /// in front, hide it otherwise.
 ///
@@ -233,6 +242,22 @@ fn follow_fl(window: WebviewWindow, hwnd: HWND, port: u16, session: &str, state:
     let mut was_ours = false;
     let mut clip = Mode::Collapsed;
     let mut shrinking_since: Option<Instant> = None;
+    // A plain popup, without the caption styles an undecorated Tauri window
+    // keeps: a window with a region gets its frame painted by Windows itself
+    // when it's activated (opening the panel), which showed a title bar.
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (popup_style(style)) as isize);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
     loop {
         std::thread::sleep(FRAME);
         let s = *state.lock().unwrap();
@@ -428,6 +453,16 @@ mod tests {
         // A later shrink starts its own wait.
         let later = start + SHRINK_DELAY * 2;
         assert_eq!(next_clip(clip, Mode::Collapsed, since, later), (Mode::Hover, Some(later)));
+    }
+
+    #[test]
+    fn the_bubble_window_has_no_frame_to_paint() {
+        // An undecorated Tauri window keeps its caption and frame styles.
+        let undecorated = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | 0x1000_0000;
+        let style = popup_style(undecorated);
+        assert_eq!(style & (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX), 0);
+        assert_eq!(style & WS_POPUP, WS_POPUP);
+        assert_eq!(style & 0x1000_0000, 0x1000_0000); // WS_VISIBLE and others kept
     }
 
     #[test]
