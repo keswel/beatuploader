@@ -43,6 +43,9 @@ class CompanionWindowOut(BaseModel):
     # True while a render drives FL's windows: the bubble must be out of the
     # way and must not take focus.
     driving: bool
+    # While driving: the project being exported, for the shell's banner
+    # ("Exporting <project>…") so a producer knows why their cursor moves.
+    driving_project: str | None = None
     # The "Show bubble in FL Studio" pref.
     enabled: bool
 

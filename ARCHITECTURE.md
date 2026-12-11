@@ -367,6 +367,15 @@ the state is `services/companion_window.py`). `render_open_project` calls
 is on any failure. The render clicks positions in FL's dialog and reads
 pixels, so nothing may cover it or take focus then.
 
+**The export banner.** So a producer whose cursor is taken over knows why,
+the shell shows a second window (`/companion/banner`) while `driving`:
+"Exporting <project>, this will only take a few seconds", top-centre on FL's
+window (on the main monitor before FL's window is up). It's click-through
+(`set_ignore_cursor_events`), never activated, and well above FL's export
+dialogs, which open centred. `driving_project` in the window state names the
+project: the `.flp` being opened, else the one open in FL, else the title
+typed for a never-saved project.
+
 **The form** is the bubble's own, apart from the Upload draft:
 `GET/PUT /companion/form` (as typed: `<data_dir>/companion/form.json`) and
 `PUT/GET/DELETE /companion/artwork` (one cover, kept for the next beat). It

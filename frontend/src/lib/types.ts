@@ -128,6 +128,8 @@ export interface CompanionWindowOut {
   version: number;
   mode: CompanionMode;
   driving: boolean;
+  /** While driving: the project being exported, for the banner. */
+  driving_project: string | null;
   enabled: boolean;
 }
 

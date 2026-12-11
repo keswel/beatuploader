@@ -130,15 +130,29 @@ RUN = {
 }
 
 
-def _fake_fl(monkeypatch, *, fail: bool = False, seen: list | None = None):
-    """FL installed and open; the 'render' writes FL's files and reports in."""
+def _fake_fl(
+    monkeypatch,
+    *,
+    fail: bool = False,
+    seen: list | None = None,
+    banner: list | None = None,
+    open_name: str | None = STEM,
+):
+    """FL installed and open on ``open_name`` (None: never saved); the
+    'render' writes FL's files and reports what the window state said."""
     monkeypatch.setattr(fl_render, "find_install", lambda: fl_render.FlInstall(
         exe=None, name="FL Studio 2025", registry_key="x"))  # type: ignore[arg-type]
     monkeypatch.setattr(fl_render, "is_fl_running", lambda: True)
+    monkeypatch.setattr(
+        fl_render, "find_open_project",
+        lambda: fl_render.OpenProject(pid=1, window=1, name=open_name),
+    )
 
     def render(out_dir, fallback_name, on_status, *, on_driven=lambda: None, **_):
         if seen is not None:
             seen.append(companion_window.window.driving)
+        if banner is not None:
+            banner.append(companion_window.window.out().driving_project)
         if fail:
             raise fl_render.FlRenderError("FL Studio's render window didn't open.")
         (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
@@ -273,6 +287,50 @@ async def test_opening_a_project_keeps_the_bubble_aside_until_done(local, monkey
 
     assert seen == [True]
     assert (await client.get("/api/companion/window")).json()["driving"] is False
+
+
+@pytest.mark.parametrize(("open_name", "shown"), [(STEM, STEM), (None, "Night Ride")])
+async def test_the_export_banner_names_the_project_being_driven(local, monkeypatch, open_name, shown):
+    # The shell shows "Exporting <project>…" while FL is driven, so a
+    # producer whose cursor is taken over knows why. A never-saved project
+    # goes by the title typed for it.
+    client, _ = local
+    banner: list = []
+    _fake_fl(monkeypatch, banner=banner, open_name=open_name)
+    _stub_jobs(monkeypatch)
+
+    res = await client.post("/api/companion/runs", json=RUN)
+    await _wait_for_run(client, res.json()["id"])
+
+    assert banner == [shown]
+    after = (await client.get("/api/companion/window")).json()
+    assert after["driving"] is False and after["driving_project"] is None
+
+
+async def test_the_export_banner_names_a_project_being_opened(local, monkeypatch, tmp_path):
+    client, _ = local
+    _fake_fl(monkeypatch)
+    banner: list = []
+
+    def render_project(install, project, out_dir, on_status, **_):
+        banner.append(companion_window.window.out().driving_project)
+        (out_dir / f"{STEM}.mp3").write_bytes(b"mp3")
+        (out_dir / f"{STEM}_Master.wav").write_bytes(b"master")
+        (out_dir / f"{STEM}_Drums.wav").write_bytes(b"drums")
+        return STEM
+
+    monkeypatch.setattr(fl_render, "render_project", render_project)
+    flp = tmp_path / "tape hiss.flp"
+    flp.write_bytes(b"flp")
+    app = FastAPI()
+    app.include_router(fl_studio_api.router, prefix="/api")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as fl:
+        res = await fl.post("/api/fl-studio/renders", json={
+            "project_path": str(flp), "title": "Night Ride", "bpm": 140, "music_key": "A min",
+        })
+        await fl_studio_api._renders[res.json()["id"]].task
+
+    assert banner == ["tape hiss"]
 
 
 async def test_only_one_render_at_a_time(local, monkeypatch):

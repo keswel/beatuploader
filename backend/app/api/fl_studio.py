@@ -125,7 +125,12 @@ async def begin_render(body: FlRenderCreate) -> _Render:
     render = _Render(id=render_id, dir=root / render_id)
     (render.dir / "fl").mkdir(parents=True)
     _renders[render.id] = render
-    companion_window.window.set(mode="collapsed", driving=True)
+    if project is not None:
+        name = project.stem
+    else:
+        open_project = await asyncio.to_thread(fl_render.find_open_project)
+        name = (open_project.name if open_project else None) or body.title
+    companion_window.window.start_driving(name)
     render.task = asyncio.create_task(_run(render, install, project, fallback_name, body))
     return render
 
