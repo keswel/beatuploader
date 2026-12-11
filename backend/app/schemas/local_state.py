@@ -46,9 +46,15 @@ class PrefsOut(BaseModel):
     # took the request; not writable through PATCH /prefs.
     youtube_access_email: str | None = None
     youtube_access_requested_at: datetime | None = None
+    # The bubble over FL Studio (tray menu and Settings).
+    companion_enabled: bool = True
+    # Start in the tray when Windows starts (services/autostart.py).
+    start_with_windows: bool = False
 
 
 class PrefsUpdate(BaseModel):
     theme: Literal["light", "dark"] | None = None
     dev_notice_dismissed: bool | None = None
     welcome_seen: bool | None = None
+    companion_enabled: bool | None = None
+    start_with_windows: bool | None = None

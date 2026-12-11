@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Loader2, Plug } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Input, fieldClass } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import type { Prefs } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function SettingsPage() {
@@ -37,6 +38,7 @@ export function SettingsPage() {
             connectedCount={connectedCount}
             totalCount={platforms.length}
           />
+          <FlStudioSection />
         </div>
       )}
     </>
@@ -255,5 +257,99 @@ function IntegrationsSection({
         </Button>
       </div>
     </Section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The bubble over FL Studio, and starting with Windows so it's there. */
+function FlStudioSection() {
+  const qc = useQueryClient();
+  const { data: prefs, isLoading, isError } = useQuery({
+    queryKey: ["prefs"],
+    queryFn: api.prefs.get,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (change: Partial<Prefs>) => api.prefs.update(change),
+    onSuccess: (next) => {
+      setError(null);
+      qc.setQueryData(["prefs"], next);
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.detail : "Couldn't save"),
+  });
+
+  return (
+    <Section
+      title="FL Studio"
+      description="A Beatuploader bubble in FL Studio's corner renders and uploads the beat you have open."
+    >
+      {isLoading ? (
+        <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />
+      ) : isError || !prefs ? (
+        <div className="text-xs text-red-400">Couldn't load these settings.</div>
+      ) : (
+        <div className="space-y-3">
+          <Switch
+            label="Show the bubble in FL Studio"
+            hint="Appears while FL Studio is in front. Also in the tray menu."
+            checked={prefs.companion_enabled}
+            disabled={save.isPending}
+            onChange={(on) => save.mutate({ companion_enabled: on })}
+          />
+          <Switch
+            label="Start with Windows"
+            hint="Starts quietly in the tray, so the bubble is there when you open FL Studio."
+            checked={prefs.start_with_windows}
+            disabled={save.isPending}
+            onChange={(on) => save.mutate({ start_with_windows: on })}
+          />
+          {error && <div className="text-xs text-red-400">{error}</div>}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Switch({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-4 rounded-xl bg-sunken px-4 py-3 text-left shadow-pressed focus-ring disabled:opacity-60"
+    >
+      <span>
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-zinc-500">{hint}</span>
+      </span>
+      <span
+        className={cn(
+          "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
+          checked ? "bg-lilac" : "bg-zinc-700",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-raised shadow-raised transition-[left] duration-200",
+            checked ? "left-[18px]" : "left-0.5",
+          )}
+        />
+      </span>
+    </button>
   );
 }

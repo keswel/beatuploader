@@ -7,6 +7,8 @@ app's data folder:
 
     <data_dir>/draft/meta.json        the Upload form's fields
     <data_dir>/draft/<role>/<name>    one file per slot, under its own name
+    <data_dir>/companion/form.json    the FL companion's form
+    <data_dir>/companion/artwork/<name>  its cover art
     <data_dir>/prefs.json             theme, dismissed notices
 
 Writes go to a temporary file first and are then renamed into place, so a
@@ -71,7 +73,10 @@ def write_meta(meta: dict) -> None:
 
 def draft_file(role: str) -> Path | None:
     """The file in a slot, if there is one."""
-    folder = draft_dir() / role
+    return _slot_file(draft_dir() / role)
+
+
+def _slot_file(folder: Path) -> Path | None:
     if not folder.is_dir():
         return None
     files = [p for p in folder.iterdir() if p.is_file() and not p.name.endswith(".partial")]
@@ -83,13 +88,17 @@ def draft_files() -> list[tuple[str, Path]]:
 
 
 async def save_draft_file(role: str, file: UploadFile) -> Path:
-    """Put ``file`` in a slot, replacing whatever was there.
+    """Put ``file`` in a slot, replacing whatever was there."""
+    return await _save_slot(draft_dir() / role, role, file)
+
+
+async def _save_slot(folder: Path, role: str, file: UploadFile) -> Path:
+    """Put ``file`` in ``folder`` as its only file.
 
     The new file is written beside the old one and only then swapped in, so
     the slot is never empty if the copy fails part-way.
     """
     validate_upload(file, role)
-    folder = draft_dir() / role
     folder.mkdir(parents=True, exist_ok=True)
     name = safe_filename(file.filename or "upload.bin")
     partial = folder / f"{name}.partial"
@@ -108,6 +117,33 @@ def remove_draft_file(role: str) -> None:
 
 def clear_draft() -> None:
     shutil.rmtree(draft_dir(), ignore_errors=True)
+
+
+# -------------------------------------------------------------- companion
+# The FL companion's form and cover, kept apart from the Upload draft.
+
+def _companion_dir() -> Path:
+    return _data_dir() / "companion"
+
+
+def read_companion_form() -> dict | None:
+    return _read_json(_companion_dir() / "form.json")
+
+
+def write_companion_form(form: dict) -> None:
+    _write_json(_companion_dir() / "form.json", form)
+
+
+def companion_artwork() -> Path | None:
+    return _slot_file(_companion_dir() / "artwork")
+
+
+async def save_companion_artwork(file: UploadFile) -> Path:
+    return await _save_slot(_companion_dir() / "artwork", "artwork", file)
+
+
+def remove_companion_artwork() -> None:
+    shutil.rmtree(_companion_dir() / "artwork", ignore_errors=True)
 
 
 # ------------------------------------------------------------------ prefs

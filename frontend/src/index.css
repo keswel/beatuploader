@@ -196,6 +196,14 @@ body {
     color 300ms var(--ease-out-spring);
 }
 
+/* The FL companion's window is transparent around the bubble (main.tsx sets
+   the class before the first paint). */
+html.companion,
+html.companion body {
+  background-color: transparent;
+  overflow: hidden;
+}
+
 h1,
 h2,
 h3 {

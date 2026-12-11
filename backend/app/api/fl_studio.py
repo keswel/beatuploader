@@ -11,6 +11,7 @@ import logging
 import shutil
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
@@ -25,7 +26,7 @@ from app.schemas.fl_studio import (
     FlRenderOut,
     FlStudioOut,
 )
-from app.services import fl_render
+from app.services import companion_window, fl_render
 from app.services.fl_package import Package, PackageError, package_render, safe_name
 from app.services.storage import storage_root
 
@@ -87,6 +88,16 @@ async def pick_project() -> FlPickOut:
 
 @router.post("/renders", response_model=FlRenderOut, status_code=status.HTTP_202_ACCEPTED)
 async def start_render(body: FlRenderCreate) -> FlRenderOut:
+    return (await begin_render(body)).out()
+
+
+async def begin_render(body: FlRenderCreate) -> _Render:
+    """Start a render (one at a time; the FL companion shares this). The
+    returned render's ``task`` finishes when it's done or failed.
+
+    While it drives FL's windows, the companion's bubble is moved aside: the
+    render clicks and reads pixels in FL's dialogs, so nothing may cover them
+    or take focus."""
     if any(r.status == "rendering" for r in _renders.values()):
         raise HTTPException(status.HTTP_409_CONFLICT, "A render is already running")
     install = fl_render.find_install()
@@ -114,8 +125,9 @@ async def start_render(body: FlRenderCreate) -> FlRenderOut:
     render = _Render(id=render_id, dir=root / render_id)
     (render.dir / "fl").mkdir(parents=True)
     _renders[render.id] = render
+    companion_window.window.set(mode="collapsed", driving=True)
     render.task = asyncio.create_task(_run(render, install, project, fallback_name, body))
-    return render.out()
+    return render
 
 
 async def _run(
@@ -128,10 +140,18 @@ async def _run(
     def on_status(message: str) -> None:
         render.message = message
 
+    loop = asyncio.get_running_loop()
+
+    def on_driven() -> None:  # called from the render's thread
+        loop.call_soon_threadsafe(lambda: companion_window.window.set(driving=False))
+
     try:
         if project is None:
             stem = await asyncio.to_thread(
-                fl_render.render_open_project, render.dir / "fl", fallback_name, on_status
+                partial(fl_render.render_open_project, on_driven=on_driven),
+                render.dir / "fl",
+                fallback_name,
+                on_status,
             )
         else:
             stem = await asyncio.to_thread(
@@ -155,6 +175,11 @@ async def _run(
     except Exception:
         log.exception("FL Studio render crashed")
         render.status, render.message = "failed", "The render failed. See the log for details."
+    finally:
+        # Opening a project (FL closed) never reports "driven", and a render
+        # can fail before it does.
+        if companion_window.window.driving:
+            companion_window.window.set(driving=False)
 
 
 def _get(render_id: str) -> _Render:

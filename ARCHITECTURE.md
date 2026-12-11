@@ -49,8 +49,15 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
    YouTube OAuth client, which is compiled into the shell from
    `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` via `option_env!`.
 3. Show the bundled splash until `GET /health` answers, then navigate to
-   `http://127.0.0.1:<port>/upload`.
+   `http://127.0.0.1:<port>/upload` and start the FL companion's window
+   (`src/companion.rs`, see FL Studio companion below).
 4. Closing the window hides it to the tray; tray → Quit exits.
+
+Launched with `--hidden` (the "Start with Windows" entry), the main window
+stays hidden and the app starts in the tray. The sidecar writes that entry
+(`services/autostart.py`, `HKCU\…\Run`) when the pref changes; the shell
+passes its path as `BEATUPLOADER_SHELL_EXE` in release builds only, so a dev
+build never registers itself.
 
 In debug builds the shell runs `python -m app.desktop` from the repo venv.
 
@@ -327,6 +334,58 @@ Packaging (the producer's convention): MP3 and the `_Master.wav` mix become
 `<name> [<bpm>bpm, <key>]`; stems keep FL's names; a copy of the WAV and the
 stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 
+## FL Studio companion (desktop)
+
+A bubble pinned to FL Studio's bottom-right corner that renders the open
+project and uploads it. `desktop/src-tauri/src/companion.rs` (the window),
+`api/companion.py` (local mode only), `pages/companion.tsx`.
+
+**The window.** A second Tauri window: borderless, transparent, always on
+top, out of the taskbar and Alt+Tab. It loads `/companion` from the sidecar,
+so, like the main window, it gets **no Tauri IPC**. The shell learns what it
+should look like by long-polling `GET /api/companion/window` (raw HTTP with
+the session secret, like the health check): `mode` (`collapsed` logo,
+`hover` logo with the project name, `expanded` panel), `driving` and
+`enabled`. The page sets the mode with `PUT /companion/window`. Every 100 ms
+a shell thread:
+- shows the window only while `enabled`, not `driving`, FL's main window
+  (class `TFruityLoopsMainForm`) is visible and not minimised, and the
+  foreground window belongs to FL's process **or** to the companion (its own
+  popups count, via the root owner);
+- sizes it for the mode and pins it 16 px in from FL's bottom-right corner;
+- **never activates it**: it's shown and moved with `SetWindowPos(…
+  SWP_NOACTIVATE)` (Tauri's `show()` would take focus from FL) and is
+  `WS_EX_NOACTIVATE` except while expanded. Opening the panel takes focus,
+  so typing works and a click back into FL (the foreground leaving the
+  companion) sets the mode back to `collapsed`.
+
+**Out of FL's way while it's driven.** Every FL render, the Upload page's
+too, sets `driving` before it touches FL's windows (`fl_studio.begin_render`;
+the state is `services/companion_window.py`). `render_open_project` calls
+`on_driven` once FL renders on its own, which clears it; opening a project
+(FL closed) drives FL throughout, so it's cleared when the render ends, as it
+is on any failure. The render clicks positions in FL's dialog and reads
+pixels, so nothing may cover it or take focus then.
+
+**The form** is the bubble's own, apart from the Upload draft:
+`GET/PUT /companion/form` (as typed: `<data_dir>/companion/form.json`) and
+`PUT/GET/DELETE /companion/artwork` (one cover, kept for the next beat). It
+remembers which `project` the per-beat fields were typed for; when FL has
+another project open, the page resets title (to the project's name), BPM,
+key and description (to the Settings template) and keeps tags, platforms and
+genre.
+
+**A run** (`POST /companion/runs`, then `GET /companion/runs/{id}`) is the
+Upload page's open-project render (`fl_studio.begin_render`, shared, so still
+one at a time), then an ordinary `UploadJob` made from the packaged files on
+disk (moved; the cover copied), without passing them through the webview.
+From then on it's the normal pipeline: the page follows the job through
+`GET /uploads`, and Retry is on the main app's upload list.
+
+**Turning it off:** the "Show bubble in FL Studio" pref (`companion_enabled`,
+Settings and a tray checkbox). Changing it wakes the shell's long-poll, which
+also keeps the tray's check mark in step.
+
 ## Frontend
 
 - **Two builds.** `lib/target.ts::IS_DESKTOP`; website and desktop routes are
@@ -406,7 +465,9 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
   `Host` other than `127.0.0.1:<port>` / `localhost:<port>` (DNS rebinding).
 - Every `/api/*` request needs `X-Beatuploader-Session`, compared in constant
   time. OAuth callbacks are exempt; their signed `state` is the credential.
-- The served UI has **no Tauri IPC**; only the bundled splash does.
+- The served UI has **no Tauri IPC**; only the bundled splash does. That
+  includes the FL companion's window: the shell reads its state from the
+  sidecar instead of taking commands from the page.
 
 **Both modes:**
 - Platform tokens are Fernet-encrypted at rest; the key is used as-is, never
@@ -496,8 +557,10 @@ Roughly by impact.
 - **FL Studio render:** it reuses the project's own Mode and Tail, and the
   open-project path the producer's own bit depth and resampling; dialog positions are measured on FL 2025 (other versions
   may need re-measuring); FL's own window titles are matched in English.
-  A one-click "upload current beat" (FL already open, video, upload) is the
-  next step.
+  The companion finds FL's main window by its class name, seen on FL 2025
+  only.
+- **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
+  remove the startup entry it may have left.
 - **Hosted only:** Redis-backed rate limiter before multiple workers; object
   storage instead of local disk; HttpOnly cookies if user HTML ever ships;
   billing (`User.plan` isn't enforced).

@@ -1,0 +1,70 @@
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+from app.models.platform import PlatformProvider
+
+# collapsed: the logo; hover: the logo with the project name; expanded: the
+# panel. The shell sizes the window to match.
+CompanionMode = Literal["collapsed", "hover", "expanded"]
+
+
+class CompanionForm(BaseModel):
+    """The FL companion's own form, kept apart from the Upload page's draft.
+    Saved as typed (BPM is still text, tags the comma-separated string)."""
+
+    # The FL project the per-beat fields (title, BPM, key, description) were
+    # typed for. The page resets those when FL has another project open.
+    project: str | None = Field(default=None, max_length=255)
+    title: str = Field(default="", max_length=200)
+    bpm: str = Field(default="", max_length=8)
+    music_key: str = Field(default="", max_length=16)
+    tags: str = Field(default="", max_length=2000)
+    targets: list[PlatformProvider] = Field(default_factory=list, max_length=10)
+    genre: str = Field(default="", max_length=64)
+    # None until the page fills in the Settings template; "" is an emptied field.
+    description: str | None = Field(default=None, max_length=5000)
+
+
+class CompanionArtworkOut(BaseModel):
+    name: str
+    size_bytes: int
+
+
+class CompanionFormOut(BaseModel):
+    form: CompanionForm
+    artwork: CompanionArtworkOut | None
+
+
+class CompanionWindowOut(BaseModel):
+    # Bumped on every change; the shell long-polls with the last one it saw.
+    version: int
+    mode: CompanionMode
+    # True while a render drives FL's windows: the bubble must be out of the
+    # way and must not take focus.
+    driving: bool
+    # The "Show bubble in FL Studio" pref.
+    enabled: bool
+
+
+class CompanionWindowUpdate(BaseModel):
+    mode: CompanionMode
+
+
+class CompanionRunCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    bpm: int = Field(ge=20, le=400)
+    music_key: str = Field(min_length=1, max_length=16)
+    tags: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=100)
+    targets: list[PlatformProvider] = Field(min_length=1, max_length=10)
+    genre: str | None = Field(default=None, max_length=64)
+    description: str | None = Field(default=None, max_length=5000)
+
+
+class CompanionRunOut(BaseModel):
+    id: str
+    # rendering: FL is exporting. uploading: the upload job exists (follow it
+    # through GET /uploads/{upload_id}). failed: before the upload started.
+    phase: Literal["rendering", "uploading", "failed"]
+    message: str
+    upload_id: int | None = None

@@ -20,7 +20,8 @@ from app.schemas.local_state import (
     PrefsOut,
     PrefsUpdate,
 )
-from app.services import local_state
+from app.api import companion
+from app.services import autostart, local_state
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["local-state"])
@@ -93,4 +94,24 @@ async def get_prefs() -> PrefsOut:
 
 @router.patch("/prefs", response_model=PrefsOut)
 async def patch_prefs(update: PrefsUpdate) -> PrefsOut:
-    return local_state.update_prefs(**update.model_dump(exclude_unset=True))
+    changes = update.model_dump(exclude_unset=True)
+    for name in ("companion_enabled", "start_with_windows"):
+        if changes.get(name, False) is None:
+            del changes[name]  # these are on/off; null isn't a third state
+    if "start_with_windows" in changes:
+        try:
+            autostart.set_enabled(changes["start_with_windows"])
+        except autostart.AutostartUnavailable:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "Starting with Windows works in the installed app only"
+            ) from None
+        except OSError:
+            log.exception("Couldn't change the startup entry")
+            raise HTTPException(
+                status.HTTP_500_INTERNAL_SERVER_ERROR, "Couldn't change the startup setting"
+            ) from None
+    before = local_state.read_prefs()
+    prefs = local_state.update_prefs(**changes)
+    if prefs.companion_enabled != before.companion_enabled:
+        companion.notify_window()
+    return prefs

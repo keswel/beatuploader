@@ -104,6 +104,8 @@ async def test_prefs_merge_and_persist(local):
         "welcome_seen": False,
         "youtube_access_email": None,
         "youtube_access_requested_at": None,
+        "companion_enabled": True,
+        "start_with_windows": False,
     }
     assert (await client.get("/api/prefs")).json() == defaults
 
