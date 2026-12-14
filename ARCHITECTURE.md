@@ -186,9 +186,12 @@ URIs must change together. Tests: `cd backend && python -m pytest tests/`.
 `backend/app/services/platforms/`. Each platform implements
 `PlatformConnector` (`base.py`) and has an entry in `registry.py`.
 `is_configured()` reports whether the operator-provided credentials exist;
-`GET /platforms` exposes it as `configured`, and the frontend shows only an
-explicit `false` as "Coming soon", so a lagging backend never hides a working
-platform.
+`GET /platforms` exposes it as `configured`. Only an explicit `false` counts
+as not configured, so a lagging backend never hides a working platform. The
+frontend decides which platforms to list and count in one helper,
+`visiblePlatforms()` (`lib/platforms.ts`): during the beta it hides
+unconfigured ones everywhere (Overview, Upload, Platforms, Settings); with
+`SHOW_UNFINISHED` they show as "Coming soon".
 
 | Platform | Status |
 |---|---|

@@ -45,6 +45,7 @@ import {
   tagNote,
   youtubeTagsLength,
 } from "@/lib/limits";
+import { visiblePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -183,10 +184,7 @@ export function UploadPage() {
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
-  // Simple mode: coming-soon platforms aren't offered as targets.
-  const platforms = (allPlatforms ?? []).filter(
-    (p) => SHOW_UNFINISHED || p.configured !== false,
-  );
+  const platforms = visiblePlatforms(allPlatforms ?? []);
 
   const connectedIds = platforms
     .filter((p) => p.status === "connected")
@@ -875,6 +873,7 @@ export function UploadPage() {
                     platform={p}
                     selected={targets.includes(p.provider)}
                     onToggle={() => togglePlatform(p.provider)}
+                    onConnectError={setSubmitError}
                   />
                 ))}
               </div>
@@ -1045,12 +1044,18 @@ function TargetToggle({
   platform,
   selected,
   onToggle,
+  onConnectError,
 }: {
   platform: PlatformOut;
   selected: boolean;
   onToggle: () => void;
+  onConnectError: (message: string) => void;
 }) {
-  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const { connect, connecting, error, dialogs } = useConnectPlatform(platform);
+  // The chip has no room for a sentence: the bar's popover shows it.
+  useEffect(() => {
+    if (error) onConnectError(error);
+  }, [error, onConnectError]);
   const label = PROVIDER_LABEL[platform.provider] ?? platform.provider;
   const access = useYouTubeAccess();
   // Kept up after a request so the popover can say it worked.
