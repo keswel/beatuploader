@@ -119,6 +119,36 @@ async def test_prefs_merge_and_persist(local):
     assert (await client.patch("/api/prefs", json={"theme": "blue"})).status_code == 422
 
 
+@pytest.mark.parametrize("field", ["dev_notice_dismissed", "welcome_seen"])
+async def test_a_null_switch_is_rejected_and_keeps_the_other_prefs(local, field):
+    # A null once got saved into a bool field; the next read then threw the
+    # whole file away and every pref went back to its default.
+    client, _ = local
+    await client.patch("/api/prefs", json={"theme": "light", "welcome_seen": True})
+    before = (await client.get("/api/prefs")).json()
+
+    assert (await client.patch("/api/prefs", json={field: None})).status_code == 422
+    assert (await client.get("/api/prefs")).json() == before
+
+
+async def test_a_null_theme_follows_windows_again(local):
+    client, _ = local
+    await client.patch("/api/prefs", json={"theme": "dark", "welcome_seen": True})
+
+    res = await client.patch("/api/prefs", json={"theme": None})
+    assert res.status_code == 200
+    assert res.json()["theme"] is None and res.json()["welcome_seen"] is True
+
+
+async def test_unsent_prefs_are_left_alone(local):
+    client, _ = local
+    await client.patch("/api/prefs", json={"companion_enabled": False, "dev_notice_dismissed": True})
+    await client.patch("/api/prefs", json={"theme": "light"})
+
+    prefs = (await client.get("/api/prefs")).json()
+    assert prefs["companion_enabled"] is False and prefs["dev_notice_dismissed"] is True
+
+
 async def test_prefs_patch_cant_fake_a_youtube_access_request(local):
     # Only the access-request endpoint sets these, once the waitlist has it.
     client, _ = local
