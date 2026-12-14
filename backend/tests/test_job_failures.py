@@ -369,6 +369,35 @@ def test_upload_accepts_the_platform_limits_exactly() -> None:
     )
 
 
+def _with_description(description: str, **extra) -> UploadCreate:
+    return UploadCreate(
+        filename="beat.mp3", size_bytes=1, targets=extra.pop("targets", list(BOTH)),
+        description=description, **extra,
+    )
+
+
+def test_the_description_is_checked_with_its_placeholders_filled() -> None:
+    # 4990 as typed, but {tags} fills as "trap, dark, 808" (15): 5005.
+    with pytest.raises(ValueError, match="Shorten it by about 5"):
+        _with_description("x" * 4990 + "{tags}", tags=["trap", "dark", "808"])
+    _with_description("x" * 4985 + "{tags}", tags=["trap", "dark", "808"])  # exactly 5000
+
+
+def test_room_is_kept_for_the_beatstars_link() -> None:
+    text = "x" * (5000 - 128) + "{beatstars_link}"
+    _with_description(text)  # the 128 kept for the link fits exactly
+    with pytest.raises(ValueError, match="by about 1 character\."):
+        _with_description("x" + text)
+    # Without BeatStars the link fills with nothing, so there's no need for room.
+    _with_description("x" * 4984 + "{beatstars_link}", targets=[PlatformProvider.youtube])
+
+
+def test_the_saved_template_isnt_checked_here() -> None:
+    # None means the producer's template, filled in by the job; YouTube's trim
+    # still applies to it.
+    assert _with_description(None).description is None
+
+
 def test_a_stored_payload_still_retries_under_the_old_limits() -> None:
     # Jobs saved before the platform limits keep working with Retry; the
     # connectors still trim them to fit.

@@ -1,9 +1,9 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 from app.models.platform import PlatformProvider
-from app.schemas.upload import BeatDescription, BeatTags, BeatTitle
+from app.schemas.upload import BeatDescription, BeatTags, BeatTitle, description_fits
 
 # collapsed: the logo; hover: the logo with the project name; expanded: the
 # panel. The shell sizes the window to match.
@@ -78,6 +78,11 @@ class CompanionRunCreate(BaseModel):
     targets: list[PlatformProvider] = Field(min_length=1, max_length=10)
     genre: str | None = Field(default=None, max_length=64)
     description: BeatDescription | None = None
+
+    @model_validator(mode="after")
+    def _description_fits(self, info: ValidationInfo) -> "CompanionRunCreate":
+        description_fits(self, info)
+        return self
 
 
 class CompanionRunOut(BaseModel):

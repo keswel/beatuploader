@@ -31,6 +31,32 @@ export function youtubeDescriptionBytes(text: string): number {
   return new TextEncoder().encode(youtubeSafe(text)).length;
 }
 
+// Room kept for each {beatstars_link}, which is only known once BeatStars has
+// published (a track URL: the site plus a slug of the 60-character title).
+const BEATSTARS_LINK_RESERVE_CHARS = 128;
+
+/** How far the YouTube description is over YouTube's limit once its
+ * placeholders fill in from this beat (0 or less: it fits). */
+export function descriptionOverBy(
+  description: string,
+  beat: { title: string; bpm: string; key: string; tags: string[]; targets: string[] },
+): number {
+  const values: Record<string, string> = {
+    title: beat.title,
+    bpm: beat.bpm,
+    key: beat.key,
+    tags: beat.tags.join(", "),
+    beatstars_link: beat.targets.includes("beatstars")
+      ? "x".repeat(BEATSTARS_LINK_RESERVE_CHARS)
+      : "",
+  };
+  const filled = description.replace(
+    /\{(title|bpm|key|tags|beatstars_link)\}/g,
+    (_, name: string) => values[name],
+  );
+  return youtubeDescriptionBytes(filled) - YOUTUBE_DESCRIPTION_MAX_BYTES;
+}
+
 /** The tags BeatStars gets: the first 3 that are 2-25 characters. */
 export function beatstarsTags(tags: string[]): string[] {
   return tags

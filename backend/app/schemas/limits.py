@@ -6,6 +6,8 @@ connectors apply the same rules as a last line of defence. The frontend
 mirrors them by hand in `frontend/src/lib/limits.ts`; change both together.
 """
 
+import re
+
 # YouTube rejects the whole upload (HTTP 400) past any of these.
 YOUTUBE_TITLE_MAX_CHARS = 100
 YOUTUBE_DESCRIPTION_MAX_BYTES = 5000  # bytes of UTF-8, not characters
@@ -18,6 +20,24 @@ BEATSTARS_TAG_MAX_CHARS = 25
 
 # One title goes to every platform, so it has to fit the strictest.
 TITLE_MAX_CHARS = min(YOUTUBE_TITLE_MAX_CHARS, BEATSTARS_TITLE_MAX_CHARS)
+
+# Room kept in the YouTube description for each {beatstars_link}, which is
+# only known once BeatStars has published. A track URL is the site plus a
+# slug of the (60-character) title, so this is comfortably enough.
+BEATSTARS_LINK_RESERVE_CHARS = 128
+
+_PLACEHOLDER = re.compile(r"\{(title|bpm|key|tags|beatstars_link)\}")
+
+
+def fill_placeholders(text: str, values: dict[str, str]) -> str:
+    """The YouTube description with {title} {bpm} {key} {tags} and
+    {beatstars_link} filled in from `values`.
+
+    Only the exact known placeholders are replaced. str.format would raise on
+    text producers really write (a lone "}", "{}", "{0}") and mangle anything
+    that looks like a format spec.
+    """
+    return _PLACEHOLDER.sub(lambda m: values[m.group(1)], text)
 
 
 def youtube_safe(text: str) -> str:

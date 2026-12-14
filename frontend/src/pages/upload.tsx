@@ -39,11 +39,10 @@ import {
   GENRE_MAX_CHARS,
   KEY_MAX_CHARS,
   TITLE_MAX_CHARS,
-  YOUTUBE_DESCRIPTION_MAX_BYTES,
   YOUTUBE_TAGS_MAX_CHARS,
   beatstarsTags,
+  descriptionOverBy,
   tagNote,
-  youtubeDescriptionBytes,
   youtubeTagsLength,
 } from "@/lib/limits";
 import { SHOW_UNFINISHED } from "@/lib/target";
@@ -353,8 +352,13 @@ export function UploadPage() {
   const tagsMissing = tagsRequired && toBeatstars.length === 0;
   const toYoutube = targets.includes("youtube");
   const tagsLength = youtubeTagsLength(tagList);
-  const descriptionOver =
-    youtubeDescriptionBytes(meta.description ?? "") - YOUTUBE_DESCRIPTION_MAX_BYTES;
+  const descriptionOver = descriptionOverBy(meta.description ?? "", {
+    title: meta.title.trim(),
+    bpm: meta.bpm ? String(Number(meta.bpm)) : "",
+    key: meta.music_key.trim(),
+    tags: tagList,
+    targets,
+  });
 
   const problems: Problem[] = [];
   if (targets.length === 0) {

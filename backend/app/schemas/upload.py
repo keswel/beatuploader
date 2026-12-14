@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Protocol
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.models.platform import PlatformProvider
@@ -39,15 +39,49 @@ def _check_tags(tags: list[str], info: ValidationInfo) -> list[str]:
     return tags
 
 
-def _check_description(text: str, info: ValidationInfo) -> str:
-    used = limits.youtube_description_bytes(text)
-    if not _stored(info) and used > limits.YOUTUBE_DESCRIPTION_MAX_BYTES:
+class _HasDescription(Protocol):
+    """The fields the description check reads (an upload, or a companion run)."""
+
+    title: str | None
+    bpm: int | None
+    music_key: str | None
+    tags: list[str] | None
+    targets: list[PlatformProvider]
+    description: str | None
+
+
+def description_fits(beat: _HasDescription, info: ValidationInfo) -> None:
+    """The YouTube description as it will go up: its placeholders filled from
+    this upload, with room kept for the BeatStars link (only known later).
+
+    None means the producer's saved template, filled in by the job; the
+    YouTube connector still trims that one to fit.
+    """
+    if beat.description is None or _stored(info):
+        return
+    link = (
+        "x" * limits.BEATSTARS_LINK_RESERVE_CHARS
+        if PlatformProvider.beatstars in beat.targets
+        else ""
+    )
+    filled = limits.fill_placeholders(
+        beat.description,
+        {
+            "title": beat.title or "",
+            "bpm": str(beat.bpm) if beat.bpm is not None else "",
+            "key": beat.music_key or "",
+            "tags": ", ".join(beat.tags or []),
+            "beatstars_link": link,
+        },
+    )
+    over = limits.youtube_description_bytes(filled) - limits.YOUTUBE_DESCRIPTION_MAX_BYTES
+    if over > 0:
         raise PydanticCustomError(
             "platform_limit",
-            "too long for YouTube by {over} (emoji and accents count extra), so shorten it",
-            {"over": used - limits.YOUTUBE_DESCRIPTION_MAX_BYTES},
+            "The YouTube description is too long once its placeholders fill in "
+            "(emoji and accents count extra). Shorten it by about {over} {unit}.",
+            {"over": over, "unit": "character" if over == 1 else "characters"},
         )
-    return text
 
 
 # Shared with the FL companion's run (schemas/companion.py), so both check the
@@ -60,7 +94,8 @@ BeatTags = Annotated[
     Field(max_length=limits.YOUTUBE_TAGS_MAX_CHARS // 2),
     AfterValidator(_check_tags),
 ]
-BeatDescription = Annotated[str, Field(max_length=5000), AfterValidator(_check_description)]
+# Checked as a whole by description_fits, which also needs the title and tags.
+BeatDescription = Annotated[str, Field(max_length=limits.YOUTUBE_DESCRIPTION_MAX_BYTES)]
 
 
 class UploadCreate(BaseModel):
@@ -78,6 +113,11 @@ class UploadCreate(BaseModel):
     genre: str | None = Field(default=None, max_length=64)
     # The YouTube description. "" = none; None = the user's template.
     description: BeatDescription | None = None
+
+    @model_validator(mode="after")
+    def _description_fits(self, info: ValidationInfo) -> "UploadCreate":
+        description_fits(self, info)
+        return self
 
 
 class UploadOut(BaseModel):
