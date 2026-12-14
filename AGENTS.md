@@ -151,6 +151,10 @@ backend/   FastAPI + async SQLAlchemy  → desktop sidecar (LOCAL_MODE) or legac
 - Don't show controls that don't work yet. Gate them on `SHOW_UNFINISHED`
   (also `lib/target.ts`, `false` during the beta). When a feature works,
   delete its gate.
+- Anything that lists, counts or offers platforms goes through
+  `visiblePlatforms()` from `lib/platforms.ts`, never the raw
+  `/platforms` list, so every page agrees on which platforms exist. Change
+  who sees which platform there, in one place.
 - A working desktop feature that a build should or shouldn't have (e.g. a
   supporter feature) gets a flag in `desktop/features.json`: the shell checks
   `features::enabled(name)`, the page `useFeature(name)`. Flags are fixed at
