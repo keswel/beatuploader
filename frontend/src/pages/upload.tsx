@@ -826,6 +826,7 @@ export function UploadPage() {
                     platform={p}
                     selected={targets.includes(p.provider)}
                     onToggle={() => togglePlatform(p.provider)}
+                    onConnectError={setSubmitError}
                   />
                 ))}
               </div>
@@ -996,12 +997,18 @@ function TargetToggle({
   platform,
   selected,
   onToggle,
+  onConnectError,
 }: {
   platform: PlatformOut;
   selected: boolean;
   onToggle: () => void;
+  onConnectError: (message: string) => void;
 }) {
-  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const { connect, connecting, error, dialogs } = useConnectPlatform(platform);
+  // The chip has no room for a sentence: the bar's popover shows it.
+  useEffect(() => {
+    if (error) onConnectError(error);
+  }, [error, onConnectError]);
   const label = PROVIDER_LABEL[platform.provider] ?? platform.provider;
   const access = useYouTubeAccess();
   // Kept up after a request so the popover can say it worked.
