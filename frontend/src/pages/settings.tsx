@@ -9,16 +9,18 @@ import { PageHeader } from "@/components/page-header";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFeature } from "@/lib/features";
+import { visiblePlatforms } from "@/lib/platforms";
 import type { Prefs } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function SettingsPage() {
   const { user, refresh } = useAuth();
-  const { data: platforms = [] } = useQuery({
+  const { data } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
-  const connectedCount = platforms.filter((p) => p.status === "connected").length;
+  // Not counted until loaded: "0 of 0 active" while loading would be a lie.
+  const platforms = data && visiblePlatforms(data);
   // The FL companion's switches, only in builds that have it.
   const companion = useFeature("companion");
 
@@ -38,8 +40,12 @@ export function SettingsPage() {
             onSaved={refresh}
           />
           <IntegrationsSection
-            connectedCount={connectedCount}
-            totalCount={platforms.length}
+            counts={
+              platforms && {
+                connected: platforms.filter((p) => p.status === "connected").length,
+                total: platforms.length,
+              }
+            }
           />
           {companion && <FlStudioSection />}
         </div>
@@ -235,11 +241,9 @@ function YouTubeSection({
 // ─────────────────────────────────────────────────────────────────────────────
 
 function IntegrationsSection({
-  connectedCount,
-  totalCount,
+  counts,
 }: {
-  connectedCount: number;
-  totalCount: number;
+  counts: { connected: number; total: number } | undefined;
 }) {
   return (
     <Section title="Integrations" description="Manage your connected platforms.">
@@ -250,9 +254,11 @@ function IntegrationsSection({
           </div>
           <div>
             <div className="text-sm font-medium">Connected platforms</div>
-            <div className="text-xs text-zinc-500">
-              {connectedCount} of {totalCount} active
-            </div>
+            {counts && (
+              <div className="text-xs text-zinc-500">
+                {counts.connected} of {counts.total} active
+              </div>
+            )}
           </div>
         </div>
         <Button asChild variant="secondary" size="sm">

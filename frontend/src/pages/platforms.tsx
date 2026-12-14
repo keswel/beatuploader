@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { PlatformOut, PlatformProvider } from "@/lib/types";
 import { useConnectPlatform } from "@/components/connect-platform";
+import { visiblePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 interface PresentationMeta {
@@ -133,9 +134,7 @@ export function PlatformsPage() {
           stagger={0.05}
           className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         >
-          {data
-            .filter((p) => SHOW_UNFINISHED || p.configured !== false)
-            .map((p) => (
+          {visiblePlatforms(data).map((p) => (
             <StaggerItem key={p.provider}>
               <PlatformCard
                 platform={p}
