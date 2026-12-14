@@ -18,7 +18,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { PlatformOut, PlatformProvider } from "@/lib/types";
-import { useConnectPlatform } from "@/components/connect-platform";
+import { platformErrorText, useConnectPlatform } from "@/components/connect-platform";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 interface PresentationMeta {
@@ -141,6 +141,15 @@ export function PlatformsPage() {
                 platform={p}
                 onDisconnect={() => disconnect.mutate(p.provider)}
                 disconnecting={disconnect.isPending && disconnect.variables === p.provider}
+                disconnectError={
+                  disconnect.isError && disconnect.variables === p.provider
+                    ? platformErrorText(
+                        "disconnect",
+                        presentation[p.provider].displayName,
+                        disconnect.error,
+                      )
+                    : null
+                }
               />
             </StaggerItem>
           ))}
@@ -154,12 +163,14 @@ interface PlatformCardProps {
   platform: PlatformOut;
   onDisconnect: () => void;
   disconnecting: boolean;
+  disconnectError: string | null;
 }
 
 function PlatformCard({
   platform,
   onDisconnect,
   disconnecting,
+  disconnectError,
 }: PlatformCardProps) {
   const meta = presentation[platform.provider];
   const status = statusMap[platform.status];
@@ -170,7 +181,8 @@ function PlatformCard({
   // hide a working platform like YouTube.
   const comingSoon = platform.configured === false;
 
-  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const { connect, connecting, error: connectError, dialogs } = useConnectPlatform(platform);
+  const actionError = disconnectError ?? connectError;
   const handleConnect = () => {
     if (!comingSoon) void connect();
   };
@@ -218,7 +230,13 @@ function PlatformCard({
           )}
         </div>
 
-        <div className="mt-auto pt-4 flex items-center gap-2">
+        {actionError && (
+          <p role="alert" className="mt-auto pt-4 flex items-start gap-1.5 text-xs text-red-300">
+            <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+            {actionError}
+          </p>
+        )}
+        <div className={cn("pt-4 flex items-center gap-2", !actionError && "mt-auto")}>
           {comingSoon && (
             <Button size="sm" className="flex-1" disabled>
               Coming soon
