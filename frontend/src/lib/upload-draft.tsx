@@ -71,7 +71,7 @@ interface UploadDraft {
   /** Connected platforms already offered once, so a deselection sticks. */
   seen: PlatformProvider[] | null;
   setSeen: (seen: PlatformProvider[]) => void;
-  /** Set when a file couldn't be copied into the draft, so it wouldn't survive a restart. */
+  /** Set when a file or the details couldn't be saved into the draft, so they wouldn't survive a restart. */
   saveError: string | null;
   /** The "restored your last draft" notice was closed (kept across page switches). */
   restoreNoticeClosed: boolean;
@@ -92,6 +92,9 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   const [targets, setTargets] = useState<PlatformProvider[] | null>(null);
   const [seen, setSeen] = useState<PlatformProvider[] | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Apart from saveError (files): a details save that works mustn't clear a
+  // file's warning, nor the reverse.
+  const [metaSaveError, setMetaSaveError] = useState<string | null>(null);
   const [restoreNoticeClosed, setRestoreNoticeClosed] = useState(false);
   const closeRestoreNotice = useCallback(() => setRestoreNoticeClosed(true), []);
   // Nothing is written until the saved draft has been read, so an empty form
@@ -192,7 +195,15 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!restored) return;
     const t = setTimeout(() => {
-      enqueue(() => api.draft.putMeta({ ...meta, targets: targets ?? [] }));
+      enqueue(() =>
+        api.draft.putMeta({ ...meta, targets: targets ?? [] }).then(
+          () => setMetaSaveError(null),
+          () =>
+            setMetaSaveError(
+              "Couldn't save your details. They're still filled in, but would be lost if the app closed.",
+            ),
+        ),
+      );
     }, 400);
     return () => clearTimeout(t);
   }, [meta, targets, restored, enqueue]);
@@ -213,6 +224,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
     setFiles(emptyFiles);
     setMeta(emptyMeta);
     setSaveError(null);
+    setMetaSaveError(null);
     enqueue(() => api.draft.clear());
   }, [enqueue]);
 
@@ -228,7 +240,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
         setTargets,
         seen,
         setSeen,
-        saveError,
+        saveError: saveError ?? metaSaveError,
         restoreNoticeClosed,
         closeRestoreNotice,
         resolveFiles,

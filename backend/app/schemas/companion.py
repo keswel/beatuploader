@@ -1,8 +1,9 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 from app.models.platform import PlatformProvider
+from app.schemas.upload import BeatDescription, BeatTags, BeatTitle, description_fits
 
 # collapsed: the logo; hover: the logo with the project name; expanded: the
 # panel. The shell sizes the window to match.
@@ -68,13 +69,20 @@ class CompanionWindowUpdate(BaseModel):
 
 
 class CompanionRunCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    # The upload's own rules (schemas/upload.py), checked here so a title or
+    # tags a platform won't take fail before FL renders, not after.
+    title: Annotated[BeatTitle, Field(min_length=1)]
     bpm: int = Field(ge=20, le=400)
     music_key: str = Field(min_length=1, max_length=16)
-    tags: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=100)
+    tags: BeatTags = Field(default_factory=list)
     targets: list[PlatformProvider] = Field(min_length=1, max_length=10)
     genre: str | None = Field(default=None, max_length=64)
-    description: str | None = Field(default=None, max_length=5000)
+    description: BeatDescription | None = None
+
+    @model_validator(mode="after")
+    def _description_fits(self, info: ValidationInfo) -> "CompanionRunCreate":
+        description_fits(self, info)
+        return self
 
 
 class CompanionRunOut(BaseModel):
