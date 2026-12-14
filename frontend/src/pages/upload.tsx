@@ -35,6 +35,7 @@ import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { COMMON_GENRES } from "@/lib/genres";
+import { visiblePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -173,10 +174,7 @@ export function UploadPage() {
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
-  // Simple mode: coming-soon platforms aren't offered as targets.
-  const platforms = (allPlatforms ?? []).filter(
-    (p) => SHOW_UNFINISHED || p.configured !== false,
-  );
+  const platforms = visiblePlatforms(allPlatforms ?? []);
 
   const connectedIds = platforms
     .filter((p) => p.status === "connected")
