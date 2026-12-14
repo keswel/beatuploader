@@ -18,6 +18,13 @@ from googleapiclient.http import MediaFileUpload
 from app.config import get_settings
 from app.models.platform import PlatformConnection, PlatformProvider
 from app.security import decrypt_token, encrypt_token
+from app.schemas.limits import (
+    YOUTUBE_DESCRIPTION_MAX_BYTES,
+    YOUTUBE_TAGS_MAX_CHARS,
+    YOUTUBE_TITLE_MAX_CHARS,
+    youtube_safe,
+    youtube_tag_cost,
+)
 from app.services.platforms import _oauth_state
 from app.services.platforms.base import (
     AuthMethod,
@@ -365,19 +372,6 @@ def _mimetype_for(path: Path) -> str:
     return "video/mp4"
 
 
-# YouTube's snippet limits. The API rejects the whole upload (HTTP 400,
-# "invalid video description") for any of these, so trim here rather than fail.
-_TITLE_MAX_CHARS = 100
-_DESCRIPTION_MAX_BYTES = 5000  # bytes of UTF-8, not characters
-_TAGS_MAX_CHARS = 500
-
-
-def _youtube_safe(text: str) -> str:
-    """Swap the angle brackets YouTube refuses in titles, descriptions and tags
-    for look-alikes, so ">midnight<" still reads the same on the video."""
-    return text.replace("<", "‹").replace(">", "›")
-
-
 def _trim_utf8(text: str, max_bytes: int) -> str:
     encoded = text.encode("utf-8")
     if len(encoded) <= max_bytes:
@@ -387,23 +381,22 @@ def _trim_utf8(text: str, max_bytes: int) -> str:
 
 
 def _title(title: str) -> str:
-    return _youtube_safe(title).strip()[:_TITLE_MAX_CHARS]
+    # The upload schema already keeps titles within this; trimming is the
+    # fallback for payloads stored under older rules (Retry).
+    return youtube_safe(title).strip()[:YOUTUBE_TITLE_MAX_CHARS]
 
 
 def _tags(tags: list[str]) -> list[str]:
-    """Keep tags, in order, within YouTube's 500-character total.
-
-    YouTube counts the comma between tags, and the quotes it puts around a tag
-    that contains a space.
-    """
+    """Keep tags, in order, within YouTube's 500-character total (see
+    youtube_tag_cost)."""
     out: list[str] = []
     used = 0
     for raw in tags:
-        tag = _youtube_safe(raw).strip()
+        tag = youtube_safe(raw).strip()
         if not tag:
             continue
-        cost = len(tag) + (2 if " " in tag else 0) + (1 if out else 0)
-        if used + cost > _TAGS_MAX_CHARS:
+        cost = youtube_tag_cost(tag, first=not out)
+        if used + cost > YOUTUBE_TAGS_MAX_CHARS:
             continue  # a shorter tag further on may still fit
         out.append(tag)
         used += cost
@@ -413,4 +406,4 @@ def _tags(tags: list[str]) -> list[str]:
 def _description(meta: BeatMetadata) -> str:
     # Already rendered by jobs.py (placeholders substituted). Empty stays empty:
     # some producers want no description at all.
-    return _trim_utf8(_youtube_safe(meta.description or ""), _DESCRIPTION_MAX_BYTES)
+    return _trim_utf8(youtube_safe(meta.description or ""), YOUTUBE_DESCRIPTION_MAX_BYTES)

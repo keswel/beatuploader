@@ -431,7 +431,14 @@ async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatc
     assert sorted([first.status_code, second.status_code]) == [202, 409]
 
 
-@pytest.mark.parametrize("bad", [{"targets": []}, {"bpm": 5}, {"title": ""}, {"music_key": ""}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"targets": []}, {"bpm": 5}, {"title": ""}, {"music_key": ""},
+        # What a platform won't take fails before FL renders, not after.
+        {"title": "x" * 61}, {"tags": ["x" * 300, "y" * 300]},
+    ],
+)
 async def test_a_run_rejects_an_incomplete_form(local, monkeypatch, bad):
     client, _ = local
     _fake_fl(monkeypatch)

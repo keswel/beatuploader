@@ -192,10 +192,38 @@ platform.
 
 | Platform | Status |
 |---|---|
-| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. The token is checked, and renewed if expired, before the video is made. **Only a refused refresh token (`invalid_grant`) means reconnect**: it raises `PlatformSessionExpired`, so the connection is flagged and Platforms shows Reauthorize. While the Google app is in Testing, refresh tokens expire after 7 days, so this happens weekly. A network error or other refresh failure fails the upload with "couldn't reach Google" and leaves the connection alone. YouTube rejects the whole upload over bad metadata, so the connector fixes it first: `<`/`>` become `‹`/`›` in the title, description and tags; the title is cut to 100 characters, the description to 5000 UTF-8 **bytes**, the tags to 500 characters in total. |
+| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. The token is checked, and renewed if expired, before the video is made. **Only a refused refresh token (`invalid_grant`) means reconnect**: it raises `PlatformSessionExpired`, so the connection is flagged and Platforms shows Reauthorize. While the Google app is in Testing, refresh tokens expire after 7 days, so this happens weekly. A network error or other refresh failure fails the upload with "couldn't reach Google" and leaves the connection alone. YouTube rejects the whole upload over bad metadata, so `<`/`>` become `‹`/`›` in the title, description and tags, and the connector still trims to YouTube's limits (see "Platform limits" below) for payloads stored before the upload schema checked them, and for description placeholders that expand past the limit. |
 | BeatStars | Working, verified live from the desktop app. HTTP connector (`_beatstars_http.py`) by default; a legacy Playwright connector (`beatstars.py`) sits behind `BEATSTARS_USE_HTTP=false`. |
 | SoundCloud | Built, not live: needs app credentials, which need an Artist Pro account. Not yet checked against the live API. |
 | Spotify / Audiomack / Bandcamp | Enum entries only. |
+
+### Platform limits
+
+What YouTube and BeatStars accept for a beat's title, tags and description
+lives in one place, `backend/app/schemas/limits.py`, mirrored by hand in
+`frontend/src/lib/limits.ts` (change both together).
+
+| | YouTube | BeatStars | Enforced as |
+|---|---|---|---|
+| Title | 100 chars | 60 chars | **60**: one title goes to every platform |
+| Tags | 500 chars in total, counting a comma between tags and quotes around a tag with a space | the first 3 tags of 2-25 chars | YouTube's 500; BeatStars gets its first 3 that fit |
+| Description | 5000 UTF-8 **bytes** | not sent | 5000 bytes, as typed |
+
+- **Upload schema** (`schemas/upload.py`): `UploadCreate` and the companion's
+  `CompanionRunCreate` share the `BeatTitle`/`BeatTags`/`BeatDescription`
+  types, so an upload or a companion run a platform would cut or refuse is a
+  422 that names the field, before anything renders or uploads. Retry
+  validates the stored payload with `context={"stored": True}`, which skips
+  these checks: it was accepted under the rules of its day.
+- **Connectors** apply the same rules as a fallback (`beatstars_tags`, the
+  60-char BeatStars title, YouTube's trims).
+- **UI**: the title, key and genre inputs stop at their limit; a tag
+  BeatStars won't get is dimmed with the reason on hover; tags or a
+  description over YouTube's limit are listed under "Before you upload". The
+  description is checked as typed; its placeholders expand at upload time.
+- The **draft** (`/api/draft/meta`, `schemas/local_state.py`) is never
+  stricter than the form. A failed save shows the Upload page's warning
+  notice instead of failing silently.
 
 **BeatStars rules** (don't regress these):
 - **Never store the password.** Only the session is kept, encrypted. When it

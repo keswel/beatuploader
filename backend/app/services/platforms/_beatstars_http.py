@@ -27,6 +27,7 @@ from pathlib import Path
 
 import httpx
 
+from app.schemas.limits import BEATSTARS_TITLE_MAX_CHARS, beatstars_tags
 from app.services.platforms.base import (
     BeatMetadata,
     PlatformSessionExpired,
@@ -42,7 +43,6 @@ from app.services.platforms.beatstars import (
     LICENSE_LABEL,
     SmsCancelled,
     SmsHandler,
-    clamp_tags,
     normalize_key,
     pick_licenses,
 )
@@ -749,7 +749,7 @@ def _build_track(meta: BeatMetadata, genres: list[str]) -> dict:
         "description": meta.description or "",
         "excludeFromBulkDiscounts": False,
         "metadata": {
-            "tags": clamp_tags(meta.tags or []),
+            "tags": beatstars_tags(meta.tags or []),
             "genres": genres,
             "bpmDouble": str(meta.bpm) if meta.bpm else None,
             "instruments": [],
@@ -758,7 +758,7 @@ def _build_track(meta: BeatMetadata, genres: list[str]) -> dict:
         },
         "releaseDate": _now_iso_millis(),
         "thirdPartyLoopsAndSample": [],
-        "title": (meta.title or "Untitled")[:60],
+        "title": (meta.title or "Untitled")[:BEATSTARS_TITLE_MAX_CHARS],
         "visibility": "PUBLIC",
         "boostCampaign": False,
         "freeDownloadSettings": dict(_FREE_DOWNLOAD_OFF),
