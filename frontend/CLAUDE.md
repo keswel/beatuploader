@@ -2,14 +2,18 @@
 
 React 19 + Vite + Tailwind v4, two builds from one tree: the website
 (`npm run build` → `dist/`) and the desktop app UI (`npm run build:desktop` →
-`dist-desktop/`). **Both type-check; run both** after any change. How the
-pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
+`dist-desktop/`). **Both type-check; run both**, and `npm test`, after any
+change. How the pages work, for people: `ARCHITECTURE.md`, "The app" and "The
+website".
 
 ## Code
 
 - Import from `src/` with the `@/` alias (`@/lib/api`), never a relative path.
 - `lib/api.ts` is the only module that talks to the backend. Keep
   `lib/types.ts` in sync with the Pydantic schemas by hand.
+- Tests sit next to the code (`companion.desktop.test.tsx` runs with
+  `IS_DESKTOP` true, `*.test.tsx` false) and mock `@/lib/api`, never the
+  network, so they never need a backend.
 - TanStack Query for server data; `qc.invalidateQueries(...)` after
   mutations. **Every data view needs loading, empty and error states** (see
   `pages/library.tsx`). Never show a failed load as empty data.

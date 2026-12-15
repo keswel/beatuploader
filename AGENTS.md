@@ -53,8 +53,8 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
    - Re-read your whole diff as a reviewer: bugs, edge cases, leftover debug
      code, unrelated changes, stale comments.
    - Run what applies and read the output: `cd backend && python -m pytest
-     tests/`; `cd frontend && npm run build && npm run build:desktop`; `cd
-     desktop/src-tauri && cargo check`.
+     tests/`; `cd frontend && npm test && npm run build && npm run build:desktop`;
+     `cd desktop/src-tauri && cargo check`.
    - When behaviour changed, exercise it for real (the `verify` skill). If you
      couldn't verify something, say so plainly.
    - Re-read the docs for what you touched (step 4) against your diff.
