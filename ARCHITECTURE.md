@@ -1,12 +1,14 @@
 # Architecture
 
-How Beatuploader fits together, and the things the code doesn't tell you:
-rules learned the hard way, flows that cross components, and infrastructure
-that lives outside the repo. For anything else, read the code. Update this
-file in the same change whenever it stops being true (see `AGENTS.md`).
-Describe the current state only; git holds the history.
+How Beatuploader fits together, and why it's built the way it is. This is
+written for people. The rules agents follow while changing the code live in
+the `CLAUDE.md` file of each area (listed in `AGENTS.md`); this document links
+to them instead of repeating them.
 
-## Product
+It describes the current state only. When a change makes something here
+wrong, the same change fixes it.
+
+## What Beatuploader is
 
 A free, donation-supported tool for independent producers: connect BeatStars
 and YouTube once, then upload each beat to every platform in one go.
@@ -14,637 +16,515 @@ and YouTube once, then upload each beat to every platform in one go.
 It's a **Windows desktop app**. Everything runs on the producer's machine and
 **nothing is stored on our servers**: no credentials, no files, no accounts.
 `beatuploader.app` only markets the app and serves the installer. An older
-hosted multi-user backend still runs on Render; the only part of it in use is
-the website's waitlist (see [Hosted mode](#hosted-mode-legacy)).
+hosted multi-user backend still runs, but the only part of it in use is the
+waitlist (see [Hosted mode](#hosted-mode-legacy)).
 
-Planned: a tray app that notices a finished FL Studio export, asks for
-metadata, and uploads it.
-
-## Repo layout
-
-```
-desktop/    Tauri v2 shell (Rust): src-tauri/src/main.rs is the whole shell;
-            splash/ is the bundled splash page; README.md is the build/release runbook
-frontend/   Vite + React 19 + Tailwind v4. Two builds:
-              npm run build          → dist/          the website
-              npm run build:desktop  → dist-desktop/  the app UI
-backend/    FastAPI + async SQLAlchemy 2.0 + Alembic. app/desktop.py is the desktop
-            sidecar entrypoint; desktop.spec is its PyInstaller build
-.github/workflows/desktop-release.yml   builds and publishes a release on a v* tag
-render.yaml  DEPLOY.md  neon.ts         hosted-mode infra
-tools/demo/  renders the website's demo video from the real UI (see its README)
-```
-
-## Desktop app
+## The pieces
 
 ```
 beatuploader.exe (Tauri shell)            window, tray, single instance, updater
- └─ backend/beatuploader-backend.exe      PyInstaller build of backend/app/desktop.py
-     └─ serves frontend/dist-desktop      same origin: http://127.0.0.1:<port>/
+ └─ backend/beatuploader-backend.exe      the sidecar: PyInstaller build of backend/app/desktop.py
+     └─ serves frontend/dist-desktop      the UI, same origin: http://127.0.0.1:<port>/
 ```
 
-**Startup** (`desktop/src-tauri/src/main.rs`):
-1. Pick a free loopback port and a random per-launch session secret.
-2. Spawn the sidecar with `BEATUPLOADER_PORT`, `BEATUPLOADER_SESSION` and the
-   YouTube OAuth client, which is compiled into the shell from
-   `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` via `option_env!`.
-3. Show the bundled splash until `GET /health` answers, then navigate to
-   `http://127.0.0.1:<port>/upload` and start the FL companion's window
-   (`src/companion.rs`, see FL Studio companion below).
+| Folder | What |
+|---|---|
+| `desktop/` | The Tauri v2 shell in Rust. `src-tauri/src/main.rs` is startup, tray and updater; `companion.rs` the FL companion's windows; `splash/` the bundled splash page. `README.md` covers building it. |
+| `frontend/` | Vite + React 19 + Tailwind v4, built twice: `npm run build` → `dist/` (the website) and `npm run build:desktop` → `dist-desktop/` (the app UI). |
+| `backend/` | FastAPI + async SQLAlchemy 2.0 + Alembic. `app/desktop.py` starts the sidecar; `desktop.spec` is its PyInstaller build. |
+| `.github/workflows/desktop-release.yml` | Builds and publishes a release when a `v*` tag is pushed. |
+| `render.yaml`, `DEPLOY.md`, `neon.ts` | The hosted (legacy) infrastructure. |
+| `tools/demo/` | Renders the website's demo video from the real UI. |
+
+## The desktop app
+
+### A launch
+
+1. The shell picks a free loopback port and a random per-launch session
+   secret.
+2. It starts the sidecar with `BEATUPLOADER_PORT`, `BEATUPLOADER_SESSION` and
+   the YouTube OAuth client. That client is compiled into the shell from
+   `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` at build time.
+3. It shows the bundled splash until `GET /health` answers, then loads
+   `http://127.0.0.1:<port>/upload` and starts the FL companion's window.
 4. Closing the window hides it to the tray; tray → Quit exits.
 
-Launched with `--hidden` (the "Start with Windows" entry), the main window
-stays hidden and the app starts in the tray. The sidecar writes that entry
-(`services/autostart.py`, `HKCU\…\Run`) when the pref changes; the shell
-passes its path as `BEATUPLOADER_SHELL_EXE` in release builds only, so a dev
-build never registers itself.
+The sidecar exits as soon as its stdin closes. The shell holds that pipe, so
+the backend can never outlive the shell and keep files locked that an update
+needs to replace.
 
-In debug builds the shell runs `python -m app.desktop` from the repo venv.
+Started with `--hidden` (the "Start with Windows" entry), the app opens in the
+tray only. The sidecar writes that entry (`services/autostart.py`, under
+`HKCU\…\Run`) when the setting changes. The shell gives it its own path as
+`BEATUPLOADER_SHELL_EXE` in release builds only, so a dev build never
+registers itself. In a debug build the shell runs `python -m app.desktop`
+from the repo's venv instead of the bundled sidecar.
 
-**The sidecar exits when its stdin closes.** The shell holds that pipe, so the
-backend can never outlive the shell and hold file locks that would break the
-updater.
+### Where the data lives
 
-**Local mode** (`LOCAL_MODE=true`, set by `app/desktop.py`;
-`config._apply_local_mode`):
-- Data lives in `%APPDATA%\Beatuploader\`: `beatuploader.db` (SQLite),
-  `storage/`, `logs/` (`backend.log` from the sidecar, `shell.log` from the
-  Tauri shell, each rotated at a few MB), the Upload draft (`draft/`) and UI
-  prefs (`prefs.json`). Alembic migrates on every boot. The logs never leave
-  the PC.
-- **The page's own storage doesn't survive a restart.** The shell picks a new
-  port every launch, so `localStorage`/IndexedDB start empty each time.
-  Anything the producer expects to persist goes through `api/local_state.py`
-  (`/api/draft`, `/api/prefs`; local mode only), which writes files in the
-  data folder via temp-file-and-rename. Saved prefs are injected into
-  `index.html` as `<meta>` tags, so the first paint is already in the right
-  theme.
-- The Fernet key for platform tokens is in **Windows Credential Manager**
-  (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a file
-  fallback only if the vault is unavailable.
-- **No accounts.** `deps.get_current_user` returns one implicit local user.
-  Only `GET/PATCH /api/auth/me` are mounted. The user's `handle` is the
-  producer's display name; connecting BeatStars fills it from the BeatStars
-  username unless the producer already set one.
-- The UI is served from the backend's own origin, so CORS is off.
+The sidecar runs in **local mode** (`LOCAL_MODE=true`, set by
+`app/desktop.py`). Everything is in `%APPDATA%\Beatuploader\`:
 
-**YouTube OAuth on desktop.** Google blocks OAuth in embedded webviews, so
-`POST /platforms/youtube/connect` opens the system browser and returns
-`external: true`; the Platforms page polls until `connected_at` changes. This
-needs a Google client of type **Desktop app** (any loopback port). While the
-app is in Google's Testing mode, a non-test account gets Google's "has not
-completed the Google verification process" page and is never redirected back,
-so the connect dialog explains the tester list and offers a prefilled email
-to hello@beatuploader.app. The owner adds the account under Google Auth
-Platform → Audience → Test users, in the project that owns the client ID the
-release was built with.
+| What | Where |
+|---|---|
+| Database (SQLite, migrated on every start) | `beatuploader.db` |
+| Uploaded files | `storage/` |
+| Logs: `backend.log` (sidecar), `shell.log` (shell), each rotated at a few MB | `logs/` |
+| The Upload page's draft | `draft/` |
+| UI preferences | `prefs.json` |
+| The FL companion's form and cover | `companion/` |
 
-**Asking for tester access in the app.** Until the producer has asked, the
-Upload page's YouTube toggle reads "Request access" and opens a popover for
-their Google account, and a one-time welcome (`components/welcome-dialog.tsx`,
-not shown once YouTube is connected or access requested) asks the same up
-front. Both use `components/youtube-access.tsx`. The form posts to the
-sidecar's `POST /platforms/youtube/access-request` (local mode only,
-rate-limited), which forwards it to the hosted waitlist (`WAITLIST_URL`,
-`source="app"`, up to 75 s for Render's cold start) and only on success saves
-`youtube_access_email`/`youtube_access_requested_at` in the prefs; the
-toggle then shows the usual Connect. This is the **only** user data the app
-sends us, and only when the producer presses Request. "Email us from Gmail
-instead" stays as the path that sends nothing.
+The logs never leave the PC, and they never contain credentials or request
+URLs, so producers can share them when asking for help.
 
-**Bundle.** Playwright is excluded from the PyInstaller build (its imports
-are optional), so the desktop app uses only the BeatStars HTTP connector.
-ffmpeg comes from the pinned `imageio-ffmpeg` package (its binary, collected
-in `desktop.spec`, is a GPL build run as a separate process) and makes the
-YouTube video. The installer is NSIS, per-user, no admin, about 53 MiB
-(ffmpeg is about 27 MiB of that).
+The key that encrypts platform tokens is kept in **Windows Credential
+Manager** (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a
+file fallback only when the vault isn't available.
 
-**Feature flags.** `desktop/features.json` (committed) says which features a
-build has, e.g. `{"companion": false}`. The shell reads it **at compile time**
-(`src/features.rs`, `include_str!`), so a feature can't be turned on by
-editing a file on the user's PC; releases use it as committed.
-`BEATUPLOADER_FEATURES` at build time overrides it for one build
-(`companion` on, `-companion` off, comma-separated; cargo rebuilds when it
-changes). The shell gates its own parts with `features::enabled(name)` and
-passes the result to the sidecar as `FEATURES` (JSON); the sidecar serves it
-at `GET /api/features` (local mode only), and the page reads it with
-`useFeature(name)` (`lib/features.ts`), off until loaded. A supporter build
-would be the same code with a feature on; it would also need its own updater
-feed, or updating from the public `latest.json` would replace it with the
-public build.
+There are **no accounts**. The backend has one implicit local user; of the
+account API only `GET/PATCH /api/auth/me` exists. The user's `handle` is the
+producer's display name: connecting BeatStars fills it from their BeatStars
+username unless they already set one.
 
-**Auto-update and releases.** `tauri-plugin-updater` checks
-`https://github.com/keswel/beatuploader/releases/latest/download/latest.json`
-on launch and from tray → "Check for updates". Pushing a `v*` tag runs
-`desktop-release.yml`, which builds everything, signs the update, publishes
-the release and `latest.json`, and uploads the installer again as the
-fixed-name `Beatuploader-setup.exe` that the website links to.
-- The version must match in `tauri.conf.json`, `Cargo.toml` and
-  `desktop/package.json`. **A run without a version bump publishes into the
-  existing release and replaces the website's installer** (`--clobber`). A
-  force-pushed tag counts as a push and triggers it too.
-- The signing key is `~/.tauri/beatuploader-updater.key` (no password), stored
-  as the repo secret `TAURI_SIGNING_PRIVATE_KEY`. **If it's lost, every
-  install is stuck on its current version.**
-- The repo must stay public so release downloads work anonymously.
-- After an update, Windows can keep showing the old taskbar and shortcut
-  icon: the taskbar takes it from the Start menu shortcut (matched by app ID
-  `app.beatuploader.desktop`), and the shell caches that by path. New
-  installs aren't affected.
+**The page's own storage doesn't survive a restart.** Each launch gets a new
+port, so `localStorage` and IndexedDB start empty. Anything that should
+persist goes through the sidecar (`/api/draft`, `/api/prefs`), which writes
+files in the data folder. Saved preferences are also injected into
+`index.html` as `<meta>` tags, so the very first paint is already in the
+right theme. The UI is served from the backend's own origin, so CORS is off.
 
-## Backend
+### What's bundled
 
-- Routers are mounted under `/api` by `app/api/router.py`; which ones depends
-  on `local_mode`. `GET /health` is liveness only; `/health/ready` also checks
-  the DB.
-- `main.py` sets `WindowsProactorEventLoopPolicy` before any other import:
-  the default selector loop can't start subprocesses, which Playwright needs.
-  Headless code is **sync Playwright inside `asyncio.to_thread`**.
-- Migrations: `init_db()` runs `alembic upgrade head` on boot, gated by
-  `RUN_MIGRATIONS_ON_BOOT`. They must work on both SQLite (desktop) and
-  Postgres (hosted).
-- `config._validate_secrets` warns about weak secrets when `DEBUG=true` and
-  refuses to boot when `DEBUG=false`. Dev runs on defaults with no `.env`.
-- The rate limiter (`services/rate_limit.py`) is in-memory and per-process.
-  Hosted, it keys on Cloudflare's `CF-Connecting-IP` (Cloudflare fronts every
-  route to the Render service), never `request.client`, which uvicorn fills
-  from the client-controlled leftmost `X-Forwarded-For` entry. Local mode
-  keys on `request.client`.
-- SQLAlchemy doesn't notice in-place changes to JSON columns: always reassign
-  (`job.targets = dict(targets)`). SQLite drops tzinfo on round-trip, so
-  coerce naive datetimes to UTC before comparing.
+- **ffmpeg** comes from the pinned `imageio-ffmpeg` package (a GPL build, run
+  as a separate process) and makes the YouTube video.
+- **Playwright is left out** of the build, so the app uses only the BeatStars
+  HTTP connector.
+- The installer is NSIS, per-user, no admin rights, about 53 MiB (ffmpeg is
+  about 27 MiB of that).
 
-**Dev.** `npm run dev` (repo root) runs the hosted API and the website
-together; `dev:api` / `dev:web` run one. The backend dev port is **8001**
-(Windows leaves zombie listeners on 8000): the root `package.json`,
-`BACKEND_BASE_URL=http://localhost:8001`, `frontend/.env.local`
-(`VITE_API_BASE=http://127.0.0.1:8001/api`) and the Google Console redirect
-URIs must change together. Tests: `cd backend && python -m pytest tests/`.
+### Feature flags
 
-## Platform connectors
+`desktop/features.json` says which optional features a build has, for example
+`{"companion": false}`. The shell reads it **when it's compiled**, so nobody
+can switch a feature on by editing a file on their PC. For one build,
+`BEATUPLOADER_FEATURES` overrides it (`companion` on, `-companion` off,
+comma-separated). The shell passes the result to the sidecar, which serves it
+at `GET /api/features`; the page reads it with `useFeature(name)`, which is
+off until it loads. A supporter build would be the same code with a feature
+on, plus its own update feed (otherwise updating from the public feed would
+replace it with the public build).
 
-`backend/app/services/platforms/`. Each platform implements
-`PlatformConnector` (`base.py`) and has an entry in `registry.py`.
-`is_configured()` reports whether the operator-provided credentials exist;
-`GET /platforms` exposes it as `configured`. Only an explicit `false` counts
-as not configured, so a lagging backend never hides a working platform. The
-frontend decides which platforms to list and count in one helper,
-`visiblePlatforms()` (`lib/platforms.ts`): during the beta it hides
-unconfigured ones everywhere (Overview, Upload, Platforms, Settings); with
-`SHOW_UNFINISHED` they show as "Coming soon".
+### Updates and releases
+
+The app checks for updates on launch and from tray → "Check for updates",
+using `tauri-plugin-updater` and the `latest.json` of the latest GitHub
+release. Pushing a `v*` tag runs `desktop-release.yml`, which:
+
+1. checks the tag matches the version in `tauri.conf.json`, `Cargo.toml` and
+   `desktop/package.json`;
+2. builds the UI, the sidecar and the shell, and signs the update;
+3. publishes the release and `latest.json`;
+4. uploads the installer again as `Beatuploader-setup.exe`, the fixed name
+   the website links to.
+
+So **publishing a release is shipping the update to every install.** The
+steps and the things that can go wrong are in the `release` skill
+(`.claude/skills/release/SKILL.md`). Two facts worth knowing:
+
+- The update signing key is `~/.tauri/beatuploader-updater.key`, stored as
+  the repo secret `TAURI_SIGNING_PRIVATE_KEY`. If it's lost, no install can
+  update again.
+- The repo has to stay public, so release downloads work without signing in.
+
+After an update, Windows may keep showing the old icon in the taskbar and on
+shortcuts: it caches the icon of the Start menu shortcut by path (matched by
+the app ID `app.beatuploader.desktop`). New installs aren't affected.
+
+## Security
+
+On the desktop:
+
+- The backend listens on 127.0.0.1 only, and refuses any request whose `Host`
+  isn't its own loopback address (this blocks DNS rebinding).
+- Every `/api/*` request must carry the per-launch secret in
+  `X-Beatuploader-Session`. The page gets it from a `<meta>` tag injected into
+  `index.html`. OAuth callbacks are the exception: their signed `state` is the
+  credential.
+- The pages the sidecar serves have **no access to Tauri's IPC**; only the
+  bundled splash does. The FL companion's windows are pages too, so the shell
+  reads their state from the sidecar instead of taking commands from them.
+
+Everywhere:
+
+- Platform tokens are encrypted at rest (Fernet) and never sent to the page.
+- Errors never include exception text; the details go to the log.
+- Every user-typed field has a length limit, and uploaded files are checked
+  against an extension allowlist and per-role size limits.
+- OAuth `state` tokens are short-lived and carry a nonce. A platform-connect
+  `state` is accepted only for the platform it was made for, and is distinct
+  from the hosted sign-in `state`.
+- Every OAuth platform returns to one route, `GET
+  /platforms/{provider}/callback`.
+
+Hosted only: bcrypt password hashes, constant-time login, tokens issued before
+a password change are rejected, and CORS allows explicit origins only.
+
+Rules: `backend/CLAUDE.md` (Security), `desktop/CLAUDE.md`.
+
+## An upload, start to finish
+
+An upload is one `UploadJob` per beat with up to five files: the tagged MP3
+(required), the master, stems, cover art and a video. The code is
+`api/uploads.py` and `services/jobs.py`; the rules for changing it are in
+`backend/app/services/CLAUDE.md`.
+
+1. **Stored.** `POST /api/uploads` saves the files under
+   `storage/{user}/{job}/{role}/` with the producer's own file names
+   (BeatStars shows them), and keeps the request (`UploadCreate`) as
+   `payload_json` for retries.
+2. **Run.** The job runs as an `asyncio` task in the sidecar. There's no
+   separate worker, so quitting the app stops it. On the next start, jobs left
+   unfinished are marked failed with a note saying to check the platform
+   before retrying.
+3. **Each platform in turn.** BeatStars goes first, so its link can fill
+   `{beatstars_link}` in the YouTube description. Each connector reports
+   progress, written to the database only when it moves a whole point.
+   Uploads to the same BeatStars account take turns.
+4. **Results.** Any success creates a `Beat`. Once every platform has the
+   beat, its audio, stems and video are deleted (the cover art stays for the
+   upload list). While any platform has failed, everything is kept for Retry.
+5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
+6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed. A finished platform is never
+   uploaded to twice, and a BeatStars draft from the first attempt is finished
+   rather than created again. A running job can't be removed.
+
+The upload's description is the **YouTube** description. It starts as the
+producer's template from Settings, with placeholders (`{title}` `{bpm}`
+`{key}` `{tags}` `{beatstars_link}`) that are filled in when it uploads.
+
+## Platforms
+
+Connectors are in `backend/app/services/platforms/`: one file per platform,
+listed in `registry.py`. A platform that needs credentials we don't have
+reports `configured: false`; during the beta the UI hides those everywhere,
+using one helper (`visiblePlatforms()` in `frontend/src/lib/platforms.ts`).
 
 | Platform | Status |
 |---|---|
-| YouTube | Working. Uploads are created **private**. YouTube only accepts video, so without a supplied video the connector makes one (`services/video.py`): the cover art (or black) fitted into a 1920×1080 still over the master WAV, or the tagged MP3 if there is no WAV. Refreshed access tokens are written back. The token is checked, and renewed if expired, before the video is made. **Only a refused refresh token (`invalid_grant`) means reconnect**: it raises `PlatformSessionExpired`, so the connection is flagged and Platforms shows Reauthorize. While the Google app is in Testing, refresh tokens expire after 7 days, so this happens weekly. A network error or other refresh failure fails the upload with "couldn't reach Google" and leaves the connection alone. YouTube rejects the whole upload over bad metadata, so `<`/`>` become `‹`/`›` in the title, description and tags, and the connector still trims to YouTube's limits (see "Platform limits" below) for payloads stored before the upload schema checked them, and for a description left to the saved template. |
-| BeatStars | Working, verified live from the desktop app. HTTP connector (`_beatstars_http.py`) by default; a legacy Playwright connector (`beatstars.py`) sits behind `BEATSTARS_USE_HTTP=false`. |
-| SoundCloud | Built, not live: needs app credentials, which need an Artist Pro account. Not yet checked against the live API. |
-| Spotify / Audiomack / Bandcamp | Enum entries only. |
+| YouTube | Working. Videos are uploaded **private**. |
+| BeatStars | Working, verified live from the desktop app. |
+| SoundCloud | Built, not live: needs app credentials, which need an Artist Pro account. |
+| Spotify / Audiomack / Bandcamp | Not started (names only). |
 
-### Platform limits
+The full rules for each connector are in
+`backend/app/services/platforms/CLAUDE.md`. The essentials:
 
-What YouTube and BeatStars accept for a beat's title, tags and description
-lives in one place, `backend/app/schemas/limits.py`, mirrored by hand in
-`frontend/src/lib/limits.ts` (change both together).
+**YouTube** only accepts video, so without one the app makes it: the cover
+art (or black) as a 1920×1080 still over the master WAV, or over the MP3 when
+there's no WAV. Only a sign-in Google actually refuses asks the producer to
+reconnect (Platforms then shows Reauthorize); a network problem just fails
+the upload.
 
-| | YouTube | BeatStars | Enforced as |
+**Connecting YouTube.** Google blocks sign-in inside embedded web views, so
+Connect opens the system browser and the app waits until the connection
+appears. This needs a Google OAuth client of type **Desktop app**. While the
+Google app is in **Testing** mode, only listed test users can connect, and
+their sign-in expires after 7 days, so they reconnect weekly. Anyone else gets
+Google's "has not completed the Google verification process" page, so the app
+first asks for their Google account:
+
+- Until they've asked, the Upload page's YouTube toggle reads "Request
+  access" and opens a small form, and a one-time welcome dialog
+  (`components/welcome-dialog.tsx`) asks the same; both use
+  `components/youtube-access.tsx`.
+- The form goes to the sidecar (`POST /platforms/youtube/access-request`,
+  rate-limited), which forwards it to the hosted waitlist (`WAITLIST_URL`)
+  with `source="app"`, waiting up to 75 s for the free host to wake up. Only
+  on success does it save `youtube_access_email` and
+  `youtube_access_requested_at` in the prefs; the toggle then shows the
+  normal Connect.
+- **This is the only user data the app ever sends us**, and only when the
+  producer presses Request. "Email us from Gmail instead" sends nothing.
+- The owner adds the account under Google Auth Platform → Audience → Test
+  users, in the project that owns the release's client ID.
+
+**BeatStars** signs in with email and an SMS code, in the app's own dialog. A
+mistyped code can be retyped (3 tries per SMS); BeatStars limits how many
+codes an account gets per day. Its sign-in rotates on every use, which is why
+uploads to one account take turns and why the app saves the new sign-in the
+moment it changes.
+
+### What each platform accepts
+
+The rules live in one place, `backend/app/schemas/limits.py`, with a
+hand-kept copy for the UI in `frontend/src/lib/limits.ts`.
+
+| | YouTube | BeatStars | Beatuploader allows |
 |---|---|---|---|
-| Title | 100 chars | 60 chars | **60**: one title goes to every platform |
-| Tags | 500 chars in total, counting a comma between tags and quotes around a tag with a space | the first 3 tags of 2-25 chars | YouTube's 500; BeatStars gets its first 3 that fit |
-| Description | 5000 UTF-8 **bytes** | not sent | 5000 bytes with placeholders filled, 128 chars kept per `{beatstars_link}` |
+| Title | 100 characters | 60 characters | **60**: one title goes everywhere |
+| Tags | 500 characters in total (a comma between tags, quotes around a tag with a space) | the first 3 tags of 2–25 characters | YouTube's 500; BeatStars gets its first 3 that fit |
+| Description | 5000 UTF-8 **bytes** | not sent | 5000 bytes once placeholders are filled, keeping 128 characters per `{beatstars_link}` |
 
-- **Upload schema** (`schemas/upload.py`): `UploadCreate` and the companion's
-  `CompanionRunCreate` share the `BeatTitle`/`BeatTags`/`BeatDescription`
-  types, so an upload or a companion run a platform would cut or refuse is a
-  422 that names the field, before anything renders or uploads. Retry
-  validates the stored payload with `context={"stored": True}`, which skips
-  these checks: it was accepted under the rules of its day.
-- **Connectors** apply the same rules as a fallback (`beatstars_tags`, the
-  60-char BeatStars title, YouTube's trims).
-- **UI**: the title, key and genre inputs stop at their limit; a tag
-  BeatStars won't get is dimmed with the reason on hover; tags or a
-  description over YouTube's limit are listed under "Before you upload".
-- **Description**: `{title}` `{bpm}` `{key}` `{tags}` fill from the upload
-  (`limits.fill_placeholders`, which the job also uses); the BeatStars link
-  is only known after BeatStars publishes, so `BEATSTARS_LINK_RESERVE_CHARS`
-  is kept for it. A `None` description (the saved template) is filled by the
-  job and left to YouTube's trim.
-- The **draft** (`/api/draft/meta`, `schemas/local_state.py`) is never
-  stricter than the form. A failed save shows the Upload page's warning
-  notice instead of failing silently.
+An upload outside these is refused before anything uploads, with a message
+naming the limit; the FL companion's runs are checked the same way before FL
+renders. In the form, the title, key and genre stop at their limits, tags
+BeatStars won't get are greyed with the reason on hover, and over-limit tags
+or descriptions are listed under "Before you upload". A Retry of an older
+upload isn't re-checked, and the connectors still trim to fit.
 
-**BeatStars rules** (don't regress these):
-- **Never store the password.** Only the session is kept, encrypted. When it
-  can't be refreshed the connector raises `PlatformSessionExpired` and the
-  user reconnects.
-- **The refresh token rotates on every refresh**, so a failed upload must
-  still hand back its session (`exc.session_data`) for `jobs.py` to persist.
-  Dropping it forces a reconnect. The refresh is also saved the moment it
-  happens, before any file goes up: the connector awaits `session_cb`, and
-  `jobs.py` writes it with its own short session. Quitting mid-upload runs no
-  cleanup, so the end-of-upload hand-back alone would lose it.
-- **One upload per account at a time** (`jobs._account_locks`, per
-  connection). Two at once would both refresh, and the second refresh, with
-  the already-spent token, fails. A waiting upload shows so on its row, then
-  re-reads the connection (the rotated session, or a reconnect flag) before
-  it starts.
-- **Only a refused refresh token means "reconnect".** A 400/401 from the
-  token endpoint raises `BeatStarsSessionExpired`; a network error, 429 or
-  5xx raises `BeatStarsUnreachable`, which fails the target but leaves the
-  connection alone. A reconnect costs an SMS code, so never ask for one over
-  a blip.
-- **Long uploads renew the token before each phase** (`_fresh_token` in
-  `upload`): before each file, before attaching, before saving. Before the
-  processing wait it must stay valid for the whole wait.
-- **Connecting can require an SMS code.** The code is relayed through
-  `SmsHandler` and `POST /platforms/beatstars/sms` while the login waits.
-  A rejected code doesn't end the login: the endpoint answers
-  `{"status": "wrong_code", "tries_left": n}` and the producer retypes it
-  (3 tries per SMS). BeatStars caps codes per account per day; hitting the
-  cap shows "try tomorrow", not a credentials error. **Test connecting
-  sparingly.**
-- **Wait until each uploaded file is processed before attaching it**,
-  otherwise the track is saved with an empty file and publishing fails.
-- **A genre is required to publish.** Use the producer's pick if it's valid,
-  else the account's saved default, else fail with a clear message. Never
-  guess.
-- **The release date uses BeatStars' clock**, not the PC's, or a fast PC
-  clock schedules the track in the future.
-- **Never send the Basic license**; it's the account default. The licenses
-  sent are the explicit enabled set.
+## FL Studio
 
-Tests (`tests/test_beatstars_http.py`) run against an httpx `MockTransport`.
-Never hit live platform APIs in tests.
+Both features are desktop-only. Rules for changing them:
+`backend/app/services/CLAUDE.md` and, for the companion's windows,
+`desktop/CLAUDE.md`.
 
-## Upload pipeline
+### Render from FL Studio
 
-`api/uploads.py` + `services/jobs.py`. One `UploadJob` per beat with up to
-five files (tagged MP3, master, stems, artwork, video); per-role extensions
-and size limits are in `services/storage.py::ROLE_LIMITS`. The UI requires
-the tagged MP3.
+On the Upload page, "Render from FL Studio" takes the Title, BPM and Key and
+fills the MP3, Master and Stems slots. If FL is open, its current project is
+rendered as it is now, unsaved changes included (the page asks first, naming
+it from FL's title bar). Otherwise the producer picks an `.flp` and the app
+opens it. Renders run one at a time; the page polls
+`GET /fl-studio/renders/{id}` and then downloads the files. Code:
+`api/fl_studio.py`, `services/fl_render.py`, `services/fl_package.py`.
 
-1. `POST /api/uploads` stores the files as
-   `storage/{user_id}/{job_id}/{role}/<original name>` and the request as
-   `payload_json` (used by retry). **Keep the producer's file names**:
-   connectors upload under the stored name, and BeatStars shows it.
-2. `start_job` runs the job as an `asyncio` task. **There is no worker queue:
-   quitting the app loses in-flight uploads.** On the next start,
-   `recover_interrupted_jobs` (in the lifespan) marks jobs left `queued` or
-   `uploading` as ended: unfinished targets become `failed` with a "closed
-   before this upload finished" note, so Retry works. A job no worker will
-   finish must never stay `queued`/`uploading`: the worker's catch-all does
-   the same (`_fail_unfinished`) for an unexpected error, with a generic
-   message. Either way a job where a platform already has the beat is a
-   partial success.
-3. Each connector reports `progress_cb(pct, detail)`. The callback hops back
-   to the event loop and writes only when the percentage moves a whole point
-   or the detail line changes. `job.progress` averages all targets.
-   **Mid-upload writes (progress, a draft id, a rotated session) use their own
-   short-lived session and a targeted UPDATE**, never the job's session: a
-   failed write there would leave the job's session needing a rollback, its
-   final commit would fail, and a published beat would be recorded as failed.
-4. Any success creates a `Beat` (a retry updates the job's existing one);
-   returned session data is re-encrypted onto the connection, after the
-   success/failure decision, so a failed save can't fail a published target.
-   Once **every**
-   platform has the beat, the job's stored audio, stems and video are
-   deleted (nothing will retry them); the cover art stays for the upload
-   list. While any platform has failed, everything is kept.
-   The upload's description is the **YouTube** description:
-   `meta.description` is set for YouTube only, rendered after BeatStars so
-   `{beatstars_link}` can resolve. Rendering replaces only the exact
-   placeholders (`{title}`, `{bpm}`, `{key}`, `{tags}`, `{beatstars_link}`)
-   and leaves every other brace as typed; never use `str.format` on it. The Upload page sends it as typed, so `""`
-   uploads with no description; only a missing one (`None`, older jobs) falls
-   back to the Settings template. Nothing is made up for an empty one.
-5. The frontend polls `GET /api/uploads` every 2 s while a job is active.
-6. **Retry re-runs only the platforms that failed.** `POST
-   /api/uploads/{id}/retry` resets failed targets to queued and leaves done
-   ones (with their `external_id`/`public_url`) alone; the worker skips done
-   targets, so a beat is never published twice, and a done BeatStars target
-   still fills `{beatstars_link}`. Nothing failed → 409. The job is claimed
-   with one conditional UPDATE (`status NOT IN (queued, uploading)`), so of
-   two retries at once only one starts a worker; the stored payload is
-   validated before that, so a bad one can't leave the job queued.
-7. **Drafts are finished, not repeated.** A connector that makes a draft
-   first (BeatStars) reports its id through `meta.draft_cb` before any file
-   goes up; the job saves it on the target as `draft_id`, and every reset
-   (`keep_draft`) carries it, so a retry gets it back as `meta.draft_id` and
-   finishes that draft. A publish that went through without an answer is
-   therefore never repeated as a second track. If BeatStars refuses a reused
-   draft, the target fails with "check your BeatStars studio" rather than
-   making a new one.
-8. **A running job can't be removed** (409; the row hides Remove): its
-   platforms may still publish, leaving no record. Removing a finished one
-   skips files Windows won't delete.
+**Why it drives FL's own window.** FL's command line (`FL64.exe /R`) can
+render MP3 and WAV but ignores "Split mixer tracks". So the app uses FL's
+export dialog the way a producer would:
 
-## FL Studio render (desktop)
+1. *(Opening a project only)* Refuse if FL is already running. Set FL's
+   saved export settings to the profile (WAV 32-bit float, MP3 320 kbps,
+   64-point sinc), to be put back afterwards. Start FL with the project and
+   dismiss "Problems loading the project" (missing plugins).
+2. Press Ctrl+R, and put the output path into the Save As box.
+3. In "Rendering to…", tick WAV, MP3 and Split mixer tracks. The dialog's
+   positions were measured on FL 2025 and are scaled to its real size; each
+   option is checked by whether its light **changed** when clicked, since FL's
+   themes colour them differently.
+4. Press Start. FL creates every output empty, fills them, then deletes the
+   silent ones; the render is done when the master and MP3 are there, nothing
+   is empty, and nothing has changed for 6 s.
+5. *(Opening a project only)* End FL without going through its save prompt,
+   so the project file is never written. When the project was already open,
+   FL is left open with the producer's own export settings.
 
-`api/fl_studio.py` (local mode only) + `services/fl_render.py` +
-`services/fl_package.py`. Upload → "Render from FL Studio" takes the Title,
-BPM and Key fields and fills the MP3, Master and Stems slots. **If FL is
-open, its current project is the one rendered** (after the page asks,
-naming it from FL's title bar), as it is now, unsaved changes included.
-Otherwise Windows' file picker chooses an `.flp` and Beatuploader opens it. Renders run one at a time as an `asyncio` task;
-the page polls `GET /fl-studio/renders/{id}` and then downloads the files
-into the browser (so a large stems zip passes through the webview once).
-
-**FL's command line can't do this**: `FL64.exe /R` renders MP3/WAV but
-ignores "Split mixer tracks". So the render drives FL's own export, the way
-a producer would. Opening a project (FL closed):
-1. Refuse if FL is already running.
-2. Set FL's saved export settings (`HKCU\Software\Image-Line\FL Studio <NN>\General`)
-   to the profile: WAV 32-bit float, MP3 320 kbps, 64-point sinc. FL reads
-   these when its dialog opens; they're put back afterwards.
-3. Launch FL with the project. Dismiss "Problems loading the project"
-   (missing plugins) with Enter. The main window title gains the project
-   name once it has loaded.
-4. Ctrl+R → Windows' Save As (matched by class `#32770`, not its localized
-   title) → `<out>\<project>.wav` goes into its focused file name box in one
-   `WM_SETTEXT` and is read back, so keys the producer presses meanwhile can't
-   change it. Typing it is only the fallback.
-5. In "Rendering to…", MP3 and Split mixer tracks **don't** follow the saved
-   settings, so they're clicked. Positions are measured on FL 2025's dialog
-   and scaled to its real size. **LEDs are judged by colour change, never by
-   a colour**: FL themes colour them differently (green by default). Each LED
-   is sampled, clicked and sampled again with the cursor moved off it. No
-   change means the click missed and the render stops; a duller colour means
-   it was already on, so it's clicked back.
-6. Start. FL creates every output empty, fills them, then deletes the ones
-   with no audio; done = master and MP3 non-empty, no empty files, no
-   change for 6 s.
-7. **End FL's process, never through its save prompt**, so the project file
-   is never written.
-
-The open project (FL already running) uses steps 4–6 only: the producer's
-own export settings apply (only WAV, MP3 and Split mixer tracks are ticked),
-and **FL is left open**; a lingering render window gets `WM_CLOSE`.
-
-Packaging (the producer's convention): MP3 and the `_Master.wav` mix become
+The files are named the producer's way: MP3 and the `_Master.wav` mix become
 `<name> [<bpm>bpm, <key>]`; stems keep FL's names; a copy of the WAV and the
 stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 
-## FL Studio companion (desktop)
+### The FL companion
 
 A bubble pinned to FL Studio's bottom-right corner that renders the open
-project and uploads it. `desktop/src-tauri/src/companion.rs` (the window),
-`api/companion.py` (local mode only), `pages/companion.tsx`.
+project and uploads it, without opening the main window. Code:
+`desktop/src-tauri/src/companion.rs` (the window), `api/companion.py`,
+`frontend/src/pages/companion.tsx`.
 
-**Off in releases for now.** It's meant to become a supporter feature: the
-`companion` feature flag (see Feature flags), `false` in `features.json`.
-Without it there's no bubble or banner window and no tray item, and Settings
-hides the bubble's switches (`useFeature("companion")`). The companion API
-stays mounted either way (nothing calls it). The Upload page's own "Render
-from FL Studio" is unaffected. For a dev build with it:
+**Off in releases for now.** It's meant to become a supporter feature,
+behind the `companion` feature flag. Without the flag there's no bubble, no
+banner and no tray item, and Settings hides its switches. The Upload page's
+own "Render from FL Studio" works either way. To try it in a dev build:
 `BEATUPLOADER_FEATURES=companion`.
 
-**The window.** A second Tauri window: borderless, transparent, always on
-top, out of the taskbar and Alt+Tab. It loads `/companion` from the sidecar,
-so, like the main window, it gets **no Tauri IPC**. The shell learns what it
-should look like by long-polling `GET /api/companion/window` (raw HTTP with
-the session secret, like the health check): `mode` (`collapsed` logo,
-`hover` logo with the project name, `expanded` panel), `driving` and
-`enabled`. The page sets the mode with `PUT /companion/window`. Every frame
-(16 ms) a shell thread:
-- shows the window only while `enabled`, not `driving`, FL's main window
-  (class `TFruityLoopsMainForm`) is visible and not minimised, and the
-  foreground window belongs to FL's process **or** to the companion (its own
-  popups count, via the root owner);
-- pins it 16 px in from FL's bottom-right corner, **always panel-sized**,
-  and clips it with a window region to what the page shows (bubble, pill or
-  panel, drawn from the bottom-right), so clicks around the bubble reach FL.
-  The clip grows at once and shrinks only after the page's collapse
-  animation (`SHRINK_DELAY`). **Don't resize the window per mode**: the
-  window moves at once but the web view redraws a moment later, so the
-  content visibly jumps;
-- **never activates it**: it's shown and moved with `SetWindowPos(…
-  SWP_NOACTIVATE)` (Tauri's `show()` would take focus from FL) and is
-  `WS_EX_NOACTIVATE` except while expanded. Opening the panel takes focus,
-  so typing works and a click back into FL (the foreground leaving the
-  companion) sets the mode back to `collapsed`;
-- **never paints a frame**: it's a plain `WS_POPUP`, and its messages are
-  subclassed (`no_frame_paint`) so `WM_NCACTIVATE` goes on with
-  `lParam = -1` and `WM_NCPAINT` is skipped. Otherwise activating it (a
-  click on the panel) has Windows paint a title bar into it, which shows
-  through the page's transparent edges.
+**The window** is a second, borderless, transparent, always-on-top window,
+hidden from the taskbar and Alt+Tab. It shows the `/companion` page, which
+has three looks: the logo, the logo with the project name (on hover), and the
+panel. The shell long-polls `GET /api/companion/window` to learn which look
+to show (`mode`: `collapsed`, `hover` or `expanded`), whether it's `enabled`
+and whether a render is `driving` FL, and every 16 ms keeps it
+pinned 16 px in from FL's corner. It appears only while FL is the active app
+(or the companion itself is), and only when FL's window is visible. It never
+takes focus from FL, except while the panel is open so typing works; clicking
+back into FL collapses it.
 
-**Out of FL's way while it's driven.** Every FL render, the Upload page's
-too, sets `driving` before it touches FL's windows (`fl_studio.begin_render`;
-the state is `services/companion_window.py`). `render_open_project` calls
-`on_driven` once FL renders on its own, which clears it; opening a project
-(FL closed) drives FL throughout, so it's cleared when the render ends, as it
-is on any failure. The render clicks positions in FL's dialog and reads
-pixels, so nothing may cover it or take focus then.
+**Out of FL's way while it's driven.** Every render, the Upload page's too,
+hides the bubble before touching FL's windows, because the render clicks
+positions and reads pixels. While a render runs, a second window shows a
+banner centred at the top of FL ("Exporting <project>, this will only take a
+few seconds", with a lilac fill that eases forward, since FL doesn't report
+progress; the phase moves from `driving` to `rendering` once FL renders on
+its own), then "Done!" or the error, for `EXPORT_LINGER` seconds after. The
+state lives in `services/companion_window.py`. The banner
+ignores clicks and never takes focus.
 
-**The export banner.** So a producer whose cursor is taken over knows why,
-the shell shows a second window (`/companion/banner`) while the window state
-has an `export`: from a render's start until `EXPORT_LINGER` seconds after it
-ends. It reads "Exporting <project>, this will only take a few seconds" over
-a lilac fill that moves by phase (`driving`, then `rendering` once FL renders
-on its own; FL doesn't report its progress, so the fill eases toward a stop
-and completes only when done), then "Done! <project> is exported, so you
-don't need to keep it open." (or that it failed). It sits top-centre on FL's window (the
-main monitor before FL's window is up), is click-through
-(`set_ignore_cursor_events`), never activated, and well above FL's export
-dialogs, which open centred. The project is the `.flp` being opened, else the
-one open in FL, else the title typed for a never-saved project.
+**The form** is the companion's own, separate from the Upload page's draft:
+`GET/PUT /companion/form` (saved as typed in
+`<data_dir>/companion/form.json`) and `PUT/GET/DELETE /companion/artwork`
+(one cover, kept for the next beat).
+When FL has a different project open, the per-beat fields (title, BPM, key,
+description) reset, while tags, platforms and genre carry over.
 
-**The form** is the bubble's own, apart from the Upload draft:
-`GET/PUT /companion/form` (as typed: `<data_dir>/companion/form.json`) and
-`PUT/GET/DELETE /companion/artwork` (one cover, kept for the next beat). It
-remembers which `project` the per-beat fields were typed for; when FL has
-another project open, the page resets title (to the project's name), BPM,
-key and description (to the Settings template) and keeps tags, platforms and
-genre.
+**A run** (`POST /companion/runs`, followed with `GET /companion/runs/{id}`)
+is the same open-project render as the
+Upload page's, then an ordinary upload made straight from the rendered files
+on disk. From there it's the normal pipeline: a failed upload offers "Retry
+upload" (only the failed platforms run again); a failed render offers "Try
+again".
 
-**A run** (`POST /companion/runs`, then `GET /companion/runs/{id}`) is the
-Upload page's open-project render (`fl_studio.begin_render`, shared, so still
-one at a time), then an ordinary `UploadJob` made from the packaged files on
-disk (moved; the cover copied), without passing them through the webview.
-From then on it's the normal pipeline: the page follows the job through
-`GET /uploads`. If it fails, the panel's button becomes "Retry upload"
-(`POST /uploads/{id}/retry`, so only the failed platforms run again; also
-on the main app's upload list); a failed render has no job yet, so its
-"Try again" starts a new run.
+The producer can turn the bubble off in Settings or from the tray ("Show
+bubble in FL Studio", the `companion_enabled` pref); changing it wakes the
+shell's long-poll, so the two stay in step.
 
-**Turning it off:** the "Show bubble in FL Studio" pref (`companion_enabled`,
-Settings and a tray checkbox). Changing it wakes the shell's long-poll, which
-also keeps the tray's check mark in step.
+## The app
 
-## Frontend
+Desktop pages: `/upload` (home), `/dashboard` (Overview), `/platforms`,
+`/library` and `/settings`, reached from a 64px icon rail with the light/dark
+toggle at its foot. There's no account UI. During the beta, controls that
+don't work yet are hidden (`SHOW_UNFINISHED` is `false`). Rules for changing
+the UI: `frontend/CLAUDE.md`.
 
-- **Two builds.** `lib/target.ts::IS_DESKTOP`; website and desktop routes are
-  separate trees in `App.tsx`.
-  - Website: `/`, `/early-access`, `/privacy`, `/terms`, `/devlog`. Vercel Web
-    Analytics runs here only. **Add a `pages/devlog.tsx` entry with every
-    release.** `npm run build` prerenders each route to `dist/<route>.html`
-    (`src/entry-server.tsx` + `scripts/prerender.mjs`, served by `cleanUrls`)
-    so crawlers that don't run JavaScript can read it; the client then renders
-    over it. Each page gets its title from `WEBSITE_PAGES` in `App.tsx` (also
-    set on client navigation) and a canonical link to `www.beatuploader.app`;
-    the home page also gets `SoftwareApplication` JSON-LD. A new website page
-    goes in `WEBSITE_PAGES` and in `public/sitemap.xml`. Code that runs at
-    import must not touch `document` or `window` on the website build.
-  - Desktop: `/upload` (home), `/dashboard`, `/platforms`, `/library`,
-    `/settings`. No analytics. No account UI in either build; the hosted
-    API's account endpoints have no frontend.
-- **Beta simple mode:** `SHOW_UNFINISHED` (`false`) hides every control that
-  doesn't work yet. When a feature works, delete its gate.
-- On desktop, `lib/api.ts` sends `X-Beatuploader-Session`, read from the
-  `<meta name="beatuploader-session">` tag injected into `index.html`.
-- **Upload page** reads in order: 1 Add files, 2 Details, then 3 Send to and
-  the Upload button in a bar pinned to the window's bottom (`<PageBar>`, a
-  slot the layout owns), beside the latest upload with the recent ones a click
-  away. It fits a short window without scrolling. Upload is never disabled:
-  pressed with something missing (MP3, a platform, a tag for BeatStars), it
-  lists what's missing and marks those fields. Platforms that aren't connected
-  show a Connect button that runs the same flow as the Platforms page
-  (`components/connect-platform.tsx`). When FL Studio is installed, "Render
-  from FL Studio" sits beside the drop zone and names the open project
-  (polling `GET /fl-studio/open` every 4 s).
-- **The Upload form is a draft that can't be lost.** `lib/upload-draft.tsx`
-  owns it above the routes (switching pages keeps it) and mirrors every
-  change to `/api/draft` (closing the app, a reload or a crash keeps it):
-  each added file is copied into the data folder, fields save 400 ms after
-  typing stops. On launch the draft is restored; restored files stay on disk
-  and are read back only when Upload is pressed. Starting the upload clears
-  it. If a copy fails, the page says the file wouldn't survive a restart.
-  Restored files are marked "Saved copy · <time>", with a notice to drop
-  re-exported files in, so an old export isn't uploaded by mistake.
-- **The YouTube description starts as the producer's template**, as real,
-  editable text (placeholders included; they're filled in at upload). A new
-  draft holds `description: null` until the template loads, then takes it.
-  While the field still matches the template it was filled with, saving a
-  new template in Settings replaces it; once edited or emptied, it's the
-  producer's. "Reset to template" puts the template back.
-- **Re-uploads are confirmed.** If the title matches an earlier upload that
-  reached any platform (`UploadOut.title`, from `payload_json`), Upload asks
-  first: it would make a second listing and video, not replace them.
-- **Navigation** is a 64px icon rail (`components/sidebar.tsx`) with the
-  light/dark toggle at its foot.
-- **Looks:** the app is soft material, light or dark, with a lilac accent
-  (see `AGENTS.md`). `lib/theme.ts` follows Windows' setting until the
-  producer picks one, then saves it through `/api/prefs`. The website is a light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
-  `components/site-chrome.tsx`, skies generated in `lib/collage-sky.ts`). The
-  brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave
-  on a rounded dark tile (`desktop/src-tauri/app-icon.svg`, see
-  `brand/README.md`).
-- **Landing page = a download funnel.** The Download button is a plain link
-  to the installer, never behind a form. Clicking it opens the "Download
-  started" dialog: install steps that name SmartScreen's warning for the
-  unsigned installer before it appears, and the YouTube-access request (the
-  Google account, posted to the hosted waitlist with `source="download"`). The
-  page ends with the early-release signup (`EarlyReleaseSignup`) for visitors
-  not ready to download. The site doesn't link to the GitHub repo.
-  `VITE_DOWNLOAD_URL` overrides the installer link; `VITE_DONATE_URL` unset
-  hides the donate ask.
+**The Upload page** reads in order: 1 Add files, 2 Details, then 3 Send to
+and the Upload button in a bar pinned to the bottom of the window (`<PageBar>`,
+a slot the layout owns), beside the
+latest upload (earlier ones are a click away). It fits a short window without
+scrolling.
+
+- Upload is never greyed out. Pressed with something missing (the MP3, a
+  platform, a tag BeatStars can use, a limit exceeded), it lists what to fix
+  and marks those fields.
+- Platforms that aren't connected show a Connect button that works like the
+  Platforms page's (`components/connect-platform.tsx`).
+- When FL Studio is installed, "Render from FL Studio" sits beside the drop
+  zone and names the open project (`GET /fl-studio/open`, every 4 s).
+- Uploading a title that already went up (`UploadOut.title`, from the stored
+  request) asks first: it would make a second listing and video, not replace
+  them.
+
+**The draft can't be lost.** The form lives above the pages (switching pages
+keeps it) and is mirrored to the sidecar as it changes, so closing the app, a
+reload or a crash keeps it. Added files are copied into the data folder;
+fields save shortly after typing stops. On launch the draft comes back;
+restored files are marked "Saved copy · <time>", with a reminder to drop
+re-exported files in, so an old export isn't uploaded by mistake. If a file
+or the details can't be saved, the page says so. Starting the upload clears
+the draft.
+
+**The YouTube description** starts as the producer's template, as real,
+editable text: a new draft holds `description: null` until the template
+loads, then takes it. While it still matches the template, saving a new template in
+Settings replaces it; once edited or emptied, it's the producer's. "Reset to
+template" puts the template back.
+
+**The look** is soft material in light or dark, with one lilac accent. The app
+follows Windows' theme until the producer picks one (`lib/theme.ts`), then
+remembers it through `/api/prefs`. The
+brand mark is the wave (`public/logo-wave.svg`); the app icon is the wave on a
+rounded dark tile (`desktop/src-tauri/app-icon.svg`, see `brand/README.md`).
+
+## The website
+
+`beatuploader.app` (`/`, `/early-access`, `/privacy`, `/terms`, `/devlog`) is
+the same frontend built for the web. It's a light cut-paper collage
+(`pages/landing.css`, chrome in `components/site-chrome.tsx`, skies generated
+by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
+
+- **Readable without JavaScript.** `npm run build` prerenders every page to
+  `dist/<route>.html` (`src/entry-server.tsx`, `scripts/prerender.mjs`,
+  served by Vercel's `cleanUrls`), and the browser renders over it. Each page's title comes from `WEBSITE_PAGES` in
+  `App.tsx`, with a canonical link to `www.beatuploader.app`; the home page
+  also has `SoftwareApplication` structured data.
+- **The landing page is a download funnel.** The Download button is a plain
+  link to the installer. Clicking it opens a "Download started" dialog with
+  install steps (warning about SmartScreen before it appears, since the
+  installer is unsigned) and the YouTube-access request (posted to the
+  waitlist with `source="download"`). The page ends with an early-release
+  signup (`EarlyReleaseSignup`) for visitors not ready to download. The site doesn't link to the
+  GitHub repo.
+- `VITE_DOWNLOAD_URL` overrides the installer link; without
+  `VITE_DONATE_URL` the donate ask is hidden.
+- **The devlog** gets an entry with every release.
 - **The demo video** (`public/demo.{webm,mp4}`) is rendered, not recorded:
-  `tools/demo` drives the real desktop UI with mocked data on a virtual clock
-  at 2x, then encodes AV1 + H.264 at 1920×1080, 60 fps. Re-render it when the
-  Upload page changes.
+  `tools/demo` drives the real UI with mocked data on a virtual clock, then
+  encodes AV1 and H.264 at 1920×1080, 60 fps.
 
-## Security model
+## Developing
 
-**Desktop:**
-- The backend binds to 127.0.0.1 only. `LocalSessionMiddleware` rejects any
-  `Host` other than `127.0.0.1:<port>` / `localhost:<port>` (DNS rebinding).
-- Every `/api/*` request needs `X-Beatuploader-Session`, compared in constant
-  time. OAuth callbacks are exempt; their signed `state` is the credential.
-- The served UI has **no Tauri IPC**; only the bundled splash does. That
-  includes the FL companion's window: the shell reads its state from the
-  sidecar instead of taking commands from the page.
+- `npm run dev` (repo root) runs the hosted API and the website together;
+  `dev:api` / `dev:web` run one. For the desktop app, see `desktop/README.md`.
+- The backend dev port is **8001** (Windows leaves stale listeners on 8000):
+  `BACKEND_BASE_URL=http://localhost:8001`, and in `frontend/.env.local`
+  `VITE_API_BASE=http://127.0.0.1:8001/api`.
+- Backend tests: `cd backend && python -m pytest tests/`. They never call live
+  platform APIs.
+- `GET /health` is a liveness check; `/health/ready` also checks the
+  database.
+- Outside debug mode the backend refuses to start with weak secrets; in debug
+  it only warns, so dev runs with no `.env`.
 
-**Both modes:**
-- Platform tokens are Fernet-encrypted at rest; the key is used as-is, never
-  padded or derived. `PlatformOut` never exposes `*_encrypted` fields.
-- Error responses never include exception text (`log.exception` + generic
-  message).
-- The desktop log never holds credentials: no sessions, tokens, passwords or
-  env vars, and no request URLs. `httpx`, `httpcore` and the Google client
-  libraries log at WARNING (`desktop._URL_LOGGERS`), because BeatStars'
-  pre-signed upload links and YouTube's resumable upload links are
-  credentials. Producers may share this file.
-- Every user-controlled string has a `max_length`; uploads are checked
-  against an extension allowlist and per-role size limits.
-- OAuth `state` JWTs carry a nonce and short `exp`. Platform-connect state
-  (`services/platforms/_oauth_state.py`) carries `uid` and `provider`, and is
-  only accepted for that provider; hosted sign-in state carries
-  `purpose=signin`. Don't confuse them in callbacks.
-- Every OAuth platform returns to one route, `GET
-  /platforms/{provider}/callback`: it refuses non-OAuth providers, checks the
-  state, calls the connector's `complete_authorize` and saves the connection
-  with `_upsert_connection` (which BeatStars' password connect uses too).
-
-**Hosted only:** bcrypt directly (not passlib), constant-time login, JWTs
-older than `password_changed_at` rejected (keep `iat`), CORS with explicit
-origins only.
-
-## Hosting & infrastructure
+## Infrastructure
 
 | Piece | Where | Notes |
 |---|---|---|
-| Website | Vercel (Hobby), root `frontend/` | `www` is primary; the apex redirects. |
-| Installer + update feed | GitHub Releases | Built by `desktop-release.yml`. |
+| Website | Vercel (Hobby), root `frontend/` | `www` is primary; the bare domain redirects. |
+| Installer and update feed | GitHub Releases | Built by `desktop-release.yml`. |
 | Hosted API (legacy) | Render free web service `beatuploader-api` (Docker) | `api.beatuploader.app` |
-| Hosted DB (legacy) | Neon Postgres, project `misty-voice-04631137`, branch `production` | Linked via `.neon` (gitignored). |
+| Hosted database (legacy) | Neon Postgres, project `misty-voice-04631137`, branch `production` | Linked via `.neon` (gitignored). |
 | Email | Resend | Hosted transactional mail. |
-| `hello@beatuploader.app` | Cloudflare Email Routing → owner's Gmail; Gmail "Send mail as" over Resend SMTP | |
-| DNS | Cloudflare, every record **DNS-only (grey cloud)** | Proxying breaks Vercel/Render TLS and OAuth redirects. |
+| `hello@beatuploader.app` | Cloudflare Email Routing → the owner's Gmail; Gmail "Send mail as" over Resend SMTP | |
+| DNS | Cloudflare, every record **DNS-only (grey cloud)** | Proxying breaks Vercel's and Render's TLS and the OAuth redirects. |
 
-- **Use Neon's direct host, not `-pooler`**: the pooler breaks asyncpg's
-  prepared statements. Render's `DATABASE_URL` is set by hand.
-- `db._async_database_url` picks SSL by host shape (single-label host → TLS
-  without verification, public host → verified, localhost → none). Keep it.
-- Render's free tier blocks outbound SMTP, so `send_email` uses Resend's HTTPS
-  API when `SMTP_HOST` is `smtp.resend.com`. It has no persistent disk and no
-  `preDeployCommand`, so migrations run on boot.
+- **Use Neon's direct host, not the `-pooler` one**: the pooler breaks
+  asyncpg's prepared statements. Render's `DATABASE_URL` is set by hand.
+- The database connection picks its TLS mode from the host's shape: a
+  single-label host (Render's private network) uses TLS without verification,
+  a public host verified TLS, localhost none.
+- Render's free tier blocks outbound SMTP, so email goes through Resend's
+  HTTPS API when `SMTP_HOST` is `smtp.resend.com`. It has no persistent disk
+  and no pre-deploy step, so migrations run when the service starts.
 - The Docker image is `mcr.microsoft.com/playwright/python:v1.49.0-noble`
-  (Python ≥ 3.11 is required); Playwright is pinned `>=1.49,<1.50` to match it.
-- Gmail "Send mail as" uses its own Resend key (`gmail-send-as`). If sends
+  (Python 3.11 or newer is required), and Playwright is pinned to
+  `>=1.49,<1.50` to match it.
+- Gmail's "Send mail as" uses its own Resend key (`gmail-send-as`). If sends
   hang with nothing in Resend's log, re-enter it in Gmail.
+- Hosted, the rate limiter keys on Cloudflare's `CF-Connecting-IP`, since
+  Cloudflare fronts the API.
 
 Step-by-step deployment: `DEPLOY.md`.
 
 ## Hosted mode (legacy)
 
-The default when `LOCAL_MODE` is unset: a multi-user API with JWT accounts on
-Postgres, Google sign-in, and email. **Don't build new features on it.** The
-one part in use is the waitlist (`POST /api/waitlist`,
-`GET /api/waitlist/count`), fed by the website's download form, the desktop
-app's YouTube access request (`source="app"`) and `/early-access`. During the
-beta it's also the list of emails waiting for YouTube tester access. New
-addresses notify the owner at `WAITLIST_NOTIFY_TO`; tester requests
-(`download`, `app`) also get a short note from hello@. An address's first
-tester request (`tester_requested_at`) sends both even when it's already on
-the list, e.g. from `/early-access`; any other repeat sends nothing, and the
-response is the same 204 either way. Both are sent as background tasks. Render deploys `main` automatically, so a new `source` must
-be merged before a desktop release that sends it.
+When `LOCAL_MODE` isn't set, the backend is a multi-user API with accounts on
+Postgres, Google sign-in and email. **New features don't build on it.**
 
-Google Cloud: YouTube Data API v3 with scopes `youtube.upload` and
+The one part in use is the **waitlist** (`POST /api/waitlist`,
+`GET /api/waitlist/count`). It's fed by the website's download dialog, the
+app's YouTube access request (`source="app"`) and `/early-access`, and during
+the beta it's also the list of people waiting for YouTube tester access.
+
+- A new address notifies the owner (`WAITLIST_NOTIFY_TO`). A tester request
+  (`download` or `app`) also gets a short note from hello@.
+- An address's first tester request (`tester_requested_at`) sends both, even if it was already on
+  the list (for example from `/early-access`); any other repeat sends
+  nothing. The response is the same either way, and the emails go out in the
+  background.
+- Render deploys `main` automatically, so a new `source` must be merged before
+  a desktop release that sends it.
+
+Google Cloud: the YouTube Data API v3, with scopes `youtube.upload` and
 `youtube.readonly` (plus `openid email profile` for hosted sign-in). The
 hosted client is a **Web application**; the desktop client is a separate
-**Desktop app**. The project is in **Testing** mode: only listed test users
-can connect, and refresh tokens expire after 7 days.
+**Desktop app**. The project is in **Testing** mode.
 
 ## Known gaps
 
 Roughly by impact.
 
 - **Google OAuth verification.** Until it's done, YouTube works only for test
-  users and needs reconnecting weekly (review takes 4–6 weeks).
-- **Real YouTube upload from the desktop app** not yet confirmed live (the made video is verified locally).
+  users, who reconnect weekly. Review takes 4–6 weeks.
+- **A real YouTube upload from the desktop app** isn't confirmed live yet
+  (the generated video is verified locally).
 - **Windows code signing.** The installer is unsigned, so SmartScreen warns.
 - **`VITE_DONATE_URL`** isn't set in Vercel, so donate links are hidden.
-- **No worker queue**: quitting loses in-flight uploads (they're marked
-  failed on the next start, so they can be retried).
+- **No worker queue**: quitting loses in-flight uploads (they're marked failed
+  on the next start, so they can be retried).
 - **More platforms**: SoundCloud needs credentials; the rest aren't started.
 - **macOS build**: possible, but the shell's dev path assumes `.venv/Scripts`.
-- **FL Studio render:** it reuses the project's own Mode and Tail, and the
-  open-project path the producer's own bit depth and resampling; dialog positions are measured on FL 2025 (other versions
-  may need re-measuring); FL's own window titles are matched in English.
-  The companion finds FL's main window by its class name, seen on FL 2025
-  only.
+- **FL Studio render**: it uses the project's own Mode and Tail, and on the
+  open-project path the producer's own bit depth and resampling. The dialog
+  is measured on FL 2025 (other versions may need re-measuring), and FL's
+  window titles are matched in English. The companion finds FL's window by
+  its class name, seen on FL 2025 only.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
-  remove the startup entry it may have left.
-- **Hosted only:** Redis-backed rate limiter before multiple workers; object
-  storage instead of local disk; HttpOnly cookies if user HTML ever ships;
-  billing (`User.plan` isn't enforced).
+  remove the startup entry.
+- **Hosted only:** a shared (Redis) rate limiter before running several
+  workers; object storage instead of local disk; HttpOnly cookies if user HTML
+  ever ships; billing (`User.plan` isn't enforced).
