@@ -256,6 +256,11 @@ async def test_startup_recovers_interrupted_jobs(monkeypatch) -> None:
     monkeypatch.setattr(app_main.settings, "run_migrations_on_boot", False)
     monkeypatch.setattr(app_main, "prune_diagnostics", lambda: None)
 
+    async def fake_clear():
+        pass
+
+    monkeypatch.setattr(app_main, "clear_old_artwork", fake_clear)
+
     async with app_main.lifespan(app_main.app):
         pass
 

@@ -58,6 +58,9 @@ entry in `registry.py`. How they fit into an upload: `ARCHITECTURE.md`,
   Write refreshed tokens back.
 - Only `invalid_grant` means reconnect. While the Google app is in Testing,
   refresh tokens expire after 7 days, so that happens weekly.
+- **On a dropped connection, call `next_chunk` again** (bounded). The client
+  re-raises it at once, and only its next call asks the session what YouTube
+  has: failing instead loses a finished video, and Retry posts it twice.
 - YouTube rejects the whole upload over bad metadata: swap `<`/`>` for
   `‹`/`›` (`limits.youtube_safe`) in the title, description and tags.
 - The description is the producer's **YouTube** description; it's filled in by
