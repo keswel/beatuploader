@@ -135,10 +135,20 @@ export function LibraryPage() {
           {!isLoading && !failed && beats.length === 0 && (
             <div className="px-5 py-16 text-center">
               <Music2 className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
-              <div className="text-sm font-medium text-zinc-300">No beats yet</div>
-              <div className="mt-1 text-xs text-zinc-500">
-                Upload your first beat to start your library.
-              </div>
+              {query ? (
+                // Nothing matched the search: the producer may well have beats.
+                <>
+                  <div className="text-sm font-medium text-zinc-300">No beats match “{query}”</div>
+                  <div className="mt-1 text-xs text-zinc-500">Search looks at titles and tags.</div>
+                </>
+              ) : (
+                <>
+                  <div className="text-sm font-medium text-zinc-300">No beats yet</div>
+                  <div className="mt-1 text-xs text-zinc-500">
+                    Upload your first beat to start your library.
+                  </div>
+                </>
+              )}
             </div>
           )}
 
