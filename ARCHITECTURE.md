@@ -216,8 +216,9 @@ An upload is one `UploadJob` per beat with up to five files: the tagged MP3
 5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
 6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed.
    A finished platform is never uploaded to twice, and a BeatStars draft from
-   the first attempt is finished rather than created again. A running job
-   can't be removed.
+   the first attempt is finished rather than created again. A YouTube upload
+   the app quit during is checked first: if YouTube already has the video,
+   it's recorded, not uploaded again. A running job can't be removed.
 
 The upload's description is the **YouTube** description. It starts as the
 producer's template from Settings, with placeholders (`{title}` `{bpm}`
@@ -246,6 +247,10 @@ there's no WAV. Only a sign-in Google actually refuses asks the producer to
 reconnect (Platforms then shows Reauthorize); a network problem just fails
 the upload. A connection dropped mid-upload resumes the upload session
 instead, which also picks up a video that finished while its answer was lost.
+The upload session's link is saved on the job (encrypted, never shown to the
+page) before the video goes up, so after a quit or crash, Retry asks YouTube
+whether that upload finished. Finished: the video is recorded. Unfinished or
+expired: it uploads afresh. No answer: Retry fails and can be pressed again.
 
 **Connecting YouTube.** Google blocks sign-in inside embedded web views, so
 Connect opens the system browser and the app waits until the connection
@@ -551,7 +556,8 @@ Roughly by impact.
 - **Windows code signing.** The installer is unsigned, so SmartScreen warns.
 - **`VITE_DONATE_URL`** isn't set in Vercel, so donate links are hidden.
 - **No worker queue**: quitting loses in-flight uploads (they're marked failed
-  on the next start, so they can be retried).
+  on the next start, so they can be retried; a YouTube upload whose session
+  expired before Retry can't be checked, so it uploads again).
 - **More platforms**: SoundCloud needs credentials; the rest aren't started.
 - **macOS build**: possible, but the shell's dev path assumes `.venv/Scripts`.
 - **FL Studio render**: it uses the project's own Mode and Tail, and on the

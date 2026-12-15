@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import http.client
+import json
 import logging
 import tempfile
 import time
@@ -11,6 +12,7 @@ from typing import Any
 
 import google_auth_httplib2
 import httplib2
+from cryptography.fernet import InvalidToken
 from google.auth.exceptions import RefreshError, TransportError
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -52,6 +54,10 @@ _TRANSPORT_ERRORS = (OSError, httplib2.HttpLib2Error, http.client.HTTPException)
 _SIGN_IN_EXPIRED = "Your YouTube sign-in expired. Reconnect YouTube on the Platforms page."
 _REFRESH_UNREACHABLE = (
     "Couldn't reach Google to renew your YouTube sign-in. Check your connection, then retry."
+)
+_SESSION_UNCHECKED = (
+    "Couldn't ask YouTube whether the last attempt finished. "
+    "Check your connection, then retry."
 )
 
 
@@ -247,6 +253,9 @@ class YouTubeConnector(PlatformConnector):
         session_cb: SessionCallback | None = None,
     ) -> UploadHandle:
         creds = await self._fresh_credentials(connection)
+        finished = await self._finished_earlier(creds, meta.draft_id)
+        if finished is not None:
+            return finished
         if meta.video_path is not None:
             return await self._upload_video(
                 connection, creds, meta.video_path, meta, progress_cb
@@ -270,6 +279,51 @@ class YouTubeConnector(PlatformConnector):
             )
             return await self._upload_video(connection, creds, video, meta, progress_cb)
 
+    async def _finished_earlier(
+        self, creds: Credentials, stored: str | None
+    ) -> UploadHandle | None:
+        """The video an earlier attempt's upload session finished, if any.
+
+        The app can quit after YouTube has the whole file but before the job
+        hears back; uploading again would post the video twice. Any session
+        YouTube didn't finish (incomplete, expired) means a fresh upload, not a
+        resume: the video is made again and may not match the bytes the
+        session already holds."""
+        session = _open_session(stored)
+        if session is None:
+            return None
+
+        def _query() -> tuple[Any, bytes]:
+            # The resumable protocol's status query.
+            return _authorized_http(creds).request(
+                session["uri"],
+                "PUT",
+                headers={"Content-Range": f"bytes */{session['size']}", "content-length": "0"},
+            )
+
+        try:
+            resp, content = await asyncio.to_thread(_query)
+        except (RefreshError, TransportError) as exc:
+            log.warning("YouTube token refresh failed checking the last attempt: %s", exc)
+            raise _refresh_failure(exc) from None
+        except _TRANSPORT_ERRORS as exc:
+            log.warning("Couldn't check the earlier YouTube upload: %s", type(exc).__name__)
+            raise RuntimeError(_SESSION_UNCHECKED) from None
+        if resp.status in (200, 201):
+            try:
+                video_id = json.loads(content)["id"]
+            except (ValueError, KeyError, TypeError):
+                raise RuntimeError(_SESSION_UNCHECKED) from None
+            log.info("YouTube already had this upload; not uploading it again")
+            return _handle(video_id)
+        if resp.status == 429 or resp.status >= 500:
+            # YouTube may have the video: don't risk posting a second one.
+            log.warning("YouTube upload session check answered HTTP %s", resp.status)
+            raise RuntimeError(_SESSION_UNCHECKED)
+        # 308 (unfinished), 404/410 (expired) or another refusal: start over.
+        log.info("The earlier YouTube upload didn't finish (HTTP %s); uploading again", resp.status)
+        return None
+
     async def _upload_video(
         self,
         connection: PlatformConnection,
@@ -284,6 +338,17 @@ class YouTubeConnector(PlatformConnector):
         mimetype = _mimetype_for(upload_file)
         if progress_cb is not None:
             progress_cb(0, f"Uploading video ({human_size(upload_file.stat().st_size)})")
+        loop = asyncio.get_running_loop()
+
+        def _save_session(uri: str, size: int) -> None:
+            # Before the file goes up: a quit mid-upload runs no cleanup, and
+            # Retry needs this link to ask YouTube whether the video landed.
+            # The link alone can finish the upload, so it's stored encrypted.
+            stored = encrypt_token(json.dumps({"uri": uri, "size": size}))
+            try:
+                asyncio.run_coroutine_threadsafe(meta.draft_cb(stored), loop).result()
+            except Exception:
+                log.warning("Couldn't save the YouTube upload session")
 
         def _do_upload() -> dict:
             youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
@@ -310,6 +375,10 @@ class YouTubeConnector(PlatformConnector):
                 body=body,
                 media_body=media,
             )
+            if meta.draft_cb is not None:
+                request.http = _SessionWatch(
+                    request.http, lambda uri: _save_session(uri, media.size())
+                )
             response = None
             try:
                 # status is None until a chunk finishes. Progress caps at 99:
@@ -366,11 +435,46 @@ class YouTubeConnector(PlatformConnector):
                 connection, creds, original_access, original_refresh
             )
 
-        video_id = response["id"]
-        return UploadHandle(
-            external_id=video_id,
-            public_url=f"https://www.youtube.com/watch?v={video_id}",
-        )
+        return _handle(response["id"])
+
+
+def _handle(video_id: str) -> UploadHandle:
+    return UploadHandle(
+        external_id=video_id,
+        public_url=f"https://www.youtube.com/watch?v={video_id}",
+    )
+
+
+def _authorized_http(creds: Credentials) -> Any:
+    return google_auth_httplib2.AuthorizedHttp(creds, http=httplib2.Http())
+
+
+def _open_session(stored: str | None) -> dict | None:
+    """The upload session an earlier attempt saved (meta.draft_id)."""
+    if not stored:
+        return None
+    try:
+        session = json.loads(decrypt_token(stored))
+        return {"uri": str(session["uri"]), "size": int(session["size"])}
+    except (InvalidToken, ValueError, KeyError, TypeError):
+        log.warning("Ignoring an unreadable YouTube upload session")
+        return None
+
+
+class _SessionWatch:
+    """The client's http, reporting the upload session's link as soon as
+    YouTube creates it, before any of the file goes up."""
+
+    def __init__(self, http: Any, on_session: Any):
+        self._http = http
+        self._on_session = on_session
+
+    def request(self, *args: Any, **kwargs: Any) -> tuple[Any, bytes]:
+        resp, content = self._http.request(*args, **kwargs)
+        if self._on_session is not None and resp.status == 200 and "location" in resp:
+            on_session, self._on_session = self._on_session, None
+            on_session(resp["location"])
+        return resp, content
 
 
 _VIDEO_MIMETYPES: dict[str, str] = {
