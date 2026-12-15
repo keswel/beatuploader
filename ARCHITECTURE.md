@@ -192,8 +192,10 @@ An upload is one `UploadJob` per beat with up to five files: the tagged MP3
    progress, written to the database only when it moves a whole point.
    Uploads to the same BeatStars account take turns.
 4. **Results.** Any success creates a `Beat`. Once every platform has the
-   beat, its audio, stems and video are deleted (the cover art stays for the
-   upload list). While any platform has failed, everything is kept for Retry.
+   beat, its audio, stems and video are deleted. The cover art stays for the
+   upload list until 90 days after that (`services/artwork_cleanup.py`, at
+   startup; the list then shows its placeholder). While any platform has
+   failed, everything is kept for Retry.
 5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
 6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed.
    A finished platform is never uploaded to twice, and a BeatStars draft from
