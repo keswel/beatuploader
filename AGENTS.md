@@ -57,13 +57,22 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
      desktop/src-tauri && cargo check`.
    - When behaviour changed, exercise it for real (the `verify` skill). If you
      couldn't verify something, say so plainly.
-4. **Update every doc your change makes wrong, in the same change.** That's
-   the area's `CLAUDE.md` (rules), `ARCHITECTURE.md` (how it works: endpoints,
-   data flow, security, infrastructure, platform status, known gaps),
-   `desktop/README.md`, `DEPLOY.md`, and `privacy.tsx`. A new rule goes in the
-   `CLAUDE.md` of the area it governs; only repo-wide rules go here. Write each
-   fact once, describe the current state only (git holds the history), and fix
-   anything stale you notice.
+   - Re-read the docs for what you touched (step 4) against your diff.
+4. **Keep the docs current. A change isn't done until every doc it made wrong
+   is fixed, in the same change.** Stale docs mislead the next agent, so treat
+   them like code.
+   - **Where:** a rule goes in the `CLAUDE.md` of the area it governs (only
+     repo-wide rules go here); how something works goes in `ARCHITECTURE.md`
+     (endpoints, data flow, security, infrastructure, platform status, known
+     gaps); also `desktop/README.md`, `DEPLOY.md`, and `privacy.tsx` when what
+     we collect changes. New rule or convention? Add it where it belongs.
+   - **How:** match the file you're editing. In a `CLAUDE.md`, a rule is one
+     imperative bullet with its reason; in `ARCHITECTURE.md`, plain
+     sentences for a person. Change the existing line rather than adding
+     another; delete what's no longer true. No more words than the fact needs.
+   - Write each fact once, describe the current state only (git holds the
+     history, so no "now", "changed to" or "since #123"), and fix anything
+     stale you notice.
 
 ## Rules for the whole repo
 

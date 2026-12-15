@@ -87,3 +87,9 @@ pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
 - Every release gets a `pages/devlog.tsx` entry (see the `release` skill).
 - The Download button is a plain link to the installer, never behind a form.
   The site doesn't link to the GitHub repo.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

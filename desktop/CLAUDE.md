@@ -63,3 +63,9 @@ Behind the `companion` flag (off in releases). The page side is
   ends. It's click-through
   (`set_ignore_cursor_events`), never activated, and sits top-centre on FL's
   window, above FL's centred export dialogs.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

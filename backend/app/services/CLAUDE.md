@@ -9,11 +9,11 @@ and "FL Studio". Connector rules: `platforms/CLAUDE.md`.
   `storage/{user_id}/{job_id}/{role}/<original name>`; connectors upload under
   that name and BeatStars shows it. Per-role extensions and size limits are
   `storage.ROLE_LIMITS`.
-- **There is no worker queue**: `start_job` runs a job as an `asyncio` task, so quitting
-  loses it. A job no worker will finish must never stay `queued`/`uploading`:
-  `recover_interrupted_jobs` (at startup) and the worker's catch-all
-  (`_fail_unfinished`) fail its unfinished targets with a message that says to
-  check the platform before retrying.
+- **There is no worker queue**: `start_job` runs a job as an `asyncio` task,
+  so quitting loses it. A job no worker will finish must never stay
+  `queued`/`uploading`: `recover_interrupted_jobs` (at startup) and the
+  worker's catch-all (`_fail_unfinished`) fail its unfinished targets with a
+  message that says to check the platform before retrying.
 - **Mid-upload writes (progress, a draft id, a rotated session) use their own
   short-lived session and a targeted UPDATE**, never the job's session. A
   failed write there would leave the job's session needing a rollback, its
@@ -75,13 +75,19 @@ Local mode only. Renders run one at a time.
 - Done = master and MP3 non-empty, no empty files, nothing changed for 6 s.
   (FL creates every output empty and deletes the silent ones.)
 - **Set the companion's `driving` state before touching FL's windows**
-  (`fl_studio.begin_render`; the state is `services/companion_window.py`). The render
-  clicks positions and reads pixels, so nothing may cover FL or take focus.
-  `render_open_project` calls `on_driven` once FL renders on its own; any
-  other end clears it too.
+  (`fl_studio.begin_render`; the state is `services/companion_window.py`). The
+  render clicks positions and reads pixels, so nothing may cover FL or take
+  focus. `render_open_project` calls `on_driven` once FL renders on its own;
+  any other end clears it too.
 - Packaging is the producer's convention: MP3 and `_Master.wav` become
   `<name> [<bpm>bpm, <key>]`; stems keep FL's names; a WAV copy and the stems
   go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 
 Known limits (also in `ARCHITECTURE.md`, Known gaps): FL's window titles are
 matched in English, and the dialog is measured on FL 2025 only.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

@@ -194,9 +194,10 @@ An upload is one `UploadJob` per beat with up to five files: the tagged MP3
    beat, its audio, stems and video are deleted (the cover art stays for the
    upload list). While any platform has failed, everything is kept for Retry.
 5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
-6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed. A finished platform is never
-   uploaded to twice, and a BeatStars draft from the first attempt is finished
-   rather than created again. A running job can't be removed.
+6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed.
+   A finished platform is never uploaded to twice, and a BeatStars draft from
+   the first attempt is finished rather than created again. A running job
+   can't be removed.
 
 The upload's description is the **YouTube** description. It starts as the
 producer's template from Settings, with placeholders (`{title}` `{bpm}`
@@ -399,8 +400,8 @@ or the details can't be saved, the page says so. Starting the upload clears
 the draft.
 
 **The YouTube description** starts as the producer's template, as real,
-editable text: a new draft holds `description: null` until the template
-loads, then takes it. While it still matches the template, saving a new template in
+editable text: a new draft holds `description: null` until the template loads,
+then takes it. While it still matches the template, saving a new template in
 Settings replaces it; once edited or emptied, it's the producer's. "Reset to
 template" puts the template back.
 
@@ -418,17 +419,18 @@ the same frontend built for the web. It's a light cut-paper collage
 by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
 
 - **Readable without JavaScript.** `npm run build` prerenders every page to
-  `dist/<route>.html` (`src/entry-server.tsx`, `scripts/prerender.mjs`,
-  served by Vercel's `cleanUrls`), and the browser renders over it. Each page's title comes from `WEBSITE_PAGES` in
-  `App.tsx`, with a canonical link to `www.beatuploader.app`; the home page
-  also has `SoftwareApplication` structured data.
+  `dist/<route>.html` (`src/entry-server.tsx`, `scripts/prerender.mjs`, served
+  by Vercel's `cleanUrls`), and the browser renders over it. Each page's title
+  comes from `WEBSITE_PAGES` in `App.tsx`, with a canonical link to
+  `www.beatuploader.app`; the home page also has `SoftwareApplication`
+  structured data.
 - **The landing page is a download funnel.** The Download button is a plain
   link to the installer. Clicking it opens a "Download started" dialog with
   install steps (warning about SmartScreen before it appears, since the
   installer is unsigned) and the YouTube-access request (posted to the
   waitlist with `source="download"`). The page ends with an early-release
-  signup (`EarlyReleaseSignup`) for visitors not ready to download. The site doesn't link to the
-  GitHub repo.
+  signup (`EarlyReleaseSignup`) for visitors not ready to download. The site
+  doesn't link to the GitHub repo.
 - `VITE_DOWNLOAD_URL` overrides the installer link; without
   `VITE_DONATE_URL` the donate ask is hidden.
 - **The devlog** gets an entry with every release.
@@ -492,10 +494,10 @@ the beta it's also the list of people waiting for YouTube tester access.
 
 - A new address notifies the owner (`WAITLIST_NOTIFY_TO`). A tester request
   (`download` or `app`) also gets a short note from hello@.
-- An address's first tester request (`tester_requested_at`) sends both, even if it was already on
-  the list (for example from `/early-access`); any other repeat sends
-  nothing. The response is the same either way, and the emails go out in the
-  background.
+- An address's first tester request (`tester_requested_at`) sends both, even
+  if it was already on the list (for example from `/early-access`); any other
+  repeat sends nothing. The response is the same either way, and the emails go
+  out in the background.
 - Render deploys `main` automatically, so a new `source` must be merged before
   a desktop release that sends it.
 

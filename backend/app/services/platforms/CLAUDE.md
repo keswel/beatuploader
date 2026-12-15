@@ -107,3 +107,9 @@ The HTTP connector is the default and the only one in the desktop build
 
 Built but not live: it needs app credentials (an Artist Pro account) and
 hasn't been checked against the live API.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

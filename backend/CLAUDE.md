@@ -80,7 +80,14 @@ Tests: `python -m pytest tests/` (venv: `.venv\Scripts`).
 
 `config._validate_secrets` refuses to boot with weak secrets when
 `DEBUG=false` (it only warns when `DEBUG=true`). Email goes through
-`send_email`, over Resend's HTTPS API on Render (its free tier blocks SMTP). Use Neon's direct host, not `-pooler` (it breaks asyncpg
-prepared statements). Keep `db._async_database_url`'s SSL-by-host-shape
-logic. Hosted only: constant-time login, JWTs older than
-`password_changed_at` rejected (keep `iat`), CORS with explicit origins.
+`send_email`, over Resend's HTTPS API on Render (its free tier blocks SMTP).
+Use Neon's direct host, not `-pooler` (it breaks asyncpg prepared statements).
+Keep `db._async_database_url`'s SSL-by-host-shape logic. Hosted only:
+constant-time login, JWTs older than `password_changed_at` rejected (keep
+`iat`), CORS with explicit origins.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.
