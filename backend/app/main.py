@@ -21,6 +21,7 @@ from app.api.router import api_router
 from app.config import get_settings
 from app.db import init_db
 from app.models.platform import PlatformProvider
+from app.services.artwork_cleanup import clear_old_artwork
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
 
@@ -95,6 +96,10 @@ async def lifespan(_: FastAPI):
         await recover_interrupted_jobs()
     except Exception:
         log.exception("recovering interrupted uploads failed at startup")
+    try:
+        await clear_old_artwork()
+    except Exception:
+        log.exception("artwork cleanup failed at startup")
     yield
 
 
