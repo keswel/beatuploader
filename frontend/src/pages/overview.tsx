@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
+import { LoadError } from "@/components/load-error";
 import { UploadJobRow } from "@/components/upload-job-row";
 import { Stagger, StaggerItem, FadeUp } from "@/components/motion";
 import { api } from "@/lib/api";
@@ -23,7 +24,13 @@ import { SHOW_UNFINISHED } from "@/lib/target";
 
 export function OverviewPage() {
   const qc = useQueryClient();
-  const { data: uploads = [], isLoading: uploadsLoading } = useQuery({
+  const {
+    data: uploadsData,
+    isLoading: uploadsLoading,
+    isError: uploadsError,
+    isFetching: uploadsFetching,
+    refetch: refetchUploads,
+  } = useQuery({
     queryKey: ["uploads"],
     queryFn: api.uploads.list,
     // Poll while a job runs so a retry started here shows its progress.
@@ -35,11 +42,15 @@ export function OverviewPage() {
       return active ? 2000 : false;
     },
   });
-  const { data: beats = [], isLoading: beatsLoading } = useQuery({
+  const { data: beatsData, isLoading: beatsLoading, isError: beatsError } = useQuery({
     queryKey: ["library", ""],
     queryFn: () => api.library.list({ limit: 50 }),
   });
-  const { data: allPlatforms = [], isLoading: platformsLoading } = useQuery({
+  const {
+    data: platformsData,
+    isLoading: platformsLoading,
+    isError: platformsError,
+  } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
@@ -53,8 +64,16 @@ export function OverviewPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
   });
 
+  // Failed means nothing to show. A failed refresh keeps the last data (the
+  // upload list polls while a job runs), so it doesn't count.
+  const uploadsFailed = uploadsError && !uploadsData;
+  const beatsFailed = beatsError && !beatsData;
+  const platformsFailed = platformsError && !platformsData;
+  const uploads = uploadsData ?? [];
+  const beats = beatsData ?? [];
+
   const isLoading = uploadsLoading || beatsLoading || platformsLoading;
-  const platforms = visiblePlatforms(allPlatforms);
+  const platforms = visiblePlatforms(platformsData ?? []);
 
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
   const pendingPlatforms = platforms.filter((p) => p.status !== "connected").length;
@@ -65,9 +84,11 @@ export function OverviewPage() {
   const drafts = beats.filter((b) => !b.released_at).length;
   const recent = uploads.slice(0, 10);
 
+  // A stat whose data didn't load says so; its zero would be made up.
   const allStats = [
     {
       label: "Total uploads",
+      failed: uploadsFailed,
       value: uploads.length.toLocaleString(),
       change: uploadsThisWeek > 0 ? `+${uploadsThisWeek} this week` : "—",
       trend: uploadsThisWeek > 0 ? "up" : "neutral",
@@ -75,6 +96,7 @@ export function OverviewPage() {
     },
     {
       label: "Beats in library",
+      failed: beatsFailed,
       value: beats.length.toLocaleString(),
       change: drafts > 0 ? `${drafts} drafts` : "All released",
       trend: "neutral",
@@ -82,6 +104,7 @@ export function OverviewPage() {
     },
     {
       label: "Total plays",
+      failed: beatsFailed,
       value: totalPlays >= 1000 ? `${(totalPlays / 1000).toFixed(1)}K` : totalPlays.toString(),
       change: totalPlays > 0 ? "Across all platforms" : "No plays yet",
       trend: "neutral",
@@ -89,6 +112,7 @@ export function OverviewPage() {
     },
     {
       label: "Connected platforms",
+      failed: platformsFailed,
       value: `${connectedCount} / ${platforms.length}`,
       change: pendingPlatforms > 0 ? `${pendingPlatforms} to set up` : "Fully connected",
       trend: "neutral",
@@ -141,23 +165,29 @@ export function OverviewPage() {
                     <Icon className="h-4 w-4 text-zinc-600" />
                   </div>
                   <div className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
-                    {isLoading ? (
+                    {isLoading || stat.failed ? (
                       <span className="text-zinc-700">—</span>
                     ) : (
                       stat.value
                     )}
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-xs">
-                    {stat.trend === "up" && (
-                      <ArrowUpRight className="h-3 w-3 text-emerald-400" />
+                    {stat.failed ? (
+                      <span className="text-red-300">Couldn't load</span>
+                    ) : (
+                      <>
+                        {stat.trend === "up" && (
+                          <ArrowUpRight className="h-3 w-3 text-emerald-400" />
+                        )}
+                        <span
+                          className={
+                            stat.trend === "up" ? "text-emerald-400" : "text-zinc-500"
+                          }
+                        >
+                          {stat.change}
+                        </span>
+                      </>
                     )}
-                    <span
-                      className={
-                        stat.trend === "up" ? "text-emerald-400" : "text-zinc-500"
-                      }
-                    >
-                      {stat.change}
-                    </span>
                   </div>
                 </CardContent>
               </Card>
@@ -184,7 +214,15 @@ export function OverviewPage() {
               </div>
             )}
 
-            {!uploadsLoading && recent.length === 0 && (
+            {uploadsFailed && (
+              <LoadError
+                what="your uploads"
+                onRetry={() => void refetchUploads()}
+                retrying={uploadsFetching}
+              />
+            )}
+
+            {!uploadsLoading && !uploadsFailed && recent.length === 0 && (
               <div className="px-6 py-12 text-center">
                 <UploadCloud className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
                 <div className="text-sm font-medium text-zinc-300">
@@ -287,9 +325,11 @@ export function OverviewPage() {
                 <div>
                   <div className="text-sm font-medium">Connect a platform</div>
                   <div className="text-xs text-zinc-500 mt-0.5">
-                    {pendingPlatforms > 0
-                      ? `${pendingPlatforms} not connected yet`
-                      : "Everything's connected"}
+                    {platformsFailed
+                      ? "Couldn't check your platforms"
+                      : pendingPlatforms > 0
+                        ? `${pendingPlatforms} not connected yet`
+                        : "Everything's connected"}
                   </div>
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-300 transition-colors" />
