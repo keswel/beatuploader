@@ -57,8 +57,11 @@ Local mode only. Renders run one at a time.
   colour LEDs differently (green by default). Sample, click with the cursor
   moved off, sample again: no change means the click missed (stop); duller
   means it was already on (click it back).
-- Dialog positions are measured on FL 2025 and **scaled to the dialog's real
-  width**. Never use raw pixel offsets.
+- Dialog positions are measured on FL 2025 (433 x 611) and **scaled to the
+  dialog's real width**. Never use raw pixel offsets. A dialog of another
+  shape is another layout: stop (`_check_layout`), don't click blind.
+- **Check nothing covers a point before reading or clicking it**
+  (`_check_uncovered`): the screen, not the dialog, gets the read or click.
 - Match Save As by class (`#32770`), not by its localised title. Set the file
   name with one `WM_SETTEXT` and read it back, so keys pressed meanwhile can't
   change it; typing is only the fallback.

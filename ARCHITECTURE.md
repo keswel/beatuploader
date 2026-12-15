@@ -322,9 +322,10 @@ export dialog the way a producer would:
    dismiss "Problems loading the project" (missing plugins).
 2. Press Ctrl+R, and put the output path into the Save As box.
 3. In "Rendering to…", tick WAV, MP3 and Split mixer tracks. The dialog's
-   positions were measured on FL 2025 and are scaled to its real size; each
-   option is checked by whether its light **changed** when clicked, since FL's
-   themes colour them differently.
+   positions were measured on FL 2025 and are scaled to its real size (a
+   dialog of another shape stops the render rather than clicking blind, and
+   so does a window covering it); each option is checked by whether its light
+   **changed** when clicked, since FL's themes colour them differently.
 4. Press Start. FL creates every output empty, fills them, then deletes the
    silent ones; the render is done when the master and MP3 are there, nothing
    is empty, and FL has closed them all. No files within 30 s means the render
