@@ -1,0 +1,95 @@
+# Frontend: rules
+
+React 19 + Vite + Tailwind v4, two builds from one tree: the website
+(`npm run build` → `dist/`) and the desktop app UI (`npm run build:desktop` →
+`dist-desktop/`). **Both type-check; run both** after any change. How the
+pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
+
+## Code
+
+- Import from `src/` with the `@/` alias (`@/lib/api`), never a relative path.
+- `lib/api.ts` is the only module that talks to the backend. Keep
+  `lib/types.ts` in sync with the Pydantic schemas by hand.
+- TanStack Query for server data; `qc.invalidateQueries(...)` after
+  mutations. **Every data view needs loading, empty and error states** (see
+  `pages/library.tsx`). Never show a failed load as empty data.
+- Show a failed action where it happened (next to its button, or in the
+  Upload bar's popover), never with `alert()` and never silently.
+- Use `useAuth()` for the user; don't pass it through props. Use
+  `<AuthedImage>` for images behind auth.
+- Import animation from `motion/react` (not framer-motion). Keep the
+  sidebar's `layoutId="sidebar-pill"`.
+
+## Two builds
+
+- Gate target-specific code on `IS_DESKTOP` (`lib/target.ts::IS_DESKTOP`). Website and
+  desktop routes are separate trees in `App.tsx`. Website-only code must not
+  reach the desktop build, and the reverse.
+- Code that runs at import must not touch `document` or `window` on the
+  website build (it's prerendered in Node).
+- **No analytics in the desktop build.** The website may use Vercel Web
+  Analytics only. If what we collect changes, update
+  `pages/legal/privacy.tsx` and its `updated` date in the same change.
+
+## Desktop app
+
+- **Never keep anything that must survive a restart in `localStorage` or
+  IndexedDB**: the app gets a new port, so empty storage, every launch. Use
+  `/api/draft` or `/api/prefs`.
+- Don't show controls that don't work yet: gate them on `SHOW_UNFINISHED`
+  (`lib/target.ts`, `false` during the beta). When a feature works, delete its
+  gate.
+- Anything that lists, counts or offers platforms goes through
+  `visiblePlatforms()` (`lib/platforms.ts`), never the raw `/platforms` list.
+- A feature a build may or may not have (e.g. for supporters) is a flag in
+  `desktop/features.json`, read with `useFeature(name)` (`lib/features.ts`),
+  off until loaded; e.g. Settings hides the companion's switches behind
+  `useFeature("companion")`.
+- Title, tags and description limits come from `lib/limits.ts`, a hand-kept
+  mirror of `backend/app/schemas/limits.py`. Change both together.
+- The home page is `/upload`. Link there (or `/dashboard` for Overview),
+  never to `/`.
+- A new top-level page needs a nav entry in `components/sidebar.tsx`.
+- **The Upload draft can't be lost.** `lib/upload-draft.tsx` mirrors every
+  change to `/api/draft`. Nothing may write the draft before the saved one has
+  loaded, and a failed save must say so.
+- Upload is never disabled: pressed with something missing, it lists what's
+  missing under "Before you upload" and marks the fields.
+- The served UI (including the FL companion's `/companion` pages) gets **no
+  Tauri IPC**. The companion talks to the shell only through the sidecar
+  (`PUT /companion/window`).
+- Re-render the website's demo video (`tools/demo`) when the Upload page
+  changes visibly.
+
+## App look
+
+- Soft material, light and dark. Surfaces are raised (`bg-raised
+  shadow-raised`: cards, buttons) or sunken (`bg-sunken shadow-pressed`:
+  inputs, wells, toggle groups), with crisp 1–2px shadows. **No gradients,
+  blur or glow.**
+- Reuse `focus-ring`, `fieldClass` (`ui/input.tsx`), `ICON_STROKE`
+  (`lib/utils.ts`) and `<BarPopover>` (`page-bar.tsx`).
+- **One accent: the logo lilac** (`lilac`; `lilac-ink` for text), for focus,
+  selection, progress, the active nav item and a screen's one primary button.
+  Other colour only means state (done, working, error). No decorative colour.
+- Light mode flips the `zinc`, `red`, `emerald` and `amber` scales and the
+  theme tokens under `[data-theme="light"]` (`index.css`). Use only those;
+  **never literal `white`/`black` or other scales**, which won't follow the
+  theme. Check both themes.
+- Keep the UI quiet: show warnings and limits only when they apply.
+
+## Website
+
+- The light cut-paper collage (`pages/landing.css` under `.landing`, chrome in
+  `components/site-chrome.tsx`). Don't mix it with the app's styles.
+- A new page goes in `WEBSITE_PAGES` in `App.tsx` (title and prerender list)
+  and in `public/sitemap.xml`, or crawlers won't see it.
+- Every release gets a `pages/devlog.tsx` entry (see the `release` skill).
+- The Download button is a plain link to the installer, never behind a form.
+  The site doesn't link to the GitHub repo.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

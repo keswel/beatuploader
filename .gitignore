@@ -10,8 +10,10 @@
 !.vscode/extensions.json
 .DS_Store
 
-# Claude Code local state
-.claude/
+# Claude Code local state. Skills are shared procedures (AGENTS.md points to
+# them), so they're committed; settings and permissions stay local.
+.claude/*
+!.claude/skills/
 
 # OS / shell crash dumps
 *.stackdump

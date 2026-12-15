@@ -37,32 +37,15 @@ npm run build
 
 ## Shipping an update
 
-1. Bump `version` in `src-tauri/tauri.conf.json` (and `Cargo.toml`, `package.json`).
-2. `git tag v<version> && git push origin v<version>`.
-3. `.github/workflows/desktop-release.yml` builds, signs, and publishes the
-   release + `latest.json`. Installed apps pick it up on next launch (or tray →
-   "Check for updates").
+Pushing a `v<version>` tag publishes the update to every install, so follow
+the release checklist: `.claude/skills/release/SKILL.md` (version bump in all
+three of `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+`package.json`, the devlog entry, the tag, and checking the release).
 
 The updater **public** key is in `tauri.conf.json`. The **private** key is
-`~/.tauri/beatuploader-updater.key` — back it up and put it in the repo
-secret `TAURI_SIGNING_PRIVATE_KEY`. Lose it and existing installs can never
-auto-update again (they'd need a manual reinstall).
+`~/.tauri/beatuploader-updater.key`, stored as the repo secret
+`TAURI_SIGNING_PRIVATE_KEY`. Back it up: lose it and existing installs can
+never auto-update again (they'd need a manual reinstall).
 
-## YouTube OAuth
-
-Needs a Google OAuth client of type **Desktop app** (not the hosted "Web
-application" client). Desktop clients accept any `http://127.0.0.1:<port>`
-loopback redirect, so the random port is fine. The consent page opens in the
-system browser (Google blocks OAuth inside embedded webviews); the callback
-lands on the local backend and the app polls until the connection appears.
-
-## Security model (local)
-
-- The backend binds 127.0.0.1 only, rejects any `Host` other than its own
-  loopback origin (DNS-rebinding), and requires the per-launch session token
-  (`X-Beatuploader-Session`) on every `/api` call except OAuth callbacks.
-- The token reaches only the app's own page (injected into `index.html`).
-  The served UI gets **no** Tauri IPC — only the bundled splash page does.
-- The backend exits when the shell's stdin pipe closes, so killing or
-  crashing the shell never leaves an orphan holding file locks (which would
-  break the updater).
+How the shell, the sidecar, YouTube sign-in and the security model work:
+`../ARCHITECTURE.md`. Rules for changing the shell: `CLAUDE.md`.
