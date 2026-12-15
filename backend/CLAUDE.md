@@ -75,6 +75,10 @@ Tests: `python -m pytest tests/` (venv: `.venv\Scripts`).
 - **The sidecar exits when its stdin closes.** The shell holds that pipe, so
   the backend can't outlive it and lock files the updater replaces. Don't
   remove that.
+- **Everything the sidecar starts ends with it** (the shell's Job Object).
+  Open URLs with `webbrowser.open` only: on desktop it starts the browser
+  outside the job (`desktop._BrowserOutsideTheJob`), so quitting never closes
+  the producer's browser.
 
 ## Hosted (legacy)
 

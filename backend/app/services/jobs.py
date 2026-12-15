@@ -149,6 +149,11 @@ async def recover_interrupted_jobs() -> None:
         log.warning("Marked %d interrupted upload job(s) as failed", len(stuck))
 
 
+def running() -> int:
+    """How many jobs are running in this process."""
+    return len(_in_flight)
+
+
 def start_job(job_id: int, user_id: int, payload: UploadCreate) -> None:
     """Spawn the job in the running event loop. Returns immediately."""
     task = asyncio.create_task(_run_job(job_id, user_id, payload))

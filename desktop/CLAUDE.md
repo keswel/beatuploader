@@ -1,10 +1,10 @@
 # Desktop shell: rules
 
 Tauri v2 (Rust): `src-tauri/src/main.rs` (startup, tray, updater),
-`companion.rs` (the FL companion's windows), `src/features.rs`. `splash/` is the
-bundled splash page. Build and run: `README.md`. How it fits together, for
-people: `ARCHITECTURE.md`, "The desktop app". Check: `cd src-tauri && cargo
-check`.
+`companion.rs` (the FL companion's windows), `job.rs` (the sidecar's Job
+Object), `src/features.rs`. `splash/` is the bundled splash page. Build and
+run: `README.md`. How it fits together, for people: `ARCHITECTURE.md`, "The
+desktop app". Check: `cd src-tauri && cargo check`.
 
 ## Never break these
 
@@ -23,6 +23,13 @@ check`.
 - **The sidecar exits when its stdin closes**, and the shell holds that pipe,
   so the backend can't outlive the shell and hold file locks the updater
   needs. Don't remove either side.
+- **The sidecar runs in a kill-on-close Job Object** (`job.rs`), spawned
+  suspended so nothing it starts escapes; `stop_backend` ends the whole job.
+  Killing only the sidecar would leave ffmpeg or a rendering FL Studio
+  running, holding files the installer replaces.
+- **An update downloads before it stops anything** and asks first while
+  `GET /api/activity` reports an upload or render: stopping the sidecar ends
+  them.
 - Each launch picks a free loopback port and a new session secret. The
   YouTube OAuth client is compiled in from
   `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` (`option_env!`).
