@@ -55,19 +55,74 @@ def _registry_name(folder_name: str) -> str | None:
     return f"FL Studio {version}"
 
 
+_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
+
+def _uninstall_entries() -> list[tuple[str, str]]:
+    """(DisplayName, UninstallString) of every program in Windows' uninstall
+    list, machine-wide (both registry views) and per user. Read-only."""
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    entries: list[tuple[str, str]] = []
+    roots = (
+        (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY),
+        (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
+        (winreg.HKEY_CURRENT_USER, 0),
+    )
+    for hive, view in roots:
+        try:
+            uninstall = winreg.OpenKey(hive, _UNINSTALL_KEY, 0, winreg.KEY_READ | view)
+        except OSError:
+            continue
+        with uninstall:
+            for i in range(winreg.QueryInfoKey(uninstall)[0]):
+                try:
+                    with winreg.OpenKey(uninstall, winreg.EnumKey(uninstall, i)) as k:
+                        name = winreg.QueryValueEx(k, "DisplayName")[0]
+                        command = winreg.QueryValueEx(k, "UninstallString")[0]
+                except OSError:
+                    continue
+                if isinstance(name, str) and isinstance(command, str):
+                    entries.append((name, command))
+    return entries
+
+
+def _uninstaller_folder(command: str) -> Path | None:
+    """The folder of an UninstallString's program: FL's uninstall.exe sits in
+    its install folder. Quoted or not, arguments or not."""
+    command = command.strip()
+    if command.startswith('"'):
+        exe = command[1:].split('"', 1)[0]
+    else:
+        m = re.match(r"(.+?\.exe)\b", command, re.IGNORECASE)
+        exe = m.group(1) if m else command
+    return Path(exe).parent if exe else None
+
+
 def find_install(program_files: Path | None = None) -> FlInstall | None:
-    """The newest FL Studio under Program Files\\Image-Line, if any."""
+    """The newest FL Studio installed, if any.
+
+    Windows' uninstall list knows where each edition went (a custom folder
+    too); Program Files\\Image-Line is the fallback for an install it lacks."""
+    candidates: list[tuple[str, Path]] = []
+    for name, command in _uninstall_entries():
+        folder = _uninstaller_folder(command)
+        if folder is not None:
+            candidates.append((name, folder))
     root = (program_files or Path(os.environ.get("ProgramFiles", r"C:\Program Files"))) / "Image-Line"
+    if root.is_dir():
+        candidates.extend((folder.name, folder) for folder in root.iterdir())
+
     best: tuple[int, FlInstall] | None = None
-    if not root.is_dir():
-        return None
-    for folder in root.iterdir():
-        reg = _registry_name(folder.name)
+    for name, folder in candidates:
+        reg = _registry_name(name)
         exe = folder / "FL64.exe"
         if reg is None or not exe.is_file():
             continue
         version = int(reg.rsplit(" ", 1)[1])
-        install = FlInstall(exe=exe, name=folder.name, registry_key=rf"Software\Image-Line\{reg}")
+        install = FlInstall(exe=exe, name=name, registry_key=rf"Software\Image-Line\{reg}")
         if best is None or version > best[0]:
             best = (version, install)
     return best[1] if best else None

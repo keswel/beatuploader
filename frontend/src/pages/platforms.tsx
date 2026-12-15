@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { cn } from "@/lib/utils";
@@ -93,7 +94,7 @@ const statusMap = {
 export function PlatformsPage() {
   const qc = useQueryClient();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
@@ -123,9 +124,9 @@ export function PlatformsPage() {
         </div>
       )}
 
-      {error && (
-        <Card className="p-6 text-sm text-red-300">
-          Couldn't load your platforms. Restart Beatuploader and try again.
+      {error && !data && (
+        <Card>
+          <LoadError what="your platforms" onRetry={() => void refetch()} retrying={isFetching} />
         </Card>
       )}
 

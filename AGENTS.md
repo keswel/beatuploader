@@ -41,6 +41,11 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
   `updated` date in the same change.
 - **Never store platform passwords.** Store the session or tokens only,
   Fernet-encrypted.
+- **Never lose the producer's work, and never tell them something false.**
+  Nothing is cut, overwritten or deleted behind their back, and a failure
+  never shows as empty or fine (no made-up zeros, no "Connect a platform"
+  when their accounts are fine). Say what happened, the state they're in, and
+  what to do, and only when it applies: keep the UI quiet otherwise.
 
 ## Workflow
 
@@ -48,17 +53,21 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
    `CLAUDE.md`. For a new feature, a new platform, or anything touching
    security, storage, the upload pipeline, the shell or releases, also read
    the relevant `ARCHITECTURE.md` sections.
-2. **Make the change**, following the area's rules and the surrounding code.
-3. **Review before calling it done.**
+2. **Prove the problem first.** Reproduce a bug (a failing test, or a real
+   run) before fixing it; if it doesn't reproduce, say so instead of fixing a
+   guess. Fix the cause in its simplest form, with the smallest diff that
+   does it, and show the same check passing after.
+3. **Make the change**, following the area's rules and the surrounding code.
+4. **Review before calling it done.**
    - Re-read your whole diff as a reviewer: bugs, edge cases, leftover debug
      code, unrelated changes, stale comments.
    - Run what applies and read the output: `cd backend && python -m pytest
-     tests/`; `cd frontend && npm run build && npm run build:desktop`; `cd
-     desktop/src-tauri && cargo check`.
+     tests/`; `cd frontend && npm test && npm run build && npm run build:desktop`;
+     `cd desktop/src-tauri && cargo check`.
    - When behaviour changed, exercise it for real (the `verify` skill). If you
      couldn't verify something, say so plainly.
-   - Re-read the docs for what you touched (step 4) against your diff.
-4. **Keep the docs current. A change isn't done until every doc it made wrong
+   - Re-read the docs for what you touched (step 5) against your diff.
+5. **Keep the docs current. A change isn't done until every doc it made wrong
    is fixed, in the same change.** Stale docs mislead the next agent, so treat
    them like code.
    - **Where:** a rule goes in the `CLAUDE.md` of the area it governs (only
