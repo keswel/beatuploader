@@ -51,7 +51,10 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
 
 The sidecar exits as soon as its stdin closes. The shell holds that pipe, so
 the backend can never outlive the shell and keep files locked that an update
-needs to replace.
+needs to replace. The sidecar also runs in a kill-on-close Windows Job Object
+(`job.rs`), so what it starts (ffmpeg, an FL Studio it opened to render) ends
+with it, even if the shell crashes. The browser it opens for a sign-in is the
+exception: it's started outside the job, so quitting never closes it.
 
 Started with `--hidden` (the "Start with Windows" entry), the app opens in the
 tray only. The sidecar writes that entry (`services/autostart.py`, under
@@ -119,7 +122,12 @@ replace it with the public build).
 
 The app checks for updates on launch and from tray → "Check for updates",
 using `tauri-plugin-updater` and the `latest.json` of the latest GitHub
-release. Pushing a `v*` tag runs `desktop-release.yml`, which:
+release. Install downloads the update first, so a failed download stops
+nothing. If an upload or FL Studio render is running (`GET /api/activity`),
+it asks before stopping it ("Install anyway" / "Later"). Only then does it
+stop the sidecar and run the installer.
+
+Pushing a `v*` tag runs `desktop-release.yml`, which:
 
 1. checks the tag matches the version in `tauri.conf.json`, `Cargo.toml` and
    `desktop/package.json`;

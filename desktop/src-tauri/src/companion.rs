@@ -606,7 +606,7 @@ fn set_exstyle(hwnd: HWND, bits: u32, on: bool) {
 
 /// One HTTP/1.1 request to the sidecar, raw over TcpStream like the shell's
 /// health check. Returns the body of a 2xx answer.
-fn request(
+pub(crate) fn request(
     port: u16,
     session: &str,
     method: &str,

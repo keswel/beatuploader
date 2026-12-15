@@ -19,8 +19,10 @@ from __future__ import annotations
 import logging
 import logging.handlers
 import os
+import subprocess
 import sys
 import threading
+import webbrowser
 from pathlib import Path
 
 
@@ -84,6 +86,40 @@ def _exit_when_parent_dies() -> None:
         threading.Thread(target=watch, name="parent-watchdog", daemon=True).start()
 
 
+class _BrowserOutsideTheJob(webbrowser.BaseBrowser):
+    """The default browser, started outside the shell's Job Object.
+
+    The shell runs the sidecar in a kill-on-close job, so whatever it starts
+    (ffmpeg, an FL Studio it opened) ends with it. A browser it starts
+    because none was running must not: quitting or updating Beatuploader
+    would close it, with the producer's tabs. rundll32 leaves the job and
+    opens the URL from outside it."""
+
+    def open(self, url: str, new: int = 0, autoraise: bool = True) -> bool:
+        try:
+            subprocess.Popen(
+                ["rundll32.exe", "url.dll,FileProtocolHandler", url],
+                creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NO_WINDOW,
+                # Not our stdin: that pipe is the shell's lifeline.
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            # Started inside a job that forbids leaving it (not the shell's).
+            logging.getLogger(__name__).warning("Opening the browser from inside the job")
+            os.startfile(url)  # type: ignore[attr-defined]
+        return True
+
+
+def _open_browsers_outside_the_job() -> None:
+    # A BROWSER the developer set (the verify skill's URL logger) still wins.
+    if sys.platform == "win32" and not os.environ.get("BROWSER"):
+        webbrowser.register(
+            "beatuploader", None, _BrowserOutsideTheJob("beatuploader"), preferred=True
+        )
+
+
 def main() -> None:
     _configure_env()
 
@@ -92,6 +128,7 @@ def main() -> None:
     settings = get_settings()
     _configure_logging(Path(settings.data_dir))
     _exit_when_parent_dies()
+    _open_browsers_outside_the_job()
 
     import uvicorn
 

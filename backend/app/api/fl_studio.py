@@ -106,8 +106,12 @@ async def begin_render(body: FlRenderCreate) -> _Render:
         return await _begin(body)
 
 
+def rendering() -> bool:
+    return any(r.status == "rendering" for r in _renders.values())
+
+
 async def _begin(body: FlRenderCreate) -> _Render:
-    if any(r.status == "rendering" for r in _renders.values()):
+    if rendering():
         raise HTTPException(status.HTTP_409_CONFLICT, "A render is already running")
     # Rendering the open project drives the running FL, so only opening a
     # project needs the install.

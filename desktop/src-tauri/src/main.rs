@@ -15,9 +15,11 @@
 
 mod companion;
 mod features;
+mod job;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -29,7 +31,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
+use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
 
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -41,7 +44,16 @@ fn companion_on() -> bool {
 }
 
 #[derive(Default)]
-struct Backend(Mutex<Option<Child>>);
+struct Backend(Mutex<Option<Sidecar>>);
+
+/// The running sidecar, the Job Object it runs in (`None` if Windows refused
+/// one), and where it listens.
+struct Sidecar {
+    child: Child,
+    job: Option<job::Job>,
+    port: u16,
+    session: String,
+}
 
 /// The shell's log file: `shell.log` beside the backend's `backend.log`, in
 /// the folder `default_data_dir()` in backend/app/config.py uses, so both are
@@ -81,7 +93,7 @@ fn backend_command(app: &AppHandle) -> Result<Command, String> {
     Ok(Command::new(exe))
 }
 
-fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, String> {
+fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Sidecar, String> {
     let mut cmd = backend_command(app)?;
     cmd.env("BEATUPLOADER_PORT", port.to_string())
         .env("BEATUPLOADER_SESSION", session)
@@ -100,6 +112,8 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
     // The page asks the sidecar which features this build has.
     cmd.env("FEATURES", serde_json::to_string(features::all()).unwrap_or_default());
 
+    // Suspended until it's in its job, so nothing it starts can escape it.
+    let mut flags = CREATE_SUSPENDED;
     if !cfg!(debug_assertions) {
         // For "Start with Windows" (backend/app/services/autostart.py). Not
         // in dev builds, so they never register themselves.
@@ -108,14 +122,18 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
         }
         // Backend logs to %APPDATA%\Beatuploader\logs; no console window.
         cmd.stdout(Stdio::null()).stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
+        flags |= CREATE_NO_WINDOW;
     }
-    cmd.spawn().map_err(|e| format!("Couldn't start the backend: {e}"))
+    cmd.creation_flags(flags);
+    let mut child = cmd.spawn().map_err(|e| format!("Couldn't start the backend: {e}"))?;
+    let job = job::Job::assign(&child)
+        .map_err(|e| log::warn!("The backend runs without a job: {e}"))
+        .ok();
+    if let Err(e) = job::resume(child.id()) {
+        let _ = child.kill();
+        return Err(format!("Couldn't start the backend: {e}"));
+    }
+    Ok(Sidecar { child, job, port, session: session.to_string() })
 }
 
 /// Poll GET /health until it returns 200. Raw HTTP over TcpStream so we don't
@@ -123,8 +141,8 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Child, Str
 fn wait_until_ready(app: &AppHandle, port: u16) -> Result<(), String> {
     let deadline = Instant::now() + BACKEND_READY_TIMEOUT;
     while Instant::now() < deadline {
-        if let Some(child) = app.state::<Backend>().0.lock().unwrap().as_mut() {
-            if let Ok(Some(status)) = child.try_wait() {
+        if let Some(sidecar) = app.state::<Backend>().0.lock().unwrap().as_mut() {
+            if let Ok(Some(status)) = sidecar.child.try_wait() {
                 return Err(format!("The backend exited during startup ({status})."));
             }
         }
@@ -147,10 +165,48 @@ fn wait_until_ready(app: &AppHandle, port: u16) -> Result<(), String> {
 }
 
 fn stop_backend(app: &AppHandle) {
-    if let Some(mut child) = app.state::<Backend>().0.lock().unwrap().take() {
-        let _ = child.kill();
-        let _ = child.wait();
+    if let Some(mut sidecar) = app.state::<Backend>().0.lock().unwrap().take() {
+        // Its whole job: what it started (ffmpeg, an FL Studio it opened)
+        // would otherwise keep running and hold files an update replaces.
+        if let Some(job) = &sidecar.job {
+            job.terminate();
+        }
+        let _ = sidecar.child.kill();
+        let _ = sidecar.child.wait();
     }
+}
+
+/// The warning to show before installing stops the sidecar, from what it says
+/// is running. `None` if nothing is, or if it can't say (then there's nothing
+/// true to warn about).
+fn running_work(app: &AppHandle) -> Option<String> {
+    let (port, session) = {
+        let backend = app.state::<Backend>();
+        let guard = backend.0.lock().unwrap();
+        let sidecar = guard.as_ref()?;
+        (sidecar.port, sidecar.session.clone())
+    };
+    let timeout = Duration::from_secs(5);
+    let body = companion::request(port, &session, "GET", "/api/activity", None, timeout)
+        .map_err(|e| log::warn!("activity check: {e}"))
+        .ok()?;
+    let v: serde_json::Value = serde_json::from_str(&body).ok()?;
+    running_warning(
+        v["uploads"].as_u64().unwrap_or(0),
+        v["rendering"].as_bool().unwrap_or(false),
+    )
+}
+
+fn running_warning(uploads: u64, rendering: bool) -> Option<String> {
+    let what = match (uploads, rendering) {
+        (0, false) => return None,
+        (0, true) => "An FL Studio render is running. Installing now will stop it.",
+        (1, false) => "An upload is running. Installing now will stop it.",
+        (_, false) => "Uploads are running. Installing now will stop them.",
+        (1, true) => "An upload and an FL Studio render are running. Installing now will stop them.",
+        (_, true) => "Uploads and an FL Studio render are running. Installing now will stop them.",
+    };
+    Some(what.to_string())
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -180,7 +236,7 @@ fn start_backend(app: AppHandle) {
         };
         let session = Alphanumeric.sample_string(&mut rand::thread_rng(), 48);
         match spawn_backend(&app, port, &session) {
-            Ok(child) => *app.state::<Backend>().0.lock().unwrap() = Some(child),
+            Ok(sidecar) => *app.state::<Backend>().0.lock().unwrap() = Some(sidecar),
             Err(e) => return show_startup_error(&app, &e),
         }
         if let Err(e) = wait_until_ready(&app, port) {
@@ -221,20 +277,7 @@ async fn check_for_updates(app: AppHandle, user_initiated: bool) {
                 ))
                 .show(move |install| {
                     if install {
-                        tauri::async_runtime::spawn(async move {
-                            // The installer replaces backend files — release
-                            // the running sidecar's locks first.
-                            stop_backend(&handle);
-                            if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
-                                log::error!("update failed: {e}");
-                                handle
-                                    .dialog()
-                                    .message(format!("The update failed: {e}"))
-                                    .kind(MessageDialogKind::Error)
-                                    .blocking_show();
-                            }
-                            handle.restart();
-                        });
+                        tauri::async_runtime::spawn(install_update(handle, update));
                     }
                 });
         }
@@ -255,6 +298,47 @@ async fn check_for_updates(app: AppHandle, user_initiated: bool) {
             }
         }
     }
+}
+
+/// Download first, so a failed download stops nothing. Then ask before
+/// stopping an upload or render, and stop the sidecar only right before the
+/// installer, which replaces its files.
+async fn install_update(app: AppHandle, update: Update) {
+    let bytes = match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            log::error!("update download failed: {e}");
+            app.dialog()
+                .message(format!("The update couldn't be downloaded: {e}"))
+                .kind(MessageDialogKind::Error)
+                .blocking_show();
+            return;
+        }
+    };
+    if let Some(warning) = running_work(&app) {
+        let install = app
+            .dialog()
+            .message(warning)
+            .title("Install the update?")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Install anyway".into(),
+                "Later".into(),
+            ))
+            .blocking_show();
+        if !install {
+            return;
+        }
+    }
+    stop_backend(&app);
+    // On success this doesn't return: the installer runs and the app exits.
+    if let Err(e) = update.install(bytes) {
+        log::error!("update failed: {e}");
+        app.dialog()
+            .message(format!("The update failed: {e}"))
+            .kind(MessageDialogKind::Error)
+            .blocking_show();
+    }
+    app.restart();
 }
 
 /// The tray's "Show bubble in FL Studio" item, kept in step with the pref.
@@ -375,4 +459,30 @@ fn main() {
                 stop_backend(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::running_warning;
+
+    #[test]
+    fn the_update_warns_only_about_what_is_running() {
+        assert_eq!(running_warning(0, false), None);
+        assert_eq!(
+            running_warning(1, false).as_deref(),
+            Some("An upload is running. Installing now will stop it.")
+        );
+        assert_eq!(
+            running_warning(2, false).as_deref(),
+            Some("Uploads are running. Installing now will stop them.")
+        );
+        assert_eq!(
+            running_warning(0, true).as_deref(),
+            Some("An FL Studio render is running. Installing now will stop it.")
+        );
+        assert_eq!(
+            running_warning(1, true).as_deref(),
+            Some("An upload and an FL Studio render are running. Installing now will stop them.")
+        );
+    }
 }
