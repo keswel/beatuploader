@@ -196,9 +196,23 @@ def test_project_name_from_title(title, expected):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows process list")
 def test_pids_finds_running_processes_by_image_name():
+    import ctypes
     import os
+    from ctypes import wintypes
 
-    image = Path(sys.executable).name
+    # This process's real image, asked from Windows: sys.executable can be a
+    # launcher (a venv's python.exe runs a Store Python's python3.11.exe).
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+    ]
+    buf = ctypes.create_unicode_buffer(32768)
+    size = wintypes.DWORD(len(buf))
+    assert kernel32.QueryFullProcessImageNameW(
+        kernel32.GetCurrentProcess(), 0, buf, ctypes.byref(size)
+    )
+    image = Path(buf.value).name
     assert os.getpid() in fl_render._pids(image)
     assert os.getpid() in fl_render._pids(image.upper())  # Windows names ignore case
     assert fl_render._pids("no-such-program-here.exe") == []
