@@ -11,8 +11,10 @@ pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
 - `lib/api.ts` is the only module that talks to the backend. Keep
   `lib/types.ts` in sync with the Pydantic schemas by hand.
 - TanStack Query for server data; `qc.invalidateQueries(...)` after
-  mutations. **Every data view needs loading, empty and error states** (see
-  `pages/library.tsx`). Never show a failed load as empty data.
+  mutations. **Every data view needs loading, empty and error states.** Never
+  show a failed load as empty data (no zeros, no "Fully connected"): show
+  `<LoadError>` (`components/load-error.tsx`, with Retry), and only when
+  there's no data, since a failed background refresh keeps the last data.
 - Show a failed action where it happened (next to its button, or in the
   Upload bar's popover), never with `alert()` and never silently.
 - Use `useAuth()` for the user; don't pass it through props. Use

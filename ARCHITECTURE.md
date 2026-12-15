@@ -370,8 +370,9 @@ shell's long-poll, so the two stay in step.
 Desktop pages: `/upload` (home), `/dashboard` (Overview), `/platforms`,
 `/library` and `/settings`, reached from a 64px icon rail with the light/dark
 toggle at its foot. There's no account UI. During the beta, controls that
-don't work yet are hidden (`SHOW_UNFINISHED` is `false`). Rules for changing
-the UI: `frontend/CLAUDE.md`.
+don't work yet are hidden (`SHOW_UNFINISHED` is `false`). When a page's data
+can't be loaded, it says so and offers Retry instead of showing it as empty.
+Rules for changing the UI: `frontend/CLAUDE.md`.
 
 **The Upload page** reads in order: 1 Add files, 2 Details, then 3 Send to
 and the Upload button in a bar pinned to the bottom of the window (`<PageBar>`,
