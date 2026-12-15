@@ -84,6 +84,7 @@ The sidecar runs in **local mode** (`LOCAL_MODE=true`, set by
 | The Upload page's draft | `draft/` |
 | UI preferences | `prefs.json` |
 | The FL companion's form and cover | `companion/` |
+| FL Studio's render-dialog colours, learned per theme | `fl_leds.json` |
 
 The logs never leave the PC, and they never contain credentials or request
 URLs, so producers can share them when asking for help.
@@ -327,12 +328,18 @@ export dialog the way a producer would:
    dismiss "Problems loading the project" (missing plugins).
 2. Press Ctrl+R, and put the output path into the Save As box.
 3. In "Rendering to…", tick WAV, MP3 and Split mixer tracks. The dialog's
-   positions were measured on FL 2025 and are scaled to its real size; each
-   option is checked by whether its light **changed** when clicked, since FL's
-   themes colour them differently.
+   positions were measured on FL 2025 and are scaled to its real size (a
+   dialog of another shape stops the render rather than clicking blind, and
+   so does a window covering it); each option is checked by whether its light
+   **changed** when clicked, since FL's themes colour them differently.
+   That click also teaches the app the theme's on and off colours, so later
+   renders leave an option that's already on alone instead of clicking it
+   off and on again; a theme it hasn't seen is clicked and learned.
 4. Press Start. FL creates every output empty, fills them, then deletes the
    silent ones; the render is done when the master and MP3 are there, nothing
-   is empty, and nothing has changed for 6 s.
+   is empty, and FL has closed them all. No files within 30 s means the render
+   never started, and a missing master or MP3 once there are files means its
+   option is off: both stop the render at once with a message.
 5. *(Opening a project only)* End FL without going through its save prompt,
    so the project file is never written. When the project was already open,
    FL is left open with the producer's own export settings.

@@ -58,9 +58,16 @@ Local mode only. Renders run one at a time.
 - **Judge an export LED by its colour changing, never by a colour.** FL themes
   colour LEDs differently (green by default). Sample, click with the cursor
   moved off, sample again: no change means the click missed (stop); duller
-  means it was already on (click it back).
-- Dialog positions are measured on FL 2025 and **scaled to the dialog's real
-  width**. Never use raw pixel offsets.
+  means it was already on (click it back). A confirmed click is remembered as
+  that theme's off/on pair (`local_state.fl_led_colours`); a later render
+  skips the click for an LED in a remembered lit colour, and falls back to
+  clicking for any colour it doesn't recognise (a new theme) or that two
+  remembered themes disagree on. A missing output forgets them all.
+- Dialog positions are measured on FL 2025 (433 x 611) and **scaled to the
+  dialog's real width**. Never use raw pixel offsets. A dialog of another
+  shape is another layout: stop (`_check_layout`), don't click blind.
+- **Check nothing covers a point before reading or clicking it**
+  (`_check_uncovered`): the screen, not the dialog, gets the read or click.
 - Match Save As by class (`#32770`), not by its localised title. Set the file
   name with one `WM_SETTEXT` and read it back, so keys pressed meanwhile can't
   change it; typing is only the fallback.
@@ -75,8 +82,13 @@ Local mode only. Renders run one at a time.
   A lingering render window gets `WM_CLOSE`.
 - In the dialog, WAV, MP3 and Split mixer tracks are clicked: MP3 and Split
   don't follow the saved settings.
-- Done = master and MP3 non-empty, no empty files, nothing changed for 6 s.
-  (FL creates every output empty and deletes the silent ones.)
+- **Check that each step happened; never wait a guessed time.** Read an LED
+  once it has held still (`_settled_patch`), wait for a click to change it,
+  wait for FL to go idle (`_wait_idle`) after opening a project.
+- Done = master and MP3 non-empty, no empty files, and FL has closed them
+  (`_closed`). FL creates every output the moment it starts: no files within
+  30 s = it never started; files but no master or MP3 = that option is off.
+  Both fail at once.
 - **Set the companion's `driving` state before touching FL's windows**
   (`fl_studio.begin_render`; the state is `services/companion_window.py`). The
   render clicks positions and reads pixels, so nothing may cover FL or take

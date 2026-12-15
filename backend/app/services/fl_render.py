@@ -250,11 +250,51 @@ if sys.platform == "win32":
     _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     _gdi32.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
     _gdi32.GetPixel.restype = wintypes.DWORD
+
+    class _BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [
+            ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+            ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+            ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+            ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+            ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD),
+        ]
+
+    _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    _gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    _gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    _gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    _gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    _gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    _gdi32.BitBlt.argtypes = [
+        wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD,
+    ]
+    _gdi32.GetDIBits.argtypes = [
+        wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+        ctypes.c_void_p, wintypes.UINT,
+    ]
+    _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    _gdi32.DeleteDC.argtypes = [wintypes.HDC]
     _user32.SendMessageTimeoutW.argtypes = [
         wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
         wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
     ]
     _user32.SendMessageTimeoutW.restype = wintypes.LPARAM
+    _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    _kernel32.CreateFileW.restype = wintypes.HANDLE
+    _user32.WaitForInputIdle.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _user32.WaitForInputIdle.restype = wintypes.DWORD
+    _user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    _user32.WindowFromPoint.restype = wintypes.HWND
+    _user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    _user32.GetAncestor.restype = wintypes.HWND
 
     class _GUITHREADINFO(ctypes.Structure):
         _fields_ = [
@@ -466,17 +506,49 @@ Patch = tuple[tuple[int, int, int], ...]
 
 
 def _patch(x: int, y: int) -> Patch:
-    """The screen's colours in a small grid around an LED, as (r, g, b)."""
-    hdc = _user32.GetDC(0)
+    """The screen's colours in a small grid around an LED, as (r, g, b).
+
+    One copy of the 9 x 9 area (BitBlt), then every other pixel of it: a
+    GetPixel per pixel costs ~7 ms each on a composited desktop, and reads
+    are repeated until an LED holds still."""
+    screen = _user32.GetDC(0)
+    mem = _gdi32.CreateCompatibleDC(screen)
+    bitmap = _gdi32.CreateCompatibleBitmap(screen, 9, 9)
+    old = _gdi32.SelectObject(mem, bitmap)
     try:
-        pixels = []
-        for dy in range(-4, 5, 2):
-            for dx in range(-4, 5, 2):
-                c = _gdi32.GetPixel(hdc, x + dx, y + dy)
-                pixels.append((c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF))
-        return tuple(pixels)
+        _gdi32.BitBlt(mem, 0, 0, 9, 9, screen, x - 4, y - 4, 0x00CC0020)  # SRCCOPY
+        info = _BITMAPINFOHEADER(
+            ctypes.sizeof(_BITMAPINFOHEADER), 9, -9, 1, 32, 0, 0, 0, 0, 0, 0
+        )  # top-down, 32-bit BGRA
+        buf = (ctypes.c_ubyte * (9 * 9 * 4))()
+        _gdi32.GetDIBits(mem, bitmap, 0, 9, buf, ctypes.byref(info), 0)
+        return tuple(
+            (buf[i + 2], buf[i + 1], buf[i])
+            for dy in range(0, 9, 2)
+            for dx in range(0, 9, 2)
+            for i in [(dy * 9 + dx) * 4]
+        )
     finally:
-        _user32.ReleaseDC(0, hdc)
+        _gdi32.SelectObject(mem, old)
+        _gdi32.DeleteObject(bitmap)
+        _gdi32.DeleteDC(mem)
+        _user32.ReleaseDC(0, screen)
+
+
+def _settled_patch(x: int, y: int, timeout: float = 3.0, steady: int = 6) -> Patch:
+    """The LED's colours once they've held still for ``steady`` reads in a row
+    (50 ms apart): the dialog may still be painting (it appears before its
+    options do, and a half-painted dialog holds still for a moment too).
+    "Still" is no change a click would make: a real screen's pixels jitter a
+    little, so exact equality would never come."""
+    deadline = time.monotonic() + timeout
+    last, same = _patch(x, y), 0
+    while time.monotonic() < deadline and same < steady:
+        time.sleep(0.05)
+        now = _patch(x, y)
+        same = same + 1 if not _changed(last, now) else 0
+        last = now
+    return last
 
 
 # FL themes colour their LEDs differently (green by default, anything in a
@@ -489,6 +561,63 @@ _CHANGE_THRESHOLD = 24
 def _changed(a: Patch, b: Patch) -> bool:
     diff = sum(abs(p - q) for pa, pb in zip(a, b) for p, q in zip(pa, pb))
     return diff / len(a) > _CHANGE_THRESHOLD
+
+
+# What the render has learned of each theme's LEDs: a confirmed click shows a
+# theme's off and on colours, so later renders can tell an LED is already on
+# without clicking it (which made it flicker on, off, on). Keyed by the colours
+# themselves, so a new theme just isn't recognised until its first click.
+_COLOUR_MATCH = 12  # largest channel difference still the same colour
+_REMEMBERED_THEMES = 8
+
+
+def _colour(patch: Patch) -> tuple[int, int, int]:
+    return tuple(round(sum(px[i] for px in patch) / len(patch)) for i in range(3))  # type: ignore[return-value]
+
+
+def _near(a, b) -> bool:
+    return max(abs(p - q) for p, q in zip(a, b)) <= _COLOUR_MATCH
+
+
+def _remembered() -> list[dict]:
+    try:
+        from app.services.local_state import fl_led_colours
+
+        return fl_led_colours()
+    except Exception:  # the memory is a shortcut; without it, click and compare
+        log.exception("Couldn't read the remembered LED colours")
+        return []
+
+
+def _remember(pairs: list[dict]) -> None:
+    try:
+        from app.services.local_state import save_fl_led_colours
+
+        save_fl_led_colours(pairs[-_REMEMBERED_THEMES:])
+    except Exception:
+        log.exception("Couldn't save the LED colours")
+
+
+def _known_on(colour) -> bool:
+    """Whether ``colour`` is a remembered lit LED, and not also a remembered
+    unlit one (two themes can't both be trusted then)."""
+    pairs = _remembered()
+    lit = any(_near(colour, p.get("on", ())) for p in pairs)
+    unlit = any(_near(colour, p.get("off", ())) for p in pairs)
+    return lit and not unlit
+
+
+def _learn(off, on) -> None:
+    pairs = [
+        p for p in _remembered()
+        if not (_near(p.get("off", ()), off) and _near(p.get("on", ()), on))
+    ]
+    _remember([*pairs, {"off": list(off), "on": list(on)}])
+
+
+def forget_led_colours() -> None:
+    """After a render that a remembered colour may have misled."""
+    _remember([])
 
 
 def _vividness(patch: Patch) -> float:
@@ -508,8 +637,9 @@ def _dpi_aware() -> None:
 # ------------------------------------------------------------- render
 
 # Positions in FL's render dialog, measured from its visible top-left corner
-# on a 433 px wide dialog (FL Studio 2025, 100% scale). Scaled to the real size.
+# on a 433 x 611 px dialog (FL Studio 2025, 100% scale). Scaled to the real size.
 _DIALOG_WIDTH = 433
+_DIALOG_HEIGHT = 611
 _WAV_LED = (17, 134)
 _MP3_LED = (71, 134)
 _SPLIT_LED = (196, 423)
@@ -520,6 +650,31 @@ def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, 
     left, top, right, _ = frame
     scale = (right - left) / _DIALOG_WIDTH
     return left + round(point[0] * scale), top + round(point[1] * scale)
+
+
+def _check_layout(dialog: int) -> None:
+    """The positions only fit the dialog they were measured on. Scaling keeps
+    its shape, so another shape means another layout (another FL version):
+    stop rather than click blind."""
+    left, top, right, bottom = _frame(dialog)
+    ratio = (bottom - top) / max(right - left, 1)
+    if abs(ratio / (_DIALOG_HEIGHT / _DIALOG_WIDTH) - 1) > 0.03:
+        raise FlRenderError(
+            "FL Studio's render window isn't laid out the way Beatuploader knows "
+            "(another FL version?), so it stopped instead of clicking blind."
+        )
+
+
+def _check_uncovered(dialog: int, x: int, y: int) -> None:
+    """Reads and clicks go to the screen, so whatever is on top at (x, y) gets
+    them: a window over the dialog (an always-on-top overlay, a notification)
+    or the dialog partly off-screen would be read or clicked instead."""
+    hwnd = _user32.WindowFromPoint(wintypes.POINT(x, y))
+    if not hwnd or _user32.GetAncestor(hwnd, 2) != dialog:  # GA_ROOT
+        raise FlRenderError(
+            "Something is covering FL Studio's render window. Move it out of the "
+            "way, or bring the render window fully on screen, and try again."
+        )
 
 
 def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
@@ -536,42 +691,86 @@ def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
         "This FL version's layout may differ."
     )
 
-    def toggle() -> Patch:
+    def toggle(start: Patch) -> Patch:
+        """Click, then wait for the LED to change (a slow repaint isn't a miss),
+        and read it once it's settled. Unchanged after 2 s: the click missed."""
         _focus(dialog)
+        _check_uncovered(dialog, x, y)
         _click(x, y)
         _user32.SetCursorPos(*rest)
-        time.sleep(0.6)
-        return _patch(x, y)
+        deadline = time.monotonic() + 2.0
+        now = _patch(x, y)
+        while not _changed(start, now) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            now = _patch(x, y)
+        return _settled_patch(x, y) if _changed(start, now) else now
 
     _user32.SetCursorPos(*rest)
-    time.sleep(0.2)
-    before = _patch(x, y)
-    after = toggle()
+    _check_uncovered(dialog, x, y)
+    before = _settled_patch(x, y)
+    if _known_on(_colour(before)):
+        return  # this theme's lit colour, seen confirmed before: no click
+    after = toggle(before)
     if not _changed(before, after):
         raise failed
     if _vividness(after) > _vividness(before):
+        _learn(off=_colour(before), on=_colour(after))
         return
     # It was on and that click turned it off: turn it back on.
-    if _changed(before, toggle()):
+    if _changed(before, toggle(after)):
         raise failed
+    _learn(off=_colour(after), on=_colour(before))
+
+
+def _closed(path: Path) -> bool:
+    """Whether no one has ``path`` open: FL holds each output open while it
+    writes it, so this is FL's own "done" for that file."""
+    if sys.platform != "win32":
+        return True
+    # GENERIC_READ with no sharing, OPEN_EXISTING: fails while FL has it open.
+    handle = _kernel32.CreateFileW(str(path), 0x80000000, 0, None, 3, 0x80, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return False
+    _kernel32.CloseHandle(handle)
+    return True
 
 
 def _wait_for_render(
-    out_dir: Path, stem: str, alive: Callable[[], bool], timeout: float
+    out_dir: Path, stem: str, alive: Callable[[], bool], timeout: float, start_timeout: float = 30
 ) -> None:
     """FL creates every output file empty first and fills them at the end, then
     deletes the ones with no audio. Done = the master and MP3 have data, no
-    empty files are left, and nothing has changed for a few seconds."""
+    empty files are left, FL has closed them all, and nothing changed since
+    the last look (a second ago).
+
+    FL creates all of its outputs the moment it starts, so no file soon after
+    Start means it never started, and a missing master or MP3 once there are
+    files means that option is off: both fail now, not after ``timeout``."""
     master = out_dir / f"{stem}_Master.wav"
     mp3 = out_dir / f"{stem}.mp3"
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
+    first_files: float | None = None
     last: tuple | None = None
-    stable_since = time.monotonic()
     while time.monotonic() < deadline:
         if not alive():
             raise FlRenderError("FL Studio closed before the render finished.")
         files = sorted((p.name, p.stat().st_size) for p in out_dir.iterdir() if p.is_file())
         sizes = dict(files)
+        now = time.monotonic()
+        if not files and now - started > start_timeout:
+            raise FlRenderError("FL Studio's render didn't start. Check its window.")
+        if files and first_files is None:
+            first_files = now
+        # A beat after the first files, the rest FL makes are there too.
+        if first_files is not None and now - first_files >= 1:
+            for name, what in ((master.name, "WAV"), (mp3.name, "MP3")):
+                if name not in sizes:
+                    forget_led_colours()  # in case a remembered colour misled us
+                    raise FlRenderError(
+                        f"FL Studio isn't rendering the {what}: its option in the render "
+                        "window didn't stay on. Try again."
+                    )
         ready = (
             sizes.get(master.name, 0) > 0
             and sizes.get(mp3.name, 0) > 0
@@ -579,8 +778,8 @@ def _wait_for_render(
         )
         snapshot = tuple(files)
         if snapshot != last:
-            last, stable_since = snapshot, time.monotonic()
-        elif ready and time.monotonic() - stable_since >= 6:
+            last = snapshot
+        elif ready and all(_closed(out_dir / name) for name, _ in files):
             return
         time.sleep(1)
     raise FlRenderError("FL Studio took too long to render. Check its window.")
@@ -657,6 +856,18 @@ def render_open_project(
     return stem
 
 
+def _wait_idle(pid: int, timeout: float) -> None:
+    """Until FL's UI is waiting for input (WaitForInputIdle), at most
+    ``timeout``. Best-effort: a handle Windows won't give just doesn't wait."""
+    handle = _kernel32.OpenProcess(0x0400 | 0x00100000, False, pid)  # QUERY_INFORMATION | SYNCHRONIZE
+    if not handle:
+        return
+    try:
+        _user32.WaitForInputIdle(handle, int(timeout * 1000))
+    finally:
+        _kernel32.CloseHandle(handle)
+
+
 def _open_project(
     proc: subprocess.Popen,
     project: Path,
@@ -686,7 +897,9 @@ def _open_project(
         time.sleep(1)
     if not main:
         raise FlRenderError("FL Studio didn't finish opening the project. Check its window.")
-    time.sleep(2)  # let plugin windows settle before taking keyboard focus
+    # Plugin windows open after the title changes; wait until FL is idle
+    # before taking keyboard focus (a heavy project takes longer).
+    _wait_idle(pid, timeout=30)
     return main
 
 
@@ -706,12 +919,18 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
     if not dialog:
         raise FlRenderError("FL Studio's render window didn't open. Check its window.")
-    time.sleep(1)  # the dialog paints its options after it appears
+    _check_layout(dialog)
+    # The dialog paints its options after it appears: read them once settled.
+    frame = _frame(dialog)
+    for point in (_WAV_LED, _MP3_LED, _SPLIT_LED):
+        _settled_patch(*_at(frame, point))
     _ensure_on(dialog, _WAV_LED, "WAV")
     _ensure_on(dialog, _MP3_LED, "MP3")
     _ensure_on(dialog, _SPLIT_LED, "Split mixer tracks")
     _focus(dialog)
-    _click(*_at(_frame(dialog), _START_BUTTON))
+    start = _at(_frame(dialog), _START_BUTTON)
+    _check_uncovered(dialog, *start)
+    _click(*start)
 
 
 # ---------------------------------------------------------- file picker

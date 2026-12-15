@@ -218,6 +218,14 @@ def test_pids_finds_running_processes_by_image_name():
     assert fl_render._pids("no-such-program-here.exe") == []
 
 
+@pytest.fixture(autouse=True)
+def _no_led_memory_on_disk(monkeypatch):
+    """The learned LED colours live in the data folder; tests keep them here."""
+    store: list[dict] = []
+    monkeypatch.setattr(fl_render, "_remembered", lambda: list(store))
+    monkeypatch.setattr(fl_render, "_remember", lambda pairs: store.__init__(pairs))
+
+
 def _solid(rgb: tuple[int, int, int]) -> fl_render.Patch:
     return (rgb,) * 25
 
@@ -262,6 +270,11 @@ class _FakeLed:
         monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: LIT["green (FL default)"] if self.on else OFF_GREY)
         monkeypatch.setattr(fl_render, "_user32", SimpleNamespace(SetCursorPos=lambda _x, _y: None), raising=False)
         monkeypatch.setattr(fl_render.time, "sleep", lambda _s: None)
+        monkeypatch.setattr(fl_render, "_check_uncovered", lambda *_a: None)
+        # The learned colours, kept here instead of in a data folder.
+        self.memory: list[dict] = []
+        monkeypatch.setattr(fl_render, "_remembered", lambda: list(self.memory))
+        monkeypatch.setattr(fl_render, "_remember", lambda pairs: setattr(self, "memory", list(pairs)))
 
 
 def test_ensure_on_turns_an_off_led_on(monkeypatch):
@@ -283,3 +296,199 @@ def test_ensure_on_fails_when_the_click_misses(monkeypatch):
     led.install(monkeypatch)
     with pytest.raises(fl_render.FlRenderError, match="MP3"):
         fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+
+
+class _SlowLed(_FakeLed):
+    """A busy machine: the LED repaints a few reads after the click, and the
+    dialog shows a half-painted grey before its first real colour."""
+
+    def __init__(self, on: bool, lag: int) -> None:
+        super().__init__(on)
+        self.lag, self.reads_since_click = lag, 0
+
+    def install(self, monkeypatch) -> None:
+        super().install(monkeypatch)
+        shown = {"value": None}
+
+        def patch(_x, _y):
+            self.reads_since_click += 1
+            if self.reads_since_click > self.lag:
+                shown["value"] = LIT["green (FL default)"] if self.on else OFF_GREY
+            return shown["value"] or _solid((20, 20, 20))  # still painting
+
+        click = fl_render._click
+
+        def slow_click(x, y):
+            click(x, y)
+            self.reads_since_click = 0
+
+        monkeypatch.setattr(fl_render, "_patch", patch)
+        monkeypatch.setattr(fl_render, "_click", slow_click)
+
+
+def test_ensure_on_waits_for_a_slow_repaint_instead_of_calling_it_a_miss(monkeypatch):
+    led = _SlowLed(on=False, lag=5)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on and led.clicks == 1
+
+
+def test_ensure_on_reads_the_led_once_the_dialog_has_painted_it(monkeypatch):
+    # Read too early, an on LED looks like the dark "still painting" grey; the
+    # click then looks like it turned it on, and it's left off.
+    led = _SlowLed(on=True, lag=5)
+    led.install(monkeypatch)
+    led.reads_since_click = 0
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on
+
+
+def test_closed_is_false_while_a_file_is_open(tmp_path):
+    f = tmp_path / "beat_Master.wav"
+    f.write_bytes(b"RIFF")
+    with open(f, "rb"):
+        assert not fl_render._closed(f)
+    assert fl_render._closed(f)
+
+
+def test_the_render_is_done_once_fl_has_closed_its_files(tmp_path, monkeypatch):
+    (tmp_path / "beat_Master.wav").write_bytes(b"RIFF")
+    (tmp_path / "beat.mp3").write_bytes(b"ID3")
+    held = {"open": 3}  # FL still writing for the first looks
+
+    def closed(_path):
+        held["open"] -= 1
+        return held["open"] < 0
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(fl_render, "_closed", closed)
+    monkeypatch.setattr(fl_render.time, "sleep", sleeps.append)
+    fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=60)
+    # Done right after FL let go of the files, not after six quiet seconds.
+    assert len(sleeps) <= 4
+
+
+class _Clock:
+    """time.monotonic and time.sleep for _wait_for_render, without waiting."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.now = 1000.0
+        monkeypatch.setattr(fl_render.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(fl_render.time, "sleep", self.sleep)
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_a_render_that_never_starts_fails_in_seconds_not_half_an_hour(tmp_path, monkeypatch):
+    clock = _Clock(monkeypatch)
+    with pytest.raises(fl_render.FlRenderError, match="didn't start"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert clock.now - 1000 <= 32
+
+
+def test_a_render_without_the_mp3_fails_as_soon_as_its_files_appear(tmp_path, monkeypatch):
+    clock = _Clock(monkeypatch)
+    (tmp_path / "beat_Master.wav").write_bytes(b"")
+    (tmp_path / "beat_Insert 1.wav").write_bytes(b"")
+    with pytest.raises(fl_render.FlRenderError, match="MP3"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert clock.now - 1000 <= 3
+
+
+def test_a_jittering_screen_still_counts_as_settled_quickly(monkeypatch):
+    # A real screen's pixels wobble by a few levels between reads; waiting for
+    # them to be identical would sit out the whole timeout on every read.
+    reads = iter(range(10_000))
+    monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: _solid((70 + next(reads) % 3, 74, 78)))
+    clock = _Clock(monkeypatch)
+    fl_render._settled_patch(0, 0)
+    assert clock.now - 1000 < 0.5
+
+def _screen(monkeypatch, frame, top_window_at):
+    """A fake screen: the dialog's frame, and which root window is at a point."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(fl_render, "_frame", lambda _h: frame)
+    monkeypatch.setattr(fl_render, "wintypes", SimpleNamespace(POINT=lambda x, y: (x, y)), raising=False)
+    monkeypatch.setattr(
+        fl_render, "_user32",
+        SimpleNamespace(WindowFromPoint=lambda pt: top_window_at(*pt), GetAncestor=lambda h, _f: h),
+        raising=False,
+    )
+
+
+DIALOG = 7
+
+
+def test_the_measured_dialog_passes_at_any_scale(monkeypatch):
+    for w, h in ((433, 611), (650, 917)):  # 100% and 150%
+        _screen(monkeypatch, (100, 50, 100 + w, 50 + h), lambda x, y: DIALOG)
+        fl_render._check_layout(DIALOG)
+
+
+def test_a_differently_shaped_dialog_stops_instead_of_clicking_blind(monkeypatch):
+    _screen(monkeypatch, (100, 50, 533, 561), lambda x, y: DIALOG)  # 433 x 511
+    with pytest.raises(fl_render.FlRenderError, match="laid out"):
+        fl_render._check_layout(DIALOG)
+
+
+def test_a_point_another_window_covers_stops_the_render(monkeypatch):
+    overlay = 99
+    _screen(monkeypatch, (100, 50, 533, 661), lambda x, y: overlay if y < 300 else DIALOG)
+    fl_render._check_uncovered(DIALOG, 150, 400)
+    with pytest.raises(fl_render.FlRenderError, match="covering"):
+        fl_render._check_uncovered(DIALOG, 150, 200)
+
+
+
+def test_an_on_led_is_left_alone_once_its_theme_is_known(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # first render: click, compare, learn
+    assert led.on and led.clicks == 2
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # next render: recognised, no flicker
+    assert led.on and led.clicks == 2
+
+
+def test_an_off_led_in_a_known_theme_is_clicked_once(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    led.on, led.clicks = False, 0
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    assert led.on and led.clicks == 1
+
+
+@pytest.mark.parametrize("lit", ["white", "pink"])
+def test_a_new_theme_falls_back_to_click_and_compare_then_is_learned(monkeypatch, lit):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # green theme learned
+    monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: LIT[lit] if led.on else OFF_GREY)
+    led.clicks = 0
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # the theme changed: unknown colour
+    assert led.on and led.clicks == 2
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # now known too
+    assert led.on and led.clicks == 2
+    assert len(led.memory) == 2
+
+
+def test_a_colour_two_themes_disagree_on_is_not_trusted(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    lit = fl_render._colour(LIT["green (FL default)"])
+    # One theme's lit colour is another's unlit one: click and compare instead.
+    led.memory = [{"off": [70, 74, 78], "on": list(lit)}, {"off": list(lit), "on": [235, 235, 235]}]
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    assert led.on and led.clicks == 2
+
+
+def test_a_missing_output_forgets_the_learned_colours(tmp_path, monkeypatch):
+    forgot = []
+    monkeypatch.setattr(fl_render, "forget_led_colours", lambda: forgot.append(True))
+    _Clock(monkeypatch)
+    (tmp_path / "beat_Master.wav").write_bytes(b"")
+    with pytest.raises(fl_render.FlRenderError, match="MP3"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert forgot

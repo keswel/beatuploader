@@ -55,3 +55,40 @@ async def test_empty_library(db_session) -> None:
     await db_session.commit()
 
     assert await library_api.list_beats(user, db_session) == []
+
+
+async def test_search_matches_title_or_tag(db_session) -> None:
+    """The search box says "Search title or tag"; the list and its count must
+    both find a beat by a tag its title doesn't contain."""
+    db = db_session
+    user = User(email="p@example.com", handle="producer", password_hash="x")
+    db.add(user)
+    await db.flush()
+    db.add_all([
+        Beat(user_id=user.id, title="Midnight", tags=["Dark Trap", "808"], plays=0,
+             platform_statuses={}),
+        Beat(user_id=user.id, title="Trapdoor", tags=[], plays=0, platform_statuses={}),
+        Beat(user_id=user.id, title="Sunrise", tags=["lo-fi/chill", "reggaetón", 'say "hi"'],
+             plays=0, platform_statuses={}),
+    ])
+    await db.commit()
+
+    async def search(q):
+        titles = sorted(b.title for b in await library_api.list_beats(user, db, q=q))
+        count = (await library_api.count_beats(user, db, q=q)).total
+        assert count == len(titles)
+        return titles
+
+    # A tag, case-insensitively and in part; a title still matches.
+    assert await search("dark trap") == ["Midnight"]
+    assert await search("trap") == ["Midnight", "Trapdoor"]
+    assert await search("808") == ["Midnight"]
+    # Non-ASCII and quotes match the tag as typed, not its stored JSON form.
+    assert await search("reggaetón") == ["Sunrise"]
+    assert await search('"hi"') == ["Sunrise"]
+    assert await search("lo-fi/chill") == ["Sunrise"]
+    # Nothing matches the list's own punctuation or an unrelated word.
+    assert await search("drill") == []
+    assert await search('", "') == []
+    assert await search(",") == []
+    assert await search("[") == []

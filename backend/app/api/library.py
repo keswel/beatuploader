@@ -1,5 +1,7 @@
+import json
+
 from fastapi import APIRouter
-from sqlalchemy import desc, func, select
+from sqlalchemy import String, cast, desc, func, or_, select
 
 from app.deps import CurrentUser, DbSession
 from app.models.beat import Beat
@@ -14,7 +16,17 @@ def _matching(user_id: int, q: str | None) -> list:
     it so they always agree."""
     where = [Beat.user_id == user_id]
     if q:
-        where.append(Beat.title.ilike(f"%{q}%"))
+        match = Beat.title.ilike(f"%{q}%")
+        # Tags are a JSON list, stored as json.dumps text on SQLite and
+        # Postgres alike, so search that text for q encoded the same way:
+        # "é" is stored as \u00e9, and a quote in q only matches a quote in
+        # a tag. A q of just the list's punctuation would match every list.
+        # ESCAPE '/' keeps the backslashes literal (Postgres escapes with \
+        # by default).
+        if q.strip("[], "):
+            needle = json.dumps(q)[1:-1].replace("/", "//")
+            match = or_(match, cast(Beat.tags, String).ilike(f"%{needle}%", escape="/"))
+        where.append(match)
     return where
 
 
