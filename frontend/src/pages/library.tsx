@@ -13,6 +13,7 @@ import {
   MinusCircle,
   Loader2,
 } from "lucide-react";
+import { CoverThumb } from "@/components/cover-thumb";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -170,9 +171,7 @@ export function LibraryPage() {
                     >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0">
-                            <Music2 className="h-3.5 w-3.5 text-zinc-500" />
-                          </div>
+                          <CoverThumb uploadId={beat.artwork_upload_id} alt={beat.title} />
                           <span className="font-medium">{beat.title}</span>
                         </div>
                       </td>
@@ -232,19 +231,23 @@ export function LibraryPage() {
 
           {!isLoading && !failed && hasMore && (
             <div className="flex flex-col items-center gap-2 px-5 py-4 border-t border-zinc-800/60">
-              {isFetchNextPageError && (
-                <p role="alert" className="text-xs text-red-300">
-                  Couldn't load more beats.
-                </p>
+              {isFetchNextPageError ? (
+                <LoadError
+                  compact
+                  what="more beats"
+                  onRetry={() => void fetchNextPage()}
+                  retrying={isFetchingNextPage}
+                />
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Load more"}
+                </Button>
               )}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Load more"}
-              </Button>
             </div>
           )}
         </CardContent>
