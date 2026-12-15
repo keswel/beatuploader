@@ -109,14 +109,17 @@ async def begin_render(body: FlRenderCreate) -> _Render:
 async def _begin(body: FlRenderCreate) -> _Render:
     if any(r.status == "rendering" for r in _renders.values()):
         raise HTTPException(status.HTTP_409_CONFLICT, "A render is already running")
-    install = fl_render.find_install()
-    if install is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "FL Studio isn't installed")
+    # Rendering the open project drives the running FL, so only opening a
+    # project needs the install.
+    install: fl_render.FlInstall | None = None
     project: Path | None = None
     if body.project_path is None:
         if not await asyncio.to_thread(fl_render.is_fl_running):
             raise HTTPException(status.HTTP_409_CONFLICT, "FL Studio isn't open")
     else:
+        install = fl_render.find_install()
+        if install is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "FL Studio isn't installed")
         project = Path(body.project_path)
         if project.suffix.lower() != ".flp" or not project.is_file():
             raise HTTPException(
@@ -146,7 +149,7 @@ async def _begin(body: FlRenderCreate) -> _Render:
 
 async def _run(
     render: _Render,
-    install: fl_render.FlInstall,
+    install: fl_render.FlInstall | None,
     project: Path | None,
     fallback_name: str,
     body: FlRenderCreate,

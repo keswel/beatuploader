@@ -15,7 +15,7 @@ real desktop UI, not screen-recorded, so they stay sharp and smooth:
 ## Re-rendering after a UI change
 
 1. Build the desktop UI: `cd frontend && npm run build:desktop`.
-2. Run the sidecar on port 8765 with the theme set to dark and the dev notice
+2. Run the sidecar on port 8765 with the theme set to light and the dev notice
    dismissed (`PATCH /api/prefs`). Outside the shell that means setting
    `BEATUPLOADER_PORT=8765`, `BEATUPLOADER_SESSION`, and a throwaway `DATA_DIR`,
    and keeping its stdin open (it exits when stdin closes).
@@ -25,8 +25,9 @@ real desktop UI, not screen-recorded, so they stay sharp and smooth:
 4. In the same folder: `python encode.py` (needs `imageio-ffmpeg`), then copy
    `demo.webm`, `demo.mp4` and `demo-poster.jpg` into `frontend/public/`.
 
-The story (about 7.5 s): "Render from FL Studio" clicked and confirmed, the
-MP3, WAV and stems landing in their slots (the render as a time-lapse), Upload
-pressed, the queue opened, both platforms going to done, then back to the full
-window. The beat is OSAKA, with TOKYO as an earlier upload; `cover.png` (the
+The story (about 9.5 s), in light mode: "Render from FL Studio" clicked and
+confirmed, the MP3, WAV and stems landing in their slots (the render as a
+time-lapse), Upload pressed, the queue opened, both platforms going to done,
+then back to the full window, where the theme toggle switches to dark mode for
+the last moment (the loop fades back to light). The beat is OSAKA, with TOKYO as an earlier upload; `cover.png` (the
 logo's wave) is its cover art and the queue thumbnail.

@@ -459,7 +459,8 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
 
         # Every platform has the beat, so nothing will retry it: drop the job's
         # stored copies (stems and masters add up fast across re-exports).
-        # The cover art stays; it's small and the upload list shows it.
+        # The cover art stays; it's small and the upload list shows it
+        # (artwork_cleanup clears it after MAX_AGE_DAYS).
         if any_succeeded and not any_failed:
             for role, column in UploadJob.FILE_COLUMNS.items():
                 if role == "artwork":

@@ -102,6 +102,21 @@ export interface BeatOut {
   platform_statuses: Partial<Record<PlatformProvider, BeatPlatformStatus>>;
   released_at: string | null;
   created_at: string;
+  /** The latest upload job with cover art, for `/uploads/{id}/artwork`. */
+  artwork_upload_id: number | null;
+}
+
+export interface BeatCount {
+  total: number;
+}
+
+// Overview's figures, counted over every row — app/schemas/stats.py
+export interface StatsOut {
+  uploads: number;
+  uploads_this_week: number;
+  beats: number;
+  drafts: number;
+  plays: number;
 }
 
 // FL Studio companion (desktop only) — app/schemas/companion.py
