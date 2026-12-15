@@ -227,7 +227,8 @@ The full rules for each connector are in
 art (or black) as a 1920×1080 still over the master WAV, or over the MP3 when
 there's no WAV. Only a sign-in Google actually refuses asks the producer to
 reconnect (Platforms then shows Reauthorize); a network problem just fails
-the upload.
+the upload. A connection dropped mid-upload resumes the upload session
+instead, which also picks up a video that finished while its answer was lost.
 
 **Connecting YouTube.** Google blocks sign-in inside embedded web views, so
 Connect opens the system browser and the app waits until the connection
