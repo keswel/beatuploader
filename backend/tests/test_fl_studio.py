@@ -283,3 +283,111 @@ def test_ensure_on_fails_when_the_click_misses(monkeypatch):
     led.install(monkeypatch)
     with pytest.raises(fl_render.FlRenderError, match="MP3"):
         fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+
+
+class _SlowLed(_FakeLed):
+    """A busy machine: the LED repaints a few reads after the click, and the
+    dialog shows a half-painted grey before its first real colour."""
+
+    def __init__(self, on: bool, lag: int) -> None:
+        super().__init__(on)
+        self.lag, self.reads_since_click = lag, 0
+
+    def install(self, monkeypatch) -> None:
+        super().install(monkeypatch)
+        shown = {"value": None}
+
+        def patch(_x, _y):
+            self.reads_since_click += 1
+            if self.reads_since_click > self.lag:
+                shown["value"] = LIT["green (FL default)"] if self.on else OFF_GREY
+            return shown["value"] or _solid((20, 20, 20))  # still painting
+
+        click = fl_render._click
+
+        def slow_click(x, y):
+            click(x, y)
+            self.reads_since_click = 0
+
+        monkeypatch.setattr(fl_render, "_patch", patch)
+        monkeypatch.setattr(fl_render, "_click", slow_click)
+
+
+def test_ensure_on_waits_for_a_slow_repaint_instead_of_calling_it_a_miss(monkeypatch):
+    led = _SlowLed(on=False, lag=5)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on and led.clicks == 1
+
+
+def test_ensure_on_reads_the_led_once_the_dialog_has_painted_it(monkeypatch):
+    # Read too early, an on LED looks like the dark "still painting" grey; the
+    # click then looks like it turned it on, and it's left off.
+    led = _SlowLed(on=True, lag=5)
+    led.install(monkeypatch)
+    led.reads_since_click = 0
+    fl_render._ensure_on(1, fl_render._MP3_LED, "MP3")
+    assert led.on
+
+
+def test_closed_is_false_while_a_file_is_open(tmp_path):
+    f = tmp_path / "beat_Master.wav"
+    f.write_bytes(b"RIFF")
+    with open(f, "rb"):
+        assert not fl_render._closed(f)
+    assert fl_render._closed(f)
+
+
+def test_the_render_is_done_once_fl_has_closed_its_files(tmp_path, monkeypatch):
+    (tmp_path / "beat_Master.wav").write_bytes(b"RIFF")
+    (tmp_path / "beat.mp3").write_bytes(b"ID3")
+    held = {"open": 3}  # FL still writing for the first looks
+
+    def closed(_path):
+        held["open"] -= 1
+        return held["open"] < 0
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(fl_render, "_closed", closed)
+    monkeypatch.setattr(fl_render.time, "sleep", sleeps.append)
+    fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=60)
+    # Done right after FL let go of the files, not after six quiet seconds.
+    assert len(sleeps) <= 4
+
+
+class _Clock:
+    """time.monotonic and time.sleep for _wait_for_render, without waiting."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.now = 1000.0
+        monkeypatch.setattr(fl_render.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(fl_render.time, "sleep", self.sleep)
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_a_render_that_never_starts_fails_in_seconds_not_half_an_hour(tmp_path, monkeypatch):
+    clock = _Clock(monkeypatch)
+    with pytest.raises(fl_render.FlRenderError, match="didn't start"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert clock.now - 1000 <= 32
+
+
+def test_a_render_without_the_mp3_fails_as_soon_as_its_files_appear(tmp_path, monkeypatch):
+    clock = _Clock(monkeypatch)
+    (tmp_path / "beat_Master.wav").write_bytes(b"")
+    (tmp_path / "beat_Insert 1.wav").write_bytes(b"")
+    with pytest.raises(fl_render.FlRenderError, match="MP3"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert clock.now - 1000 <= 3
+
+
+def test_a_jittering_screen_still_counts_as_settled_quickly(monkeypatch):
+    # A real screen's pixels wobble by a few levels between reads; waiting for
+    # them to be identical would sit out the whole timeout on every read.
+    reads = iter(range(10_000))
+    monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: _solid((70 + next(reads) % 3, 74, 78)))
+    clock = _Clock(monkeypatch)
+    fl_render._settled_patch(0, 0)
+    assert clock.now - 1000 < 0.5
