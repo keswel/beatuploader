@@ -16,6 +16,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
 import { cn, formatDate } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/input";
@@ -49,10 +50,12 @@ function StatusDot({ status }: { status: BeatPlatformStatus }) {
 
 export function LibraryPage() {
   const [query, setQuery] = useState("");
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ["library", query],
     queryFn: () => api.library.list({ q: query || undefined, limit: 50 }),
   });
+  // Failed means nothing to show; a failed refresh keeps the last list.
+  const failed = !!error && !data;
 
   const beats = data ?? [];
 
@@ -89,9 +92,11 @@ export function LibraryPage() {
                 Filter
               </Button>
             )}
-            <div className="ml-auto text-xs text-zinc-500 tabular-nums">
-              {beats.length} {beats.length === 1 ? "beat" : "beats"}
-            </div>
+            {data && (
+              <div className="ml-auto text-xs text-zinc-500 tabular-nums">
+                {beats.length} {beats.length === 1 ? "beat" : "beats"}
+              </div>
+            )}
           </div>
 
           {isLoading && (
@@ -100,13 +105,11 @@ export function LibraryPage() {
             </div>
           )}
 
-          {error && (
-            <div className="px-5 py-12 text-center text-sm text-red-300">
-              Couldn't load library.
-            </div>
+          {failed && (
+            <LoadError what="your library" onRetry={() => void refetch()} retrying={isFetching} />
           )}
 
-          {!isLoading && !error && beats.length === 0 && (
+          {!isLoading && !failed && beats.length === 0 && (
             <div className="px-5 py-16 text-center">
               <Music2 className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
               <div className="text-sm font-medium text-zinc-300">No beats yet</div>
@@ -116,7 +119,7 @@ export function LibraryPage() {
             </div>
           )}
 
-          {!isLoading && !error && beats.length > 0 && (
+          {!isLoading && !failed && beats.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
