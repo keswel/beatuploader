@@ -56,7 +56,11 @@ Local mode only. Renders run one at a time.
 - **Judge an export LED by its colour changing, never by a colour.** FL themes
   colour LEDs differently (green by default). Sample, click with the cursor
   moved off, sample again: no change means the click missed (stop); duller
-  means it was already on (click it back).
+  means it was already on (click it back). A confirmed click is remembered as
+  that theme's off/on pair (`local_state.fl_led_colours`); a later render
+  skips the click for an LED in a remembered lit colour, and falls back to
+  clicking for any colour it doesn't recognise (a new theme) or that two
+  remembered themes disagree on. A missing output forgets them all.
 - Dialog positions are measured on FL 2025 (433 x 611) and **scaled to the
   dialog's real width**. Never use raw pixel offsets. A dialog of another
   shape is another layout: stop (`_check_layout`), don't click blind.

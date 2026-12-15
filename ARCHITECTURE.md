@@ -84,6 +84,7 @@ The sidecar runs in **local mode** (`LOCAL_MODE=true`, set by
 | The Upload page's draft | `draft/` |
 | UI preferences | `prefs.json` |
 | The FL companion's form and cover | `companion/` |
+| FL Studio's render-dialog colours, learned per theme | `fl_leds.json` |
 
 The logs never leave the PC, and they never contain credentials or request
 URLs, so producers can share them when asking for help.
@@ -326,6 +327,9 @@ export dialog the way a producer would:
    dialog of another shape stops the render rather than clicking blind, and
    so does a window covering it); each option is checked by whether its light
    **changed** when clicked, since FL's themes colour them differently.
+   That click also teaches the app the theme's on and off colours, so later
+   renders leave an option that's already on alone instead of clicking it
+   off and on again; a theme it hasn't seen is clicked and learned.
 4. Press Start. FL creates every output empty, fills them, then deletes the
    silent ones; the render is done when the master and MP3 are there, nothing
    is empty, and FL has closed them all. No files within 30 s means the render

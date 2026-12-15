@@ -218,6 +218,14 @@ def test_pids_finds_running_processes_by_image_name():
     assert fl_render._pids("no-such-program-here.exe") == []
 
 
+@pytest.fixture(autouse=True)
+def _no_led_memory_on_disk(monkeypatch):
+    """The learned LED colours live in the data folder; tests keep them here."""
+    store: list[dict] = []
+    monkeypatch.setattr(fl_render, "_remembered", lambda: list(store))
+    monkeypatch.setattr(fl_render, "_remember", lambda pairs: store.__init__(pairs))
+
+
 def _solid(rgb: tuple[int, int, int]) -> fl_render.Patch:
     return (rgb,) * 25
 
@@ -263,6 +271,10 @@ class _FakeLed:
         monkeypatch.setattr(fl_render, "_user32", SimpleNamespace(SetCursorPos=lambda _x, _y: None), raising=False)
         monkeypatch.setattr(fl_render.time, "sleep", lambda _s: None)
         monkeypatch.setattr(fl_render, "_check_uncovered", lambda *_a: None)
+        # The learned colours, kept here instead of in a data folder.
+        self.memory: list[dict] = []
+        monkeypatch.setattr(fl_render, "_remembered", lambda: list(self.memory))
+        monkeypatch.setattr(fl_render, "_remember", lambda pairs: setattr(self, "memory", list(pairs)))
 
 
 def test_ensure_on_turns_an_off_led_on(monkeypatch):
@@ -427,3 +439,56 @@ def test_a_point_another_window_covers_stops_the_render(monkeypatch):
     fl_render._check_uncovered(DIALOG, 150, 400)
     with pytest.raises(fl_render.FlRenderError, match="covering"):
         fl_render._check_uncovered(DIALOG, 150, 200)
+
+
+
+def test_an_on_led_is_left_alone_once_its_theme_is_known(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # first render: click, compare, learn
+    assert led.on and led.clicks == 2
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # next render: recognised, no flicker
+    assert led.on and led.clicks == 2
+
+
+def test_an_off_led_in_a_known_theme_is_clicked_once(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    led.on, led.clicks = False, 0
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    assert led.on and led.clicks == 1
+
+
+@pytest.mark.parametrize("lit", ["white", "pink"])
+def test_a_new_theme_falls_back_to_click_and_compare_then_is_learned(monkeypatch, lit):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # green theme learned
+    monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: LIT[lit] if led.on else OFF_GREY)
+    led.clicks = 0
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # the theme changed: unknown colour
+    assert led.on and led.clicks == 2
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")  # now known too
+    assert led.on and led.clicks == 2
+    assert len(led.memory) == 2
+
+
+def test_a_colour_two_themes_disagree_on_is_not_trusted(monkeypatch):
+    led = _FakeLed(on=True)
+    led.install(monkeypatch)
+    lit = fl_render._colour(LIT["green (FL default)"])
+    # One theme's lit colour is another's unlit one: click and compare instead.
+    led.memory = [{"off": [70, 74, 78], "on": list(lit)}, {"off": list(lit), "on": [235, 235, 235]}]
+    fl_render._ensure_on(1, fl_render._WAV_LED, "WAV")
+    assert led.on and led.clicks == 2
+
+
+def test_a_missing_output_forgets_the_learned_colours(tmp_path, monkeypatch):
+    forgot = []
+    monkeypatch.setattr(fl_render, "forget_led_colours", lambda: forgot.append(True))
+    _Clock(monkeypatch)
+    (tmp_path / "beat_Master.wav").write_bytes(b"")
+    with pytest.raises(fl_render.FlRenderError, match="MP3"):
+        fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
+    assert forgot
