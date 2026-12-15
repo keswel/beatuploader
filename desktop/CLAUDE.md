@@ -13,6 +13,9 @@ check`.
   sidecar (long-polling `GET /api/companion/window` with the session secret),
   it never takes commands from a page. Don't expose commands to the loopback
   origin.
+- **Hand the splash a message only once it has loaded** (`Splash`,
+  `on_page_load`): WebView2 drops an eval that runs before the page's script,
+  and a failed spawn happens within milliseconds of launch.
 - **The sidecar exits when its stdin closes**, and the shell holds that pipe,
   so the backend can't outlive the shell and hold file locks the updater
   needs. Don't remove either side.

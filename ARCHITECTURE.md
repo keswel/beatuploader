@@ -45,7 +45,8 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
 2. It starts the sidecar with `BEATUPLOADER_PORT`, `BEATUPLOADER_SESSION` and
    the YouTube OAuth client. That client is compiled into the shell from
    `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` at build time.
-3. It shows the bundled splash until `GET /health` answers, then loads
+3. It shows the bundled splash until `GET /health` answers (or why the
+   sidecar couldn't start), then loads
    `http://127.0.0.1:<port>/upload` and starts the FL companion's window.
 4. Closing the window hides it to the tray; tray → Quit exits.
 
