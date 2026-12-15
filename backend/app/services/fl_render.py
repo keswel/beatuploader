@@ -490,15 +490,17 @@ def _patch(x: int, y: int) -> Patch:
 
 
 def _settled_patch(x: int, y: int, timeout: float = 3.0, steady: int = 6) -> Patch:
-    """The LED's colours once they've stayed the same for ``steady`` reads in a
-    row (50 ms apart): the dialog may still be painting (it appears before its
-    options do, and a half-painted dialog holds still for a moment too)."""
+    """The LED's colours once they've held still for ``steady`` reads in a row
+    (50 ms apart): the dialog may still be painting (it appears before its
+    options do, and a half-painted dialog holds still for a moment too).
+    "Still" is no change a click would make: a real screen's pixels jitter a
+    little, so exact equality would never come."""
     deadline = time.monotonic() + timeout
     last, same = _patch(x, y), 0
     while time.monotonic() < deadline and same < steady:
         time.sleep(0.05)
         now = _patch(x, y)
-        same = same + 1 if now == last else 0
+        same = same + 1 if not _changed(last, now) else 0
         last = now
     return last
 

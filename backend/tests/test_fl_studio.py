@@ -381,3 +381,13 @@ def test_a_render_without_the_mp3_fails_as_soon_as_its_files_appear(tmp_path, mo
     with pytest.raises(fl_render.FlRenderError, match="MP3"):
         fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
     assert clock.now - 1000 <= 3
+
+
+def test_a_jittering_screen_still_counts_as_settled_quickly(monkeypatch):
+    # A real screen's pixels wobble by a few levels between reads; waiting for
+    # them to be identical would sit out the whole timeout on every read.
+    reads = iter(range(10_000))
+    monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: _solid((70 + next(reads) % 3, 74, 78)))
+    clock = _Clock(monkeypatch)
+    fl_render._settled_patch(0, 0)
+    assert clock.now - 1000 < 0.5
