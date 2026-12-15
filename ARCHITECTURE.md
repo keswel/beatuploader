@@ -397,7 +397,9 @@ fields save shortly after typing stops. On launch the draft comes back;
 restored files are marked "Saved copy · <time>", with a reminder to drop
 re-exported files in, so an old export isn't uploaded by mistake. If a file
 or the details can't be saved, the page says so. Starting the upload clears
-the draft.
+the draft. If the saved draft can't be read at launch (after three tries),
+it's left untouched for the next start: the page says so and saves nothing
+that session.
 
 **The YouTube description** starts as the producer's template, as real,
 editable text: a new draft holds `description: null` until the template loads,

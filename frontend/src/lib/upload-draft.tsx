@@ -63,7 +63,7 @@ interface UploadDraft {
   setFiles: (update: (prev: PendingFiles) => PendingFiles) => void;
   meta: Metadata;
   setMeta: (meta: Metadata) => void;
-  /** False until the saved draft has been read. */
+  /** False until loading the saved draft is over (read, or given up on). */
   restored: boolean;
   /** Chosen platforms; null until the first platforms load picks the default. */
   targets: PlatformProvider[] | null;
@@ -71,7 +71,7 @@ interface UploadDraft {
   /** Connected platforms already offered once, so a deselection sticks. */
   seen: PlatformProvider[] | null;
   setSeen: (seen: PlatformProvider[]) => void;
-  /** Set when a file or the details couldn't be saved into the draft, so they wouldn't survive a restart. */
+  /** Set when the draft couldn't be loaded, or a file or the details couldn't be saved into it, so they wouldn't survive a restart. */
   saveError: string | null;
   /** The "restored your last draft" notice was closed (kept across page switches). */
   restoreNoticeClosed: boolean;
@@ -86,6 +86,8 @@ const UploadDraftContext = createContext<UploadDraft | null>(null);
 
 export const isSaved = (f: DraftFile | null): f is SavedFile => !!f && "saved" in f;
 
+const DRAFT_LOAD_ATTEMPTS = 3;
+
 export function UploadDraftProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<PendingFiles>(emptyFiles);
   const [meta, setMeta] = useState<Metadata>(emptyMeta);
@@ -97,9 +99,13 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
   const [metaSaveError, setMetaSaveError] = useState<string | null>(null);
   const [restoreNoticeClosed, setRestoreNoticeClosed] = useState(false);
   const closeRestoreNotice = useCallback(() => setRestoreNoticeClosed(true), []);
-  // Nothing is written until the saved draft has been read, so an empty form
-  // on startup can never overwrite it.
+  // Loading is over (the saved draft is in, or it couldn't be read), so the
+  // page can fill in its defaults.
   const [restored, setRestored] = useState(false);
+  // Nothing is written until the saved draft has been read, so an empty form
+  // can never overwrite it. If it can't be read, nothing is written at all.
+  const [canSave, setCanSave] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Draft writes run one at a time, in order: a slot saved and then removed
   // must end up removed, and clearing must come after every save before it.
@@ -113,8 +119,19 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    api.draft
-      .get()
+    // A failure here is transient (the engine is local), so try again a
+    // couple of times before giving up for this session.
+    const load = async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await api.draft.get();
+        } catch (err) {
+          if (cancelled || attempt >= DRAFT_LOAD_ATTEMPTS) throw err;
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    };
+    load()
       .then((draft) => {
         if (cancelled) return;
         const restoredFiles = { ...emptyFiles };
@@ -139,11 +156,16 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
           setMeta((prev) => (prev === emptyMeta ? { ...emptyMeta, ...fields } : prev));
           setTargets((prev) => prev ?? savedTargets);
         }
+        setCanSave(true);
+        setRestored(true);
       })
       .catch(() => {
-        // No draft to restore; start empty.
-      })
-      .finally(() => !cancelled && setRestored(true));
+        if (cancelled) return;
+        setLoadError(
+          "Couldn't load your saved draft. It's still on disk, but nothing you change here is saved until you restart Beatuploader.",
+        );
+        setRestored(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -151,7 +173,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   // Mirror slot changes to disk: a new File is copied in, an emptied slot removed.
   useEffect(() => {
-    if (!restored) return;
+    if (!canSave) return;
     for (const role of ROLES) {
       const next = files[role];
       const prev = synced.current[role];
@@ -172,7 +194,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
       }
     }
     synced.current = files;
-  }, [files, restored, enqueue]);
+  }, [files, canSave, enqueue]);
 
   // A new draft's description starts as the producer's template, as real text
   // they can edit line by line. Until they do, a template saved in Settings
@@ -193,7 +215,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
 
   // Fields save shortly after typing stops.
   useEffect(() => {
-    if (!restored) return;
+    if (!canSave) return;
     const t = setTimeout(() => {
       enqueue(() =>
         api.draft.putMeta({ ...meta, targets: targets ?? [] }).then(
@@ -206,7 +228,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
       );
     }, 400);
     return () => clearTimeout(t);
-  }, [meta, targets, restored, enqueue]);
+  }, [meta, targets, canSave, enqueue]);
 
   const resolveFiles = useCallback(async () => {
     const out = {} as Record<DraftRole, File | null>;
@@ -225,8 +247,10 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
     setMeta(emptyMeta);
     setSaveError(null);
     setMetaSaveError(null);
-    enqueue(() => api.draft.clear());
-  }, [enqueue]);
+    // After a failed load the draft on disk is one the producer hasn't seen:
+    // leave it for the next start.
+    if (canSave) enqueue(() => api.draft.clear());
+  }, [enqueue, canSave]);
 
   return (
     <UploadDraftContext.Provider
@@ -240,7 +264,7 @@ export function UploadDraftProvider({ children }: { children: ReactNode }) {
         setTargets,
         seen,
         setSeen,
-        saveError: saveError ?? metaSaveError,
+        saveError: loadError ?? saveError ?? metaSaveError,
         restoreNoticeClosed,
         closeRestoreNotice,
         resolveFiles,
