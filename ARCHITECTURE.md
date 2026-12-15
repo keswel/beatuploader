@@ -54,6 +54,12 @@ The sidecar exits as soon as its stdin closes. The shell holds that pipe, so
 the backend can never outlive the shell and keep files locked that an update
 needs to replace.
 
+If the sidecar exits later on its own (a crash, the antivirus), the shell
+brings back the splash with "Beatuploader's engine stopped" and a Restart
+button. Restart starts a new sidecar, on a new port with a new session, and
+loads the app again. The FL companion's windows don't follow a restart: they
+work again from the next launch.
+
 Started with `--hidden` (the "Start with Windows" entry), the app opens in the
 tray only. The sidecar writes that entry (`services/autostart.py`, under
 `HKCU\…\Run`) when the setting changes. The shell gives it its own path as
@@ -153,7 +159,8 @@ On the desktop:
   `index.html`. OAuth callbacks are the exception: their signed `state` is the
   credential.
 - The pages the sidecar serves have **no access to Tauri's IPC**; only the
-  bundled splash does. The FL companion's windows are pages too, so the shell
+  bundled splash does, and its one command (Restart) refuses any other
+  page. The FL companion's windows are pages too, so the shell
   reads their state from the sidecar instead of taking commands from them.
 
 Everywhere:

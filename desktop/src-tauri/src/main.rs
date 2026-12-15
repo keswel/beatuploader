@@ -214,17 +214,61 @@ fn splash_loaded(webview: &tauri::Webview, url: &Url) {
     }
 }
 
-fn start_backend(app: AppHandle) {
+/// The splash, saying the engine stopped, with a Restart button.
+const ENGINE_STOPPED_URL: &str = "http://tauri.localhost/index.html?stopped";
+
+/// After startup nothing else notices the sidecar exiting (a crash, the
+/// antivirus), and every page would just fail. Say so on the splash instead.
+/// Returns when the shell itself stops or replaces the sidecar.
+fn watch_backend(app: AppHandle, pid: u32) {
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let state = app.state::<Backend>();
+        let mut backend = state.0.lock().unwrap();
+        let Some(child) = backend.as_mut().filter(|c| c.id() == pid) else {
+            return;
+        };
+        if let Ok(Some(status)) = child.try_wait() {
+            backend.take();
+            drop(backend);
+            log::error!("The backend stopped ({status}).");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.navigate(Url::parse(ENGINE_STOPPED_URL).unwrap());
+            }
+            return;
+        }
+    }
+}
+
+/// The splash's Restart button, after the engine stopped: a new sidecar on a
+/// new port with a new session. Only the bundled splash may ask.
+#[tauri::command]
+fn restart_backend(app: AppHandle, webview: tauri::Webview) {
+    let from_splash = webview
+        .url()
+        .is_ok_and(|url| url.host_str() == Some("tauri.localhost"));
+    if !from_splash || app.state::<Backend>().0.lock().unwrap().is_some() {
+        return;
+    }
+    log::info!("Restarting the backend");
+    start_backend(app, false);
+}
+
+fn start_backend(app: AppHandle, first_launch: bool) {
     std::thread::spawn(move || {
         let port = match free_port() {
             Ok(p) => p,
             Err(e) => return show_startup_error(&app, &format!("No free local port: {e}.")),
         };
         let session = Alphanumeric.sample_string(&mut rand::thread_rng(), 48);
-        match spawn_backend(&app, port, &session) {
-            Ok(child) => *app.state::<Backend>().0.lock().unwrap() = Some(child),
+        let pid = match spawn_backend(&app, port, &session) {
+            Ok(child) => {
+                let pid = child.id();
+                *app.state::<Backend>().0.lock().unwrap() = Some(child);
+                pid
+            }
             Err(e) => return show_startup_error(&app, &e),
-        }
+        };
         if let Err(e) = wait_until_ready(&app, port) {
             stop_backend(&app);
             return show_startup_error(&app, &e);
@@ -233,12 +277,15 @@ fn start_backend(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
-        if companion_on() {
+        // The companion's windows keep the port and session they started
+        // with, so after a restart they work again only from the next launch.
+        if first_launch && companion_on() {
             companion::start(&app, port, session);
         }
-        if !cfg!(debug_assertions) {
+        if first_launch && !cfg!(debug_assertions) {
             tauri::async_runtime::spawn(check_for_updates(app.clone(), false));
         }
+        watch_backend(app, pid);
     });
 }
 
@@ -392,6 +439,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend::default())
+        .invoke_handler(tauri::generate_handler![restart_backend])
         .manage(Splash::default())
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
@@ -405,7 +453,7 @@ fn main() {
             if !std::env::args().any(|a| a == "--hidden") {
                 show_main_window(app.handle());
             }
-            start_backend(app.handle().clone());
+            start_backend(app.handle().clone(), true);
             Ok(())
         })
         .on_window_event(|window, event| {
