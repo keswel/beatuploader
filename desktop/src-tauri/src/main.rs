@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use rand::distributions::{Alphanumeric, DistString};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
@@ -161,14 +162,55 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// The startup error, kept until the splash has loaded. WebView2 drops an
+/// eval that runs before the page's script has (it keeps no queue), and a
+/// spawn can fail within milliseconds of launch.
+#[derive(Default)]
+struct Splash(Mutex<SplashState>);
+
+#[derive(Default)]
+struct SplashState {
+    loaded: bool,
+    error: Option<String>,
+}
+
+fn show_error_js(message: &str) -> String {
+    format!(
+        "window.showError({})",
+        serde_json::Value::from(format!("{message} Restart Beatuploader to try again."))
+    )
+}
+
 fn show_startup_error(app: &AppHandle, message: &str) {
     log::error!("{message}");
-    if let Some(window) = app.get_webview_window("main") {
-        let js = format!(
-            "window.showError({})",
-            serde_json::Value::from(format!("{message} Restart Beatuploader to try again."))
-        );
-        let _ = window.eval(&js);
+    let loaded = {
+        let state = app.state::<Splash>();
+        let mut splash = state.0.lock().unwrap();
+        splash.error = Some(message.to_string());
+        splash.loaded
+    };
+    // Not loaded yet: on_page_load shows it.
+    if loaded {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.eval(&show_error_js(message));
+        }
+    }
+}
+
+/// The splash finished loading: show the startup error if there already is
+/// one. Only the bundled splash, never a page the sidecar serves.
+fn splash_loaded(webview: &tauri::Webview, url: &Url) {
+    if webview.label() != "main" || url.host_str() != Some("tauri.localhost") {
+        return;
+    }
+    let error = {
+        let state = webview.state::<Splash>();
+        let mut splash = state.0.lock().unwrap();
+        splash.loaded = true;
+        splash.error.clone()
+    };
+    if let Some(message) = error {
+        let _ = webview.eval(&show_error_js(&message));
     }
 }
 
@@ -398,6 +440,12 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend::default())
         .invoke_handler(tauri::generate_handler![restart_backend])
+        .manage(Splash::default())
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                splash_loaded(webview, payload.url());
+            }
+        })
         .setup(|app| {
             log::info!("Beatuploader {} starting", app.package_info().version);
             build_tray(app.handle())?;

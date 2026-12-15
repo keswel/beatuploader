@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import http.client
 import logging
 import tempfile
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -41,8 +43,11 @@ from app.services.video import make_still_video
 
 log = logging.getLogger(__name__)
 
-# Retries per upload chunk on a network error or 5xx (with backoff).
+# Retries per upload chunk on a 5xx/429, and resumes in a row after a dropped
+# connection (both with backoff).
 _CHUNK_RETRIES = 5
+# A connection that drops or times out mid-request (httplib2 raises these).
+_TRANSPORT_ERRORS = (OSError, httplib2.HttpLib2Error, http.client.HTTPException)
 
 _SIGN_IN_EXPIRED = "Your YouTube sign-in expired. Reconnect YouTube on the Platforms page."
 _REFRESH_UNREACHABLE = (
@@ -309,13 +314,24 @@ class YouTubeConnector(PlatformConnector):
             try:
                 # status is None until a chunk finishes. Progress caps at 99:
                 # the job processor sets 100 once the connector returns.
+                drops = 0
                 while response is None:
-                    # On a dropped connection the client retries, first asking
-                    # the upload session how much YouTube already has. If the
-                    # last chunk landed but its answer was lost, that returns
-                    # the finished video instead of failing, so Retry can't
-                    # post it twice.
-                    status, response = request.next_chunk(num_retries=_CHUNK_RETRIES)
+                    # The client re-raises a dropped connection at once
+                    # (num_retries only covers 5xx/429). Calling next_chunk
+                    # again first asks the upload session how much YouTube
+                    # already has: if the last chunk landed but its answer was
+                    # lost, that returns the finished video instead of
+                    # failing, so Retry can't post it twice.
+                    try:
+                        status, response = request.next_chunk(num_retries=_CHUNK_RETRIES)
+                    except _TRANSPORT_ERRORS:
+                        drops += 1
+                        if drops > _CHUNK_RETRIES:
+                            raise
+                        log.warning("YouTube upload connection dropped; resuming")
+                        time.sleep(2**drops)
+                        continue
+                    drops = 0
                     if progress_cb is not None and status is not None:
                         try:
                             pct = int(status.progress() * 100)

@@ -45,7 +45,8 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
 2. It starts the sidecar with `BEATUPLOADER_PORT`, `BEATUPLOADER_SESSION` and
    the YouTube OAuth client. That client is compiled into the shell from
    `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` at build time.
-3. It shows the bundled splash until `GET /health` answers, then loads
+3. It shows the bundled splash until `GET /health` answers (or why the
+   sidecar couldn't start), then loads
    `http://127.0.0.1:<port>/upload` and starts the FL companion's window.
 4. Closing the window hides it to the tray; tray → Quit exits.
 
@@ -87,7 +88,8 @@ The key that encrypts platform tokens is kept in **Windows Credential
 Manager** (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a
 file fallback only when the vault isn't available.
 
-There are **no accounts**. The backend has one implicit local user; of the
+There are **no accounts**. The backend has one implicit local user, made at
+startup so two windows' first requests can't race to create it; of the
 account API only `GET/PATCH /api/auth/me` exists. The user's `handle` is the
 producer's display name: connecting BeatStars fills it from their BeatStars
 username unless they already set one.
@@ -198,8 +200,10 @@ An upload is one `UploadJob` per beat with up to five files: the tagged MP3
    progress, written to the database only when it moves a whole point.
    Uploads to the same BeatStars account take turns.
 4. **Results.** Any success creates a `Beat`. Once every platform has the
-   beat, its audio, stems and video are deleted (the cover art stays for the
-   upload list). While any platform has failed, everything is kept for Retry.
+   beat, its audio, stems and video are deleted. The cover art stays for the
+   upload list until 90 days after that (`services/artwork_cleanup.py`, at
+   startup; the list then shows its placeholder). While any platform has
+   failed, everything is kept for Retry.
 5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
 6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed.
    A finished platform is never uploaded to twice, and a BeatStars draft from
@@ -231,7 +235,8 @@ The full rules for each connector are in
 art (or black) as a 1920×1080 still over the master WAV, or over the MP3 when
 there's no WAV. Only a sign-in Google actually refuses asks the producer to
 reconnect (Platforms then shows Reauthorize); a network problem just fails
-the upload.
+the upload. A connection dropped mid-upload resumes the upload session
+instead, which also picks up a video that finished while its answer was lost.
 
 **Connecting YouTube.** Google blocks sign-in inside embedded web views, so
 Connect opens the system browser and the app waits until the connection
@@ -292,7 +297,9 @@ On the Upload page, "Render from FL Studio" takes the Title, BPM and Key and
 fills the MP3, Master and Stems slots. If FL is open, its current project is
 rendered as it is now, unsaved changes included (the page asks first, naming
 it from FL's title bar). Otherwise the producer picks an `.flp` and the app
-opens it. Renders run one at a time; the page polls
+opens it, which needs the install: the newest FL edition in Windows'
+uninstall list (a custom folder too), else under
+`Program Files\Image-Line`. Renders run one at a time; the page polls
 `GET /fl-studio/renders/{id}` and then downloads the files. Code:
 `api/fl_studio.py`, `services/fl_render.py`, `services/fl_package.py`.
 
@@ -415,6 +422,11 @@ then takes it. While it still matches the template, saving a new template in
 Settings replaces it; once edited or emptied, it's the producer's. "Reset to
 template" puts the template back.
 
+**Overview and Library counts** cover every row: `GET /api/stats` (uploads,
+this week, beats, drafts, plays) and `GET /api/library/count?q=`, not the
+lists, which are capped (`GET /uploads` returns the latest 100). The Library
+loads 50 beats at a time, with "Load more" while there are more.
+
 **The look** is soft material in light or dark, with one lilac accent. The app
 follows Windows' theme until the producer picks one (`lib/theme.ts`), then
 remembers it through `/api/prefs`. The
@@ -457,6 +469,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `VITE_API_BASE=http://127.0.0.1:8001/api`.
 - Backend tests: `cd backend && python -m pytest tests/`. They never call live
   platform APIs.
+- Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
+  jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
+  as the website; both mock `lib/api.ts`, never the network.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug
@@ -535,6 +550,8 @@ Roughly by impact.
   is measured on FL 2025 (other versions may need re-measuring), and FL's
   window titles are matched in English. The companion finds FL's window by
   its class name, seen on FL 2025 only.
+- **The re-upload title check** sees only the latest 100 uploads (`GET
+  /uploads` is capped), so an older duplicate title isn't flagged.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
   remove the startup entry.
 - **Hosted only:** a shared (Redis) rate limiter before running several

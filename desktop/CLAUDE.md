@@ -14,6 +14,9 @@ check`.
   it never takes commands from a page. Don't expose commands to the loopback
   origin; a splash command (`restart_backend`) also checks it's called from
   the splash.
+- **Hand the splash a message only once it has loaded** (`Splash`,
+  `on_page_load`): WebView2 drops an eval that runs before the page's script,
+  and a failed spawn happens within milliseconds of launch.
 - **If the sidecar exits after startup, say so** (`watch_backend` brings back
   the splash with Restart); never restart it silently, or a crash loop hides
   behind a page that keeps reloading.

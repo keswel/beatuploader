@@ -28,7 +28,7 @@ the file the website links to.
    reworks and fixes only, no docs or infra. Every line must be true of the
    release: check each claimed fix against its merged PR and tests.
 4. Run the checks: `cd backend && python -m pytest tests/`;
-   `cd frontend && npm run build && npm run build:desktop`;
+   `cd frontend && npm test && npm run build && npm run build:desktop`;
    `cd desktop/src-tauri && cargo check`.
 5. Open the PR (title like `Release desktop <version>`), and merge it once
    approved. No AI credit lines in commits or the PR.

@@ -1,9 +1,9 @@
-import { AlertCircle, CheckCircle2, Loader2, Music2, RotateCcw, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, RotateCcw, X } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { AuthedImage } from "@/components/authed-image";
+import { CoverThumb } from "@/components/cover-thumb";
 import { cn, formatBytes } from "@/lib/utils";
 import type { UploadOut, UploadStatus } from "@/lib/types";
 
@@ -113,14 +113,7 @@ export function UploadJobRow({
       transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
       className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3 sm:py-3.5 overflow-hidden"
     >
-      <div className="h-9 w-9 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0 overflow-hidden">
-        <AuthedImage
-          src={job.has_artwork ? `/uploads/${job.id}/artwork` : null}
-          alt={job.filename}
-          className="h-full w-full object-cover"
-          fallback={<Music2 className="h-4 w-4 text-zinc-500" />}
-        />
-      </div>
+      <CoverThumb uploadId={job.has_artwork ? job.id : null} alt={job.filename} />
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-3">
           <div className="text-sm font-medium truncate">{job.filename}</div>

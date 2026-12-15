@@ -5,10 +5,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.db import get_db
+from app.db import AsyncSessionLocal, get_db
 from app.models.user import User
 from app.security import decode_access_token
 
@@ -26,11 +26,12 @@ LOCAL_USER_HANDLE = "producer"
 
 
 async def get_local_user(db: AsyncSession) -> User:
-    """The single implicit user of the desktop app, created on first use.
+    """The single implicit user of the desktop app.
 
     Desktop mode has no accounts — the session-token middleware in main.py is
     what gates access — but every table is keyed by user_id, so one row stands
-    in for "whoever owns this machine".
+    in for "whoever owns this machine". `ensure_local_user` makes it at
+    startup; creating it here only covers a row that is somehow missing.
     """
     user = await db.scalar(select(User).order_by(User.id).limit(1))
     if user is None:
@@ -45,6 +46,17 @@ async def get_local_user(db: AsyncSession) -> User:
             return await db.scalar(select(User).order_by(User.id).limit(1))
         await db.refresh(user)
     return user
+
+
+async def ensure_local_user(sessions: async_sessionmaker | None = None) -> None:
+    """Make the local user at startup, before any request can ask for it.
+
+    On a new install the main window and the FL companion's window load at the
+    same moment. Two requests both creating the user can fail one of them with
+    SQLite's "database is locked", so the row must already be there.
+    """
+    async with (sessions or AsyncSessionLocal)() as db:
+        await get_local_user(db)
 
 
 async def get_current_user(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Link } from "react-router-dom";
+import { AuthedImage } from "@/components/authed-image";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, fieldClass } from "@/components/ui/input";
@@ -1285,6 +1286,34 @@ interface FileSlotProps {
   onClear: () => void;
 }
 
+/** The cover art itself, in place of the slot's icon: a file just added is
+ * read from memory; a restored one is only on disk, so it's read from the draft. */
+function ArtworkThumb({ file, fallback }: { file: DraftFile; fallback: ReactNode }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (isSaved(file)) return;
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+      setUrl(null);
+    };
+  }, [file]);
+
+  const className = "h-full w-full object-cover";
+  if (isSaved(file)) {
+    // AuthedImage caches by path; savedAt keeps a newer copy from showing the old one.
+    return (
+      <AuthedImage
+        src={`/draft/files/artwork?saved=${encodeURIComponent(file.savedAt)}`}
+        className={className}
+        fallback={fallback}
+      />
+    );
+  }
+  return url ? <img src={url} alt="" className={className} /> : <>{fallback}</>;
+}
+
 function FileSlot({ role, label, hint, required, missing, file, onClear }: FileSlotProps) {
   const Icon =
     role === "stems"
@@ -1298,12 +1327,16 @@ function FileSlot({ role, label, hint, required, missing, file, onClear }: FileS
     <div className="flex h-[42px] items-center gap-3 pl-3.5 pr-2.5">
       <div
         className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-[background-color,box-shadow,color] duration-200",
+          "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg transition-[background-color,box-shadow,color] duration-200",
           file ? "bg-raised text-foreground shadow-raised" : "bg-sunken text-zinc-600 shadow-pressed",
           missing && "text-red-400 outline-2 outline-red-500/70",
         )}
       >
-        <Icon className="h-4 w-4" />
+        {role === "artwork" && file ? (
+          <ArtworkThumb file={file} fallback={<Icon className="h-4 w-4" />} />
+        ) : (
+          <Icon className="h-4 w-4" />
+        )}
       </div>
       <div
         className={cn(
