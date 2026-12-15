@@ -291,6 +291,10 @@ if sys.platform == "win32":
     _kernel32.CreateFileW.restype = wintypes.HANDLE
     _user32.WaitForInputIdle.argtypes = [wintypes.HANDLE, wintypes.DWORD]
     _user32.WaitForInputIdle.restype = wintypes.DWORD
+    _user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    _user32.WindowFromPoint.restype = wintypes.HWND
+    _user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    _user32.GetAncestor.restype = wintypes.HWND
 
     class _GUITHREADINFO(ctypes.Structure):
         _fields_ = [
@@ -576,8 +580,9 @@ def _dpi_aware() -> None:
 # ------------------------------------------------------------- render
 
 # Positions in FL's render dialog, measured from its visible top-left corner
-# on a 433 px wide dialog (FL Studio 2025, 100% scale). Scaled to the real size.
+# on a 433 x 611 px dialog (FL Studio 2025, 100% scale). Scaled to the real size.
 _DIALOG_WIDTH = 433
+_DIALOG_HEIGHT = 611
 _WAV_LED = (17, 134)
 _MP3_LED = (71, 134)
 _SPLIT_LED = (196, 423)
@@ -588,6 +593,31 @@ def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, 
     left, top, right, _ = frame
     scale = (right - left) / _DIALOG_WIDTH
     return left + round(point[0] * scale), top + round(point[1] * scale)
+
+
+def _check_layout(dialog: int) -> None:
+    """The positions only fit the dialog they were measured on. Scaling keeps
+    its shape, so another shape means another layout (another FL version):
+    stop rather than click blind."""
+    left, top, right, bottom = _frame(dialog)
+    ratio = (bottom - top) / max(right - left, 1)
+    if abs(ratio / (_DIALOG_HEIGHT / _DIALOG_WIDTH) - 1) > 0.03:
+        raise FlRenderError(
+            "FL Studio's render window isn't laid out the way Beatuploader knows "
+            "(another FL version?), so it stopped instead of clicking blind."
+        )
+
+
+def _check_uncovered(dialog: int, x: int, y: int) -> None:
+    """Reads and clicks go to the screen, so whatever is on top at (x, y) gets
+    them: a window over the dialog (an always-on-top overlay, a notification)
+    or the dialog partly off-screen would be read or clicked instead."""
+    hwnd = _user32.WindowFromPoint(wintypes.POINT(x, y))
+    if not hwnd or _user32.GetAncestor(hwnd, 2) != dialog:  # GA_ROOT
+        raise FlRenderError(
+            "Something is covering FL Studio's render window. Move it out of the "
+            "way, or bring the render window fully on screen, and try again."
+        )
 
 
 def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
@@ -608,6 +638,7 @@ def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
         """Click, then wait for the LED to change (a slow repaint isn't a miss),
         and read it once it's settled. Unchanged after 2 s: the click missed."""
         _focus(dialog)
+        _check_uncovered(dialog, x, y)
         _click(x, y)
         _user32.SetCursorPos(*rest)
         deadline = time.monotonic() + 2.0
@@ -618,6 +649,7 @@ def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
         return _settled_patch(x, y) if _changed(start, now) else now
 
     _user32.SetCursorPos(*rest)
+    _check_uncovered(dialog, x, y)
     before = _settled_patch(x, y)
     after = toggle(before)
     if not _changed(before, after):
@@ -825,6 +857,7 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
     if not dialog:
         raise FlRenderError("FL Studio's render window didn't open. Check its window.")
+    _check_layout(dialog)
     # The dialog paints its options after it appears: read them once settled.
     frame = _frame(dialog)
     for point in (_WAV_LED, _MP3_LED, _SPLIT_LED):
@@ -833,7 +866,9 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     _ensure_on(dialog, _MP3_LED, "MP3")
     _ensure_on(dialog, _SPLIT_LED, "Split mixer tracks")
     _focus(dialog)
-    _click(*_at(_frame(dialog), _START_BUTTON))
+    start = _at(_frame(dialog), _START_BUTTON)
+    _check_uncovered(dialog, *start)
+    _click(*start)
 
 
 # ---------------------------------------------------------- file picker

@@ -262,6 +262,7 @@ class _FakeLed:
         monkeypatch.setattr(fl_render, "_patch", lambda _x, _y: LIT["green (FL default)"] if self.on else OFF_GREY)
         monkeypatch.setattr(fl_render, "_user32", SimpleNamespace(SetCursorPos=lambda _x, _y: None), raising=False)
         monkeypatch.setattr(fl_render.time, "sleep", lambda _s: None)
+        monkeypatch.setattr(fl_render, "_check_uncovered", lambda *_a: None)
 
 
 def test_ensure_on_turns_an_off_led_on(monkeypatch):
@@ -391,3 +392,38 @@ def test_a_jittering_screen_still_counts_as_settled_quickly(monkeypatch):
     clock = _Clock(monkeypatch)
     fl_render._settled_patch(0, 0)
     assert clock.now - 1000 < 0.5
+
+def _screen(monkeypatch, frame, top_window_at):
+    """A fake screen: the dialog's frame, and which root window is at a point."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(fl_render, "_frame", lambda _h: frame)
+    monkeypatch.setattr(fl_render, "wintypes", SimpleNamespace(POINT=lambda x, y: (x, y)), raising=False)
+    monkeypatch.setattr(
+        fl_render, "_user32",
+        SimpleNamespace(WindowFromPoint=lambda pt: top_window_at(*pt), GetAncestor=lambda h, _f: h),
+        raising=False,
+    )
+
+
+DIALOG = 7
+
+
+def test_the_measured_dialog_passes_at_any_scale(monkeypatch):
+    for w, h in ((433, 611), (650, 917)):  # 100% and 150%
+        _screen(monkeypatch, (100, 50, 100 + w, 50 + h), lambda x, y: DIALOG)
+        fl_render._check_layout(DIALOG)
+
+
+def test_a_differently_shaped_dialog_stops_instead_of_clicking_blind(monkeypatch):
+    _screen(monkeypatch, (100, 50, 533, 561), lambda x, y: DIALOG)  # 433 x 511
+    with pytest.raises(fl_render.FlRenderError, match="laid out"):
+        fl_render._check_layout(DIALOG)
+
+
+def test_a_point_another_window_covers_stops_the_render(monkeypatch):
+    overlay = 99
+    _screen(monkeypatch, (100, 50, 533, 661), lambda x, y: overlay if y < 300 else DIALOG)
+    fl_render._check_uncovered(DIALOG, 150, 400)
+    with pytest.raises(fl_render.FlRenderError, match="covering"):
+        fl_render._check_uncovered(DIALOG, 150, 200)
