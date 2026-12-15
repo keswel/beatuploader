@@ -106,7 +106,8 @@ def test_registry_name(folder, expected):
     assert fl_render._registry_name(folder) == expected
 
 
-def test_find_install_picks_the_newest_version(tmp_path):
+def test_find_install_picks_the_newest_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(fl_render, "_uninstall_entries", lambda: [])
     for folder in ("FL Studio 21", "FL Studio 2025", "FL Studio 2024", "FL Studio BETA"):
         (tmp_path / "Image-Line" / folder).mkdir(parents=True)
         (tmp_path / "Image-Line" / folder / "FL64.exe").write_bytes(b"")
@@ -118,8 +119,42 @@ def test_find_install_picks_the_newest_version(tmp_path):
     assert install.registry_key == r"Software\Image-Line\FL Studio 25"
 
 
-def test_find_install_without_fl_studio(tmp_path):
+def test_find_install_without_fl_studio(tmp_path, monkeypatch):
+    monkeypatch.setattr(fl_render, "_uninstall_entries", lambda: [])
     assert fl_render.find_install(tmp_path) is None
+
+
+def test_find_install_finds_a_custom_folder_through_the_uninstall_list(tmp_path, monkeypatch):
+    custom = tmp_path / "D" / "Music apps" / "FL"
+    custom.mkdir(parents=True)
+    (custom / "FL64.exe").write_bytes(b"")
+    (tmp_path / "Image-Line" / "FL Studio 21").mkdir(parents=True)
+    (tmp_path / "Image-Line" / "FL Studio 21" / "FL64.exe").write_bytes(b"")
+    monkeypatch.setattr(fl_render, "_uninstall_entries", lambda: [
+        ("Some other app", str(tmp_path / "other" / "uninstall.exe")),
+        ("FL Studio 2025", f'"{custom / "uninstall.exe"}"'),
+        ("FL Studio 2026", str(tmp_path / "gone" / "uninstall.exe")),  # folder deleted since
+    ])
+
+    install = fl_render.find_install(tmp_path)
+
+    assert install is not None
+    assert install.exe == custom / "FL64.exe"
+    assert install.name == "FL Studio 2025"
+    assert install.registry_key == r"Software\Image-Line\FL Studio 25"
+
+
+@pytest.mark.parametrize(
+    ("command", "folder"),
+    [
+        (r'"C:\FL Studio 2025\uninstall.exe"', r"C:\FL Studio 2025"),
+        (r'"C:\FL Studio 2025\uninstall.exe" /S', r"C:\FL Studio 2025"),
+        (r"C:\Program Files\Image-Line\FL Studio 2025\uninstall.exe", r"C:\Program Files\Image-Line\FL Studio 2025"),
+        (r"C:\Apps\FL\uninstall.exe /quiet", r"C:\Apps\FL"),
+    ],
+)
+def test_uninstaller_folder(command, folder):
+    assert fl_render._uninstaller_folder(command) == Path(folder)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows registry")
@@ -161,9 +196,23 @@ def test_project_name_from_title(title, expected):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows process list")
 def test_pids_finds_running_processes_by_image_name():
+    import ctypes
     import os
+    from ctypes import wintypes
 
-    image = Path(sys.executable).name
+    # This process's real image, asked from Windows: sys.executable can be a
+    # launcher (a venv's python.exe runs a Store Python's python3.11.exe).
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+    ]
+    buf = ctypes.create_unicode_buffer(32768)
+    size = wintypes.DWORD(len(buf))
+    assert kernel32.QueryFullProcessImageNameW(
+        kernel32.GetCurrentProcess(), 0, buf, ctypes.byref(size)
+    )
+    image = Path(buf.value).name
     assert os.getpid() in fl_render._pids(image)
     assert os.getpid() in fl_render._pids(image.upper())  # Windows names ignore case
     assert fl_render._pids("no-such-program-here.exe") == []

@@ -286,7 +286,9 @@ On the Upload page, "Render from FL Studio" takes the Title, BPM and Key and
 fills the MP3, Master and Stems slots. If FL is open, its current project is
 rendered as it is now, unsaved changes included (the page asks first, naming
 it from FL's title bar). Otherwise the producer picks an `.flp` and the app
-opens it. Renders run one at a time; the page polls
+opens it, which needs the install: the newest FL edition in Windows'
+uninstall list (a custom folder too), else under
+`Program Files\Image-Line`. Renders run one at a time; the page polls
 `GET /fl-studio/renders/{id}` and then downloads the files. Code:
 `api/fl_studio.py`, `services/fl_render.py`, `services/fl_package.py`.
 
