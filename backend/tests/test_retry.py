@@ -278,9 +278,10 @@ async def test_retry_keeps_the_platform_draft(client, db_session, monkeypatch):
     await db_session.commit()
 
     res = await client.post(f"/api/uploads/{job.id}/retry", headers=headers)
-    assert res.json()["targets"]["beatstars"] == {
-        "status": "queued", "progress": 0, "draft_id": "TK9",
-    }
+    # Kept for the worker, never shown (YouTube's is a credential).
+    assert res.json()["targets"]["beatstars"] == {"status": "queued", "progress": 0}
+    await db_session.refresh(job)
+    assert job.targets["beatstars"]["draft_id"] == "TK9"
 
 
 @pytest.mark.parametrize("running", [UploadStatus.queued, UploadStatus.uploading])

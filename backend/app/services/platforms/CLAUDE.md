@@ -61,6 +61,13 @@ entry in `registry.py`. How they fit into an upload: `ARCHITECTURE.md`,
 - **On a dropped connection, call `next_chunk` again** (bounded). The client
   re-raises it at once, and only its next call asks the session what YouTube
   has: failing instead loses a finished video, and Retry posts it twice.
+- **Report the upload session through `meta.draft_cb` the moment YouTube
+  creates it** (`_SessionWatch`), Fernet-encrypted with the file size; never
+  log the link. On a retry with `meta.draft_id`, ask that session first,
+  before making the video: finished → return that video; unfinished or
+  refused (308, 4xx) → upload afresh (the remade video may not match the
+  session's bytes, so never resume it); no answer (network, 429, 5xx) → fail
+  and keep it, never risk a second video.
 - YouTube rejects the whole upload over bad metadata: swap `<`/`>` for
   `‹`/`›` (`limits.youtube_safe`) in the title, description and tags.
 - The description is the producer's **YouTube** description; it's filled in by

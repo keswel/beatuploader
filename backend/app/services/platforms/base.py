@@ -105,9 +105,9 @@ class BeatMetadata:
     # {beatstars_link}) already filled in by the job processor. None elsewhere.
     description: str | None = None
     # A draft this platform made on an earlier, failed attempt (BeatStars'
-    # track id). A retry finishes that draft instead of making another, so a
-    # publish that went through without us hearing back is never repeated as a
-    # second track.
+    # track id; YouTube's upload session, encrypted). A retry finishes that
+    # draft instead of making another, so a publish that went through without
+    # us hearing back is never repeated. Never shown to the page.
     draft_id: str | None = None
     # Awaited once a new draft exists, before any file goes up, so its id is
     # saved even if the app quits mid-upload.

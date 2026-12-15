@@ -24,6 +24,11 @@ router = APIRouter(prefix="/uploads", tags=["uploads"])
 def _serialize(job: UploadJob) -> UploadOut:
     """Convert UploadJob → UploadOut, deriving fields that aren't on the model."""
     out = UploadOut.model_validate(job)
+    # draft_id is for Retry only; YouTube's is an upload session link, a credential.
+    out.targets = {
+        p: {k: v for k, v in (t or {}).items() if k != "draft_id"}
+        for p, t in (job.targets or {}).items()
+    }
     out.has_artwork = bool(job.artwork_storage_path)
     out.title = (job.payload_json or {}).get("title")
     return out
