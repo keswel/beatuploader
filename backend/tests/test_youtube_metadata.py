@@ -67,7 +67,7 @@ async def test_upload_sends_sanitized_snippet(monkeypatch, tmp_path: Path):
 
     class _Request:
         def next_chunk(self, num_retries=0):
-            # Retries let the client recover a finished upload whose answer was lost.
+            # Retries cover a 5xx/429 answer to a chunk.
             sent["num_retries"] = num_retries
             return None, {"id": "vid123"}
 
