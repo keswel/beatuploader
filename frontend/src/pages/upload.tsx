@@ -27,6 +27,7 @@ import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { ResetToTemplate } from "@/components/reset-to-template";
 import { bpmProblem, Field, GenreInput, PlatformCheck } from "@/components/upload-fields";
 import { useConnectPlatform } from "@/components/connect-platform";
+import { LoadError } from "@/components/load-error";
 import {
   GmailFallback,
   useYouTubeAccess,
@@ -167,7 +168,12 @@ export function UploadPage() {
     refetchInterval: 4000,
   });
 
-  const { data: serverJobs = [] } = useQuery({
+  const {
+    data: serverJobs = [],
+    isError: jobsFailed,
+    isFetching: jobsFetching,
+    refetch: refetchJobs,
+  } = useQuery({
     queryKey: ["uploads"],
     queryFn: api.uploads.list,
     refetchInterval: (q) => {
@@ -179,7 +185,13 @@ export function UploadPage() {
     },
   });
 
-  const { data: allPlatforms, isLoading: platformsLoading } = useQuery({
+  const {
+    data: allPlatforms,
+    isLoading: platformsLoading,
+    isError: platformsFailed,
+    isFetching: platformsFetching,
+    refetch: refetchPlatforms,
+  } = useQuery({
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
@@ -362,7 +374,12 @@ export function UploadPage() {
   if (targets.length === 0) {
     problems.push({
       go: "targets",
-      text: connectedIds.length ? "Pick a platform" : "Connect a platform",
+      // A failed load isn't "nothing connected": don't send them to reconnect.
+      text: platformsFailed
+        ? "Platforms didn't load"
+        : connectedIds.length
+          ? "Pick a platform"
+          : "Connect a platform",
     });
   }
   if (!files.tagged) problems.push({ go: "drop", text: "Add an MP3 preview" });
@@ -840,7 +857,14 @@ export function UploadPage() {
       <PageBar>
         <div className="border-t border-hair bg-background">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-2.5">
-            <UploadQueue jobs={serverJobs} />
+            <UploadQueue
+              jobs={serverJobs}
+              loadFailed={
+                jobsFailed
+                  ? { onRetry: () => void refetchJobs(), retrying: jobsFetching }
+                  : undefined
+              }
+            />
             <div className="flex shrink-0 items-center gap-2.5">
               <span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-zinc-500">
                 <Step n={3} />
@@ -855,6 +879,14 @@ export function UploadPage() {
                   missing("targets") && INVALID,
                 )}
               >
+                {platformsFailed && !allPlatforms && (
+                  <LoadError
+                    compact
+                    what="platforms"
+                    onRetry={() => void refetchPlatforms()}
+                    retrying={platformsFetching}
+                  />
+                )}
                 {platformsLoading && (
                   <span className="flex h-[34px] items-center px-3 text-xs text-zinc-500">
                     Loading…
