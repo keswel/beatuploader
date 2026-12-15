@@ -104,6 +104,19 @@ export interface BeatOut {
   created_at: string;
 }
 
+export interface BeatCount {
+  total: number;
+}
+
+// Overview's figures, counted over every row — app/schemas/stats.py
+export interface StatsOut {
+  uploads: number;
+  uploads_this_week: number;
+  beats: number;
+  drafts: number;
+  plays: number;
+}
+
 // FL Studio companion (desktop only) — app/schemas/companion.py
 export type CompanionMode = "collapsed" | "hover" | "expanded";
 

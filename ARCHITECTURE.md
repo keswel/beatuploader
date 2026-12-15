@@ -408,6 +408,11 @@ then takes it. While it still matches the template, saving a new template in
 Settings replaces it; once edited or emptied, it's the producer's. "Reset to
 template" puts the template back.
 
+**Overview and Library counts** cover every row: `GET /api/stats` (uploads,
+this week, beats, drafts, plays) and `GET /api/library/count?q=`, not the
+lists, which are capped (`GET /uploads` returns the latest 100). The Library
+loads 50 beats at a time, with "Load more" while there are more.
+
 **The look** is soft material in light or dark, with one lilac accent. The app
 follows Windows' theme until the producer picks one (`lib/theme.ts`), then
 remembers it through `/api/prefs`. The
@@ -528,6 +533,8 @@ Roughly by impact.
   is measured on FL 2025 (other versions may need re-measuring), and FL's
   window titles are matched in English. The companion finds FL's window by
   its class name, seen on FL 2025 only.
+- **The re-upload title check** sees only the latest 100 uploads (`GET
+  /uploads` is capped), so an older duplicate title isn't flagged.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
   remove the startup entry.
 - **Hosted only:** a shared (Redis) rate limiter before running several

@@ -16,3 +16,7 @@ class BeatOut(BaseModel):
     platform_statuses: dict
     released_at: datetime | None
     created_at: datetime
+
+
+class BeatCount(BaseModel):
+    total: int

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
   Music2,
@@ -33,6 +33,8 @@ const platformLabels: Record<PlatformProvider, string> = {
   bandcamp: "BC",
 };
 
+const PAGE_SIZE = 50;
+
 const visibleProviders: PlatformProvider[] = SHOW_UNFINISHED
   ? ["beatstars", "youtube", "soundcloud", "spotify"]
   : ["beatstars", "youtube"];
@@ -50,14 +52,34 @@ function StatusDot({ status }: { status: BeatPlatformStatus }) {
 
 export function LibraryPage() {
   const [query, setQuery] = useState("");
-  const { data, isLoading, error, isFetching, refetch } = useQuery({
+  const {
+    data,
+    isLoading,
+    error,
+    isFetching,
+    refetch,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useInfiniteQuery({
     queryKey: ["library", query],
-    queryFn: () => api.library.list({ q: query || undefined, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.library.list({ q: query || undefined, limit: PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => pages.length * PAGE_SIZE,
   });
-  // Failed means nothing to show; a failed refresh keeps the last list.
+  // The list comes a page at a time; the count is the real total, and says
+  // whether there's more to load.
+  const { data: count } = useQuery({
+    queryKey: ["library-count", query],
+    queryFn: () => api.library.count(query || undefined),
+  });
+  // Failed means nothing to show; a failed refresh or "Load more" keeps the
+  // last list.
   const failed = !!error && !data;
 
-  const beats = data ?? [];
+  const beats = data?.pages.flat() ?? [];
+  const hasMore = count !== undefined && beats.length < count.total;
 
   return (
     <>
@@ -92,9 +114,9 @@ export function LibraryPage() {
                 Filter
               </Button>
             )}
-            {data && (
+            {count && (
               <div className="ml-auto text-xs text-zinc-500 tabular-nums">
-                {beats.length} {beats.length === 1 ? "beat" : "beats"}
+                {count.total} {count.total === 1 ? "beat" : "beats"}
               </div>
             )}
           </div>
@@ -142,7 +164,8 @@ export function LibraryPage() {
                       key={beat.id}
                       initial={{ opacity: 0, y: 4 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.025, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      // Per page, so loaded-more rows don't wait for the earlier ones.
+                      transition={{ delay: (i % PAGE_SIZE) * 0.025, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                       className="hover:bg-zinc-900/30 transition-colors duration-200"
                     >
                       <td className="px-5 py-3">
@@ -204,6 +227,24 @@ export function LibraryPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {!isLoading && !failed && hasMore && (
+            <div className="flex flex-col items-center gap-2 px-5 py-4 border-t border-zinc-800/60">
+              {isFetchNextPageError && (
+                <p role="alert" className="text-xs text-red-300">
+                  Couldn't load more beats.
+                </p>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Load more"}
+              </Button>
             </div>
           )}
         </CardContent>
