@@ -250,6 +250,32 @@ if sys.platform == "win32":
     _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     _gdi32.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
     _gdi32.GetPixel.restype = wintypes.DWORD
+
+    class _BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [
+            ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+            ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+            ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+            ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+            ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD),
+        ]
+
+    _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    _gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    _gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    _gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    _gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    _gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    _gdi32.BitBlt.argtypes = [
+        wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD,
+    ]
+    _gdi32.GetDIBits.argtypes = [
+        wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+        ctypes.c_void_p, wintypes.UINT,
+    ]
+    _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    _gdi32.DeleteDC.argtypes = [wintypes.HDC]
     _user32.SendMessageTimeoutW.argtypes = [
         wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
         wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
@@ -476,17 +502,33 @@ Patch = tuple[tuple[int, int, int], ...]
 
 
 def _patch(x: int, y: int) -> Patch:
-    """The screen's colours in a small grid around an LED, as (r, g, b)."""
-    hdc = _user32.GetDC(0)
+    """The screen's colours in a small grid around an LED, as (r, g, b).
+
+    One copy of the 9 x 9 area (BitBlt), then every other pixel of it: a
+    GetPixel per pixel costs ~7 ms each on a composited desktop, and reads
+    are repeated until an LED holds still."""
+    screen = _user32.GetDC(0)
+    mem = _gdi32.CreateCompatibleDC(screen)
+    bitmap = _gdi32.CreateCompatibleBitmap(screen, 9, 9)
+    old = _gdi32.SelectObject(mem, bitmap)
     try:
-        pixels = []
-        for dy in range(-4, 5, 2):
-            for dx in range(-4, 5, 2):
-                c = _gdi32.GetPixel(hdc, x + dx, y + dy)
-                pixels.append((c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF))
-        return tuple(pixels)
+        _gdi32.BitBlt(mem, 0, 0, 9, 9, screen, x - 4, y - 4, 0x00CC0020)  # SRCCOPY
+        info = _BITMAPINFOHEADER(
+            ctypes.sizeof(_BITMAPINFOHEADER), 9, -9, 1, 32, 0, 0, 0, 0, 0, 0
+        )  # top-down, 32-bit BGRA
+        buf = (ctypes.c_ubyte * (9 * 9 * 4))()
+        _gdi32.GetDIBits(mem, bitmap, 0, 9, buf, ctypes.byref(info), 0)
+        return tuple(
+            (buf[i + 2], buf[i + 1], buf[i])
+            for dy in range(0, 9, 2)
+            for dx in range(0, 9, 2)
+            for i in [(dy * 9 + dx) * 4]
+        )
     finally:
-        _user32.ReleaseDC(0, hdc)
+        _gdi32.SelectObject(mem, old)
+        _gdi32.DeleteObject(bitmap)
+        _gdi32.DeleteDC(mem)
+        _user32.ReleaseDC(0, screen)
 
 
 def _settled_patch(x: int, y: int, timeout: float = 3.0, steady: int = 6) -> Patch:
