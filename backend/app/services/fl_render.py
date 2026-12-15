@@ -563,6 +563,63 @@ def _changed(a: Patch, b: Patch) -> bool:
     return diff / len(a) > _CHANGE_THRESHOLD
 
 
+# What the render has learned of each theme's LEDs: a confirmed click shows a
+# theme's off and on colours, so later renders can tell an LED is already on
+# without clicking it (which made it flicker on, off, on). Keyed by the colours
+# themselves, so a new theme just isn't recognised until its first click.
+_COLOUR_MATCH = 12  # largest channel difference still the same colour
+_REMEMBERED_THEMES = 8
+
+
+def _colour(patch: Patch) -> tuple[int, int, int]:
+    return tuple(round(sum(px[i] for px in patch) / len(patch)) for i in range(3))  # type: ignore[return-value]
+
+
+def _near(a, b) -> bool:
+    return max(abs(p - q) for p, q in zip(a, b)) <= _COLOUR_MATCH
+
+
+def _remembered() -> list[dict]:
+    try:
+        from app.services.local_state import fl_led_colours
+
+        return fl_led_colours()
+    except Exception:  # the memory is a shortcut; without it, click and compare
+        log.exception("Couldn't read the remembered LED colours")
+        return []
+
+
+def _remember(pairs: list[dict]) -> None:
+    try:
+        from app.services.local_state import save_fl_led_colours
+
+        save_fl_led_colours(pairs[-_REMEMBERED_THEMES:])
+    except Exception:
+        log.exception("Couldn't save the LED colours")
+
+
+def _known_on(colour) -> bool:
+    """Whether ``colour`` is a remembered lit LED, and not also a remembered
+    unlit one (two themes can't both be trusted then)."""
+    pairs = _remembered()
+    lit = any(_near(colour, p.get("on", ())) for p in pairs)
+    unlit = any(_near(colour, p.get("off", ())) for p in pairs)
+    return lit and not unlit
+
+
+def _learn(off, on) -> None:
+    pairs = [
+        p for p in _remembered()
+        if not (_near(p.get("off", ()), off) and _near(p.get("on", ()), on))
+    ]
+    _remember([*pairs, {"off": list(off), "on": list(on)}])
+
+
+def forget_led_colours() -> None:
+    """After a render that a remembered colour may have misled."""
+    _remember([])
+
+
 def _vividness(patch: Patch) -> float:
     # Brightness (the top channel) plus saturation (top minus bottom channel).
     return sum(2 * max(px) - min(px) for px in patch) / len(patch)
@@ -651,14 +708,18 @@ def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
     _user32.SetCursorPos(*rest)
     _check_uncovered(dialog, x, y)
     before = _settled_patch(x, y)
+    if _known_on(_colour(before)):
+        return  # this theme's lit colour, seen confirmed before: no click
     after = toggle(before)
     if not _changed(before, after):
         raise failed
     if _vividness(after) > _vividness(before):
+        _learn(off=_colour(before), on=_colour(after))
         return
     # It was on and that click turned it off: turn it back on.
     if _changed(before, toggle(after)):
         raise failed
+    _learn(off=_colour(after), on=_colour(before))
 
 
 def _closed(path: Path) -> bool:
@@ -705,6 +766,7 @@ def _wait_for_render(
         if first_files is not None and now - first_files >= 1:
             for name, what in ((master.name, "WAV"), (mp3.name, "MP3")):
                 if name not in sizes:
+                    forget_led_colours()  # in case a remembered colour misled us
                     raise FlRenderError(
                         f"FL Studio isn't rendering the {what}: its option in the render "
                         "window didn't stay on. Try again."
