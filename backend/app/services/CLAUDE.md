@@ -23,7 +23,8 @@ and "FL Studio". Connector rules: `platforms/CLAUDE.md`.
 - Re-encrypt returned session data onto the connection **after** the
   success/failure decision, so a failed save can't fail a published target.
 - Delete a job's stored audio, stems and video only once **every** platform
-  has the beat. Keep the cover art (the upload list shows it). While any
+  has the beat. Keep the cover art (the upload list shows it) until
+  `artwork_cleanup` clears it `MAX_AGE_DAYS` later, at startup. While any
   platform has failed, keep everything.
 - **The description is the YouTube description.** Set `meta.description` for
   YouTube only, rendered after BeatStars so `{beatstars_link}` resolves. Fill

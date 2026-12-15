@@ -161,6 +161,7 @@ async def test_youtube_without_audio_says_so(tmp_path, recorder):
 async def test_failed_youtube_upload_still_cleans_up_the_temporary_video(tmp_path, monkeypatch):
     # The upload library keeps the file open; on Windows that made deleting the
     # temp video fail with WinError 32, hiding the real upload error.
+    monkeypatch.setattr("time.sleep", lambda s: None)  # the dropped-connection backoff
     made: list[Path] = []
 
     def make(image, audio, out):

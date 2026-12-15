@@ -335,7 +335,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=2,
-                                  color_scheme="dark")
+                                  color_scheme="light")
         page = ctx.new_page()
         page.on("pageerror", lambda e: print("pageerror:", e))
         page.route("**/api/platforms", lambda r: fulfil(r, PLATFORMS))
@@ -417,9 +417,17 @@ def main():
 
         # 4. Ease back out to the whole window, so the loop restarts on the same framing.
         d.camera({"x": 0, "y": 0, "w": W, "h": H}, 1.0, 0.6)
+        toggle = d.rect('button[aria-label="Switch to dark mode"]')
+        d.move(d.center(toggle), 0.6)
+        d.run()
+
+        # 5. Switch to dark mode and hold, so both themes show; the loop's
+        #    crossfade brings it back to light.  (~1.7 s)
+        d.wait(0.15)
+        d.click()
         d.move((W * 0.82, H * 0.3), 0.6)
         d.run()
-        d.wait(0.15)
+        d.wait(0.9)
         print("frames:", d.f, "seconds:", round(d.f / FPS, 2))
         browser.close()
 
