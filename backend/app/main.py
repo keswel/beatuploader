@@ -20,6 +20,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.api.router import api_router
 from app.config import get_settings
 from app.db import init_db
+from app.deps import ensure_local_user
 from app.models.platform import PlatformProvider
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
@@ -84,6 +85,13 @@ async def lifespan(_: FastAPI):
             "RUN_MIGRATIONS_ON_BOOT=false — skipping migrations. "
             "Ensure they were applied by a pre-deploy job."
         )
+    # Before any request: two windows asking at once on a new install would
+    # race to create the local user. Best-effort: a request still makes it.
+    if settings.local_mode:
+        try:
+            await ensure_local_user()
+        except Exception:
+            log.exception("creating the local user failed at startup")
     # Best-effort: keep going if the prune fails.
     try:
         prune_diagnostics()

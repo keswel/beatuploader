@@ -81,7 +81,8 @@ The key that encrypts platform tokens is kept in **Windows Credential
 Manager** (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a
 file fallback only when the vault isn't available.
 
-There are **no accounts**. The backend has one implicit local user; of the
+There are **no accounts**. The backend has one implicit local user, made at
+startup so two windows' first requests can't race to create it; of the
 account API only `GET/PATCH /api/auth/me` exists. The user's `handle` is the
 producer's display name: connecting BeatStars fills it from their BeatStars
 username unless they already set one.
