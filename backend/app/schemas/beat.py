@@ -16,3 +16,5 @@ class BeatOut(BaseModel):
     platform_statuses: dict
     released_at: datetime | None
     created_at: datetime
+    # The beat's latest upload job that has cover art (GET /uploads/{id}/artwork).
+    artwork_upload_id: int | None = None

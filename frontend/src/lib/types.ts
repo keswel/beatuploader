@@ -102,6 +102,8 @@ export interface BeatOut {
   platform_statuses: Partial<Record<PlatformProvider, BeatPlatformStatus>>;
   released_at: string | null;
   created_at: string;
+  /** The latest upload job with cover art, for `/uploads/{id}/artwork`. */
+  artwork_upload_id: number | null;
 }
 
 // FL Studio companion (desktop only) — app/schemas/companion.py
