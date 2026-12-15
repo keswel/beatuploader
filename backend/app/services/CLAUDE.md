@@ -73,8 +73,13 @@ Local mode only. Renders run one at a time.
   A lingering render window gets `WM_CLOSE`.
 - In the dialog, WAV, MP3 and Split mixer tracks are clicked: MP3 and Split
   don't follow the saved settings.
-- Done = master and MP3 non-empty, no empty files, nothing changed for 6 s.
-  (FL creates every output empty and deletes the silent ones.)
+- **Check that each step happened; never wait a guessed time.** Read an LED
+  once it has held still (`_settled_patch`), wait for a click to change it,
+  wait for FL to go idle (`_wait_idle`) after opening a project.
+- Done = master and MP3 non-empty, no empty files, and FL has closed them
+  (`_closed`). FL creates every output the moment it starts: no files within
+  30 s = it never started; files but no master or MP3 = that option is off.
+  Both fail at once.
 - **Set the companion's `driving` state before touching FL's windows**
   (`fl_studio.begin_render`; the state is `services/companion_window.py`). The
   render clicks positions and reads pixels, so nothing may cover FL or take

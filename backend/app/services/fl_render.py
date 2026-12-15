@@ -255,6 +255,16 @@ if sys.platform == "win32":
         wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t),
     ]
     _user32.SendMessageTimeoutW.restype = wintypes.LPARAM
+    _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    _kernel32.CreateFileW.restype = wintypes.HANDLE
+    _user32.WaitForInputIdle.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _user32.WaitForInputIdle.restype = wintypes.DWORD
 
     class _GUITHREADINFO(ctypes.Structure):
         _fields_ = [
@@ -479,6 +489,20 @@ def _patch(x: int, y: int) -> Patch:
         _user32.ReleaseDC(0, hdc)
 
 
+def _settled_patch(x: int, y: int, timeout: float = 3.0, steady: int = 6) -> Patch:
+    """The LED's colours once they've stayed the same for ``steady`` reads in a
+    row (50 ms apart): the dialog may still be painting (it appears before its
+    options do, and a half-painted dialog holds still for a moment too)."""
+    deadline = time.monotonic() + timeout
+    last, same = _patch(x, y), 0
+    while time.monotonic() < deadline and same < steady:
+        time.sleep(0.05)
+        now = _patch(x, y)
+        same = same + 1 if now == last else 0
+        last = now
+    return last
+
+
 # FL themes colour their LEDs differently (green by default, anything in a
 # custom theme), so the LED's colour can't say on or off. A click that took
 # changes it, and in every theme the lit LED is the brighter, more saturated
@@ -536,42 +560,79 @@ def _ensure_on(dialog: int, point: tuple[int, int], label: str) -> None:
         "This FL version's layout may differ."
     )
 
-    def toggle() -> Patch:
+    def toggle(start: Patch) -> Patch:
+        """Click, then wait for the LED to change (a slow repaint isn't a miss),
+        and read it once it's settled. Unchanged after 2 s: the click missed."""
         _focus(dialog)
         _click(x, y)
         _user32.SetCursorPos(*rest)
-        time.sleep(0.6)
-        return _patch(x, y)
+        deadline = time.monotonic() + 2.0
+        now = _patch(x, y)
+        while not _changed(start, now) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            now = _patch(x, y)
+        return _settled_patch(x, y) if _changed(start, now) else now
 
     _user32.SetCursorPos(*rest)
-    time.sleep(0.2)
-    before = _patch(x, y)
-    after = toggle()
+    before = _settled_patch(x, y)
+    after = toggle(before)
     if not _changed(before, after):
         raise failed
     if _vividness(after) > _vividness(before):
         return
     # It was on and that click turned it off: turn it back on.
-    if _changed(before, toggle()):
+    if _changed(before, toggle(after)):
         raise failed
 
 
+def _closed(path: Path) -> bool:
+    """Whether no one has ``path`` open: FL holds each output open while it
+    writes it, so this is FL's own "done" for that file."""
+    if sys.platform != "win32":
+        return True
+    # GENERIC_READ with no sharing, OPEN_EXISTING: fails while FL has it open.
+    handle = _kernel32.CreateFileW(str(path), 0x80000000, 0, None, 3, 0x80, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return False
+    _kernel32.CloseHandle(handle)
+    return True
+
+
 def _wait_for_render(
-    out_dir: Path, stem: str, alive: Callable[[], bool], timeout: float
+    out_dir: Path, stem: str, alive: Callable[[], bool], timeout: float, start_timeout: float = 30
 ) -> None:
     """FL creates every output file empty first and fills them at the end, then
     deletes the ones with no audio. Done = the master and MP3 have data, no
-    empty files are left, and nothing has changed for a few seconds."""
+    empty files are left, FL has closed them all, and nothing changed since
+    the last look (a second ago).
+
+    FL creates all of its outputs the moment it starts, so no file soon after
+    Start means it never started, and a missing master or MP3 once there are
+    files means that option is off: both fail now, not after ``timeout``."""
     master = out_dir / f"{stem}_Master.wav"
     mp3 = out_dir / f"{stem}.mp3"
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
+    first_files: float | None = None
     last: tuple | None = None
-    stable_since = time.monotonic()
     while time.monotonic() < deadline:
         if not alive():
             raise FlRenderError("FL Studio closed before the render finished.")
         files = sorted((p.name, p.stat().st_size) for p in out_dir.iterdir() if p.is_file())
         sizes = dict(files)
+        now = time.monotonic()
+        if not files and now - started > start_timeout:
+            raise FlRenderError("FL Studio's render didn't start. Check its window.")
+        if files and first_files is None:
+            first_files = now
+        # A beat after the first files, the rest FL makes are there too.
+        if first_files is not None and now - first_files >= 1:
+            for name, what in ((master.name, "WAV"), (mp3.name, "MP3")):
+                if name not in sizes:
+                    raise FlRenderError(
+                        f"FL Studio isn't rendering the {what}: its option in the render "
+                        "window didn't stay on. Try again."
+                    )
         ready = (
             sizes.get(master.name, 0) > 0
             and sizes.get(mp3.name, 0) > 0
@@ -579,8 +640,8 @@ def _wait_for_render(
         )
         snapshot = tuple(files)
         if snapshot != last:
-            last, stable_since = snapshot, time.monotonic()
-        elif ready and time.monotonic() - stable_since >= 6:
+            last = snapshot
+        elif ready and all(_closed(out_dir / name) for name, _ in files):
             return
         time.sleep(1)
     raise FlRenderError("FL Studio took too long to render. Check its window.")
@@ -657,6 +718,18 @@ def render_open_project(
     return stem
 
 
+def _wait_idle(pid: int, timeout: float) -> None:
+    """Until FL's UI is waiting for input (WaitForInputIdle), at most
+    ``timeout``. Best-effort: a handle Windows won't give just doesn't wait."""
+    handle = _kernel32.OpenProcess(0x0400 | 0x00100000, False, pid)  # QUERY_INFORMATION | SYNCHRONIZE
+    if not handle:
+        return
+    try:
+        _user32.WaitForInputIdle(handle, int(timeout * 1000))
+    finally:
+        _kernel32.CloseHandle(handle)
+
+
 def _open_project(
     proc: subprocess.Popen,
     project: Path,
@@ -686,7 +759,9 @@ def _open_project(
         time.sleep(1)
     if not main:
         raise FlRenderError("FL Studio didn't finish opening the project. Check its window.")
-    time.sleep(2)  # let plugin windows settle before taking keyboard focus
+    # Plugin windows open after the title changes; wait until FL is idle
+    # before taking keyboard focus (a heavy project takes longer).
+    _wait_idle(pid, timeout=30)
     return main
 
 
@@ -706,7 +781,10 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
     if not dialog:
         raise FlRenderError("FL Studio's render window didn't open. Check its window.")
-    time.sleep(1)  # the dialog paints its options after it appears
+    # The dialog paints its options after it appears: read them once settled.
+    frame = _frame(dialog)
+    for point in (_WAV_LED, _MP3_LED, _SPLIT_LED):
+        _settled_patch(*_at(frame, point))
     _ensure_on(dialog, _WAV_LED, "WAV")
     _ensure_on(dialog, _MP3_LED, "MP3")
     _ensure_on(dialog, _SPLIT_LED, "Split mixer tracks")

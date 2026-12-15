@@ -327,7 +327,9 @@ export dialog the way a producer would:
    themes colour them differently.
 4. Press Start. FL creates every output empty, fills them, then deletes the
    silent ones; the render is done when the master and MP3 are there, nothing
-   is empty, and nothing has changed for 6 s.
+   is empty, and FL has closed them all. No files within 30 s means the render
+   never started, and a missing master or MP3 once there are files means its
+   option is off: both stop the render at once with a message.
 5. *(Opening a project only)* End FL without going through its save prompt,
    so the project file is never written. When the project was already open,
    FL is left open with the producer's own export settings.
