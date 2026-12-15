@@ -408,6 +408,19 @@ async def test_only_one_render_at_a_time(local, monkeypatch):
     assert (await client.get("/api/companion/window")).json()["driving"] is False
 
 
+async def test_the_open_project_renders_without_finding_the_install(local, monkeypatch):
+    # FL in a folder find_install doesn't know: rendering what's open never
+    # uses the install, so it mustn't need it.
+    client, _ = local
+    _fake_fl(monkeypatch)
+    monkeypatch.setattr(fl_render, "find_install", lambda: None)
+    _stub_jobs(monkeypatch)
+
+    res = await client.post("/api/companion/runs", json=RUN)
+    assert res.status_code == 202
+    assert (await _wait_for_run(client, res.json()["id"]))["phase"] == "uploading"
+
+
 async def test_two_renders_started_together_dont_both_drive_fl(local, monkeypatch):
     # The bubble and the Upload page can both start a render. Checking that
     # FL is running takes a moment (it asks Windows); two clicks in that moment

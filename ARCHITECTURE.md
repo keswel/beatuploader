@@ -81,7 +81,8 @@ The key that encrypts platform tokens is kept in **Windows Credential
 Manager** (`keyring`, service `Beatuploader`, `app/local_secrets.py`), with a
 file fallback only when the vault isn't available.
 
-There are **no accounts**. The backend has one implicit local user; of the
+There are **no accounts**. The backend has one implicit local user, made at
+startup so two windows' first requests can't race to create it; of the
 account API only `GET/PATCH /api/auth/me` exists. The user's `handle` is the
 producer's display name: connecting BeatStars fills it from their BeatStars
 username unless they already set one.
@@ -287,7 +288,9 @@ On the Upload page, "Render from FL Studio" takes the Title, BPM and Key and
 fills the MP3, Master and Stems slots. If FL is open, its current project is
 rendered as it is now, unsaved changes included (the page asks first, naming
 it from FL's title bar). Otherwise the producer picks an `.flp` and the app
-opens it. Renders run one at a time; the page polls
+opens it, which needs the install: the newest FL edition in Windows'
+uninstall list (a custom folder too), else under
+`Program Files\Image-Line`. Renders run one at a time; the page polls
 `GET /fl-studio/renders/{id}` and then downloads the files. Code:
 `api/fl_studio.py`, `services/fl_render.py`, `services/fl_package.py`.
 
@@ -372,8 +375,9 @@ shell's long-poll, so the two stay in step.
 Desktop pages: `/upload` (home), `/dashboard` (Overview), `/platforms`,
 `/library` and `/settings`, reached from a 64px icon rail with the light/dark
 toggle at its foot. There's no account UI. During the beta, controls that
-don't work yet are hidden (`SHOW_UNFINISHED` is `false`). Rules for changing
-the UI: `frontend/CLAUDE.md`.
+don't work yet are hidden (`SHOW_UNFINISHED` is `false`). When a page's data
+can't be loaded, it says so and offers Retry instead of showing it as empty.
+Rules for changing the UI: `frontend/CLAUDE.md`.
 
 **The Upload page** reads in order: 1 Add files, 2 Details, then 3 Send to
 and the Upload button in a bar pinned to the bottom of the window (`<PageBar>`,

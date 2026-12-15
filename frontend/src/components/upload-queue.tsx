@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { LoadError } from "@/components/load-error";
 import { BarPopover, useDismiss } from "@/components/page-bar";
 import { PROVIDER_LABEL, UploadJobRow, failedPlatforms } from "@/components/upload-job-row";
 import { api } from "@/lib/api";
@@ -26,7 +27,14 @@ function summary(job: UploadOut): string {
  * The bottom bar's left side: the latest upload at a glance, and the recent
  * ones (with retry and remove) one click away.
  */
-export function UploadQueue({ jobs }: { jobs: UploadOut[] }) {
+export function UploadQueue({
+  jobs,
+  loadFailed,
+}: {
+  jobs: UploadOut[];
+  /** Set when the upload list didn't load: say so instead of "No uploads yet". */
+  loadFailed?: { onRetry: () => void; retrying: boolean };
+}) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -45,6 +53,17 @@ export function UploadQueue({ jobs }: { jobs: UploadOut[] }) {
 
   const recent = jobs.slice(0, 5);
   const latest = recent[0];
+  if (!latest && loadFailed) {
+    return (
+      <LoadError
+        compact
+        what="your uploads"
+        onRetry={loadFailed.onRetry}
+        retrying={loadFailed.retrying}
+        className="flex-1 px-2.5"
+      />
+    );
+  }
   if (!latest) {
     return (
       <div className="min-w-0 flex-1 truncate px-2.5 text-[12.5px] text-zinc-600">
