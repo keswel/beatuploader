@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from app.models.beat import Beat, BeatPlatformStatus
 from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
 from app.models.upload import UploadJob, UploadStatus
 from app.models.user import User
+from app.schemas import limits
 from app.schemas.upload import UploadCreate
 from app.services.platforms import get_connector
 from app.services.platforms.base import BeatMetadata, PlatformSessionExpired
@@ -66,13 +66,7 @@ def _render_description(
         "tags": ", ".join(meta.tags) if meta.tags else "",
         "beatstars_link": beatstars_url or "",
     }
-    # Only the exact known placeholders are replaced. str.format would raise
-    # on text producers really write (a lone "}", "{}", "{0}") and mangle
-    # anything that looks like a format spec.
-    return _PLACEHOLDER.sub(lambda m: values[m.group(1)], template)
-
-
-_PLACEHOLDER = re.compile(r"\{(title|bpm|key|tags|beatstars_link)\}")
+    return limits.fill_placeholders(template, values)
 
 # What a target shows when its upload never finished. Neither names the cause
 # (that's in the log); both say why to check the platform before retrying.

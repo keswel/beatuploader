@@ -18,6 +18,7 @@ import { Stagger, StaggerItem, FadeUp } from "@/components/motion";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { UploadOut } from "@/lib/types";
+import { visiblePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 export function OverviewPage() {
@@ -53,10 +54,7 @@ export function OverviewPage() {
   });
 
   const isLoading = uploadsLoading || beatsLoading || platformsLoading;
-  // Simple mode: count only platforms that can actually be connected.
-  const platforms = SHOW_UNFINISHED
-    ? allPlatforms
-    : allPlatforms.filter((p) => p.configured !== false);
+  const platforms = visiblePlatforms(allPlatforms);
 
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
   const pendingPlatforms = platforms.filter((p) => p.status !== "connected").length;

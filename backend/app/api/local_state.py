@@ -95,9 +95,6 @@ async def get_prefs() -> PrefsOut:
 @router.patch("/prefs", response_model=PrefsOut)
 async def patch_prefs(update: PrefsUpdate) -> PrefsOut:
     changes = update.model_dump(exclude_unset=True)
-    for name in ("companion_enabled", "start_with_windows"):
-        if changes.get(name, False) is None:
-            del changes[name]  # these are on/off; null isn't a third state
     if "start_with_windows" in changes:
         try:
             autostart.set_enabled(changes["start_with_windows"])

@@ -1,0 +1,93 @@
+# Services: upload pipeline and FL Studio rules
+
+How these work, for people: `ARCHITECTURE.md`, "An upload, start to finish"
+and "FL Studio". Connector rules: `platforms/CLAUDE.md`.
+
+## Upload pipeline (`jobs.py`, `api/uploads.py`, `storage.py`)
+
+- **Keep the producer's file names.** Files are stored as
+  `storage/{user_id}/{job_id}/{role}/<original name>`; connectors upload under
+  that name and BeatStars shows it. Per-role extensions and size limits are
+  `storage.ROLE_LIMITS`.
+- **There is no worker queue**: `start_job` runs a job as an `asyncio` task,
+  so quitting loses it. A job no worker will finish must never stay
+  `queued`/`uploading`: `recover_interrupted_jobs` (at startup) and the
+  worker's catch-all (`_fail_unfinished`) fail its unfinished targets with a
+  message that says to check the platform before retrying.
+- **Mid-upload writes (progress, a draft id, a rotated session) use their own
+  short-lived session and a targeted UPDATE**, never the job's session. A
+  failed write there would leave the job's session needing a rollback, its
+  final commit would fail, and a published beat would be recorded as failed.
+- Progress is written only when the percentage moves a whole point or the
+  detail line changes. `job.progress` averages the targets.
+- Re-encrypt returned session data onto the connection **after** the
+  success/failure decision, so a failed save can't fail a published target.
+- Delete a job's stored audio, stems and video only once **every** platform
+  has the beat. Keep the cover art (the upload list shows it). While any
+  platform has failed, keep everything.
+- **The description is the YouTube description.** Set `meta.description` for
+  YouTube only, rendered after BeatStars so `{beatstars_link}` resolves. Fill
+  placeholders with `limits.fill_placeholders` only; **never `str.format`** (it
+  breaks on braces producers really type). `""` means no description; only
+  `None` falls back to the Settings template. Never invent one.
+- **Retry re-runs only the failed platforms.** Done targets keep their
+  `external_id`/`public_url` and are skipped, so a beat is never published
+  twice; a done BeatStars target still fills `{beatstars_link}`. Nothing
+  failed → 409. Claim the job with one conditional UPDATE
+  (`status NOT IN (queued, uploading)`) so two retries start one worker.
+  Validate the stored payload first, with `context={"stored": True}` (it was
+  accepted under the rules of its day).
+- **Drafts are finished, not repeated.** Every reset of a target goes through
+  `keep_draft`, so a retry gets `meta.draft_id` back.
+- **A running job can't be removed** (409): its platforms may still publish.
+  Removing a finished one skips files Windows won't delete.
+- JSON columns: reassign (`job.targets = dict(targets)`), never mutate in
+  place.
+
+## FL Studio render (`fl_render.py`, `fl_package.py`, `api/fl_studio.py`)
+
+Local mode only. Renders run one at a time.
+
+- `FL64.exe /R` ignores "Split mixer tracks", so the render drives FL's own
+  export dialog. Everything below is about doing that safely.
+- **Never hardcode what one machine looked like** (theme, language, scale,
+  version). Judge by change or by the user's own state.
+- **Judge an export LED by its colour changing, never by a colour.** FL themes
+  colour LEDs differently (green by default). Sample, click with the cursor
+  moved off, sample again: no change means the click missed (stop); duller
+  means it was already on (click it back).
+- Dialog positions are measured on FL 2025 and **scaled to the dialog's real
+  width**. Never use raw pixel offsets.
+- Match Save As by class (`#32770`), not by its localised title. Set the file
+  name with one `WM_SETTEXT` and read it back, so keys pressed meanwhile can't
+  change it; typing is only the fallback.
+- **Opening a project (FL closed):** refuse if FL is running; set FL's saved
+  export settings (`HKCU\Software\Image-Line\FL Studio <NN>\General`) to the
+  profile (WAV 32-bit float, MP3 320 kbps, 64-point sinc) and **put them back
+  afterwards**; dismiss "Problems loading" with Enter; at the end **end FL's
+  process, never through its save prompt**, so the project file is never
+  written.
+- **The open project (FL running):** the producer's own export settings apply
+  (only WAV, MP3 and Split mixer tracks are clicked), and **FL is left open**.
+  A lingering render window gets `WM_CLOSE`.
+- In the dialog, WAV, MP3 and Split mixer tracks are clicked: MP3 and Split
+  don't follow the saved settings.
+- Done = master and MP3 non-empty, no empty files, nothing changed for 6 s.
+  (FL creates every output empty and deletes the silent ones.)
+- **Set the companion's `driving` state before touching FL's windows**
+  (`fl_studio.begin_render`; the state is `services/companion_window.py`). The
+  render clicks positions and reads pixels, so nothing may cover FL or take
+  focus. `render_open_project` calls `on_driven` once FL renders on its own;
+  any other end clears it too.
+- Packaging is the producer's convention: MP3 and `_Master.wav` become
+  `<name> [<bpm>bpm, <key>]`; stems keep FL's names; a WAV copy and the stems
+  go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
+
+Known limits (also in `ARCHITECTURE.md`, Known gaps): FL's window titles are
+matched in English, and the dialog is measured on FL 2025 only.
+
+---
+
+Keep this file current: when a change adds a rule here or makes one wrong,
+edit it in the same change. One imperative bullet with its reason, in the
+style above; change or delete the old line rather than adding another.

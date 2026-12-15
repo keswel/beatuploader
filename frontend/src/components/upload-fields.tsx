@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { COMMON_GENRES } from "@/lib/genres";
+import { GENRE_MAX_CHARS } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 
 /**
@@ -61,6 +62,7 @@ export function GenreInput({
         id={id}
         list={listId}
         placeholder="BeatStars default"
+        maxLength={GENRE_MAX_CHARS}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

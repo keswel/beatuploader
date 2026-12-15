@@ -17,13 +17,15 @@ interface Props {
   onChange: (value: string) => void;
   invalid?: boolean;
   placeholder?: string;
+  /** Why a tag won't go everywhere (shown on hover, the chip dimmed), or null. */
+  note?: (tag: string) => string | null;
 }
 
 /**
  * Tags as chips: Enter or a comma adds one, Backspace on an empty field
  * removes the last, pasting "trap, dark, 808" adds all three.
  */
-export function TagInput({ id, value, onChange, invalid, placeholder = "Add tag" }: Props) {
+export function TagInput({ id, value, onChange, invalid, placeholder = "Add tag", note }: Props) {
   const tags = parseTags(value);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,25 +46,32 @@ export function TagInput({ id, value, onChange, invalid, placeholder = "Add tag"
         invalid && "outline-2 outline-red-500/70",
       )}
     >
-      {tags.map((t, i) => (
-        <span
-          key={t}
-          className="inline-flex h-6 items-center gap-1 rounded-[7px] bg-raised pl-2 pr-1 text-xs shadow-raised"
-        >
-          {t}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              remove(i);
-            }}
-            aria-label={`Remove ${t}`}
-            className="flex h-4 w-4 items-center justify-center rounded text-zinc-500 hover:text-foreground"
+      {tags.map((t, i) => {
+        const why = note?.(t) ?? null;
+        return (
+          <span
+            key={t}
+            title={why ?? undefined}
+            className={cn(
+              "inline-flex h-6 items-center gap-1 rounded-[7px] bg-raised pl-2 pr-1 text-xs shadow-raised",
+              why && "text-zinc-500",
+            )}
           >
-            <X className="h-3 w-3" strokeWidth={2.5} />
-          </button>
-        </span>
-      ))}
+            {t}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                remove(i);
+              }}
+              aria-label={`Remove ${t}`}
+              className="flex h-4 w-4 items-center justify-center rounded text-zinc-500 hover:text-foreground"
+            >
+              <X className="h-3 w-3" strokeWidth={2.5} />
+            </button>
+          </span>
+        );
+      })}
       <input
         id={id}
         ref={inputRef}

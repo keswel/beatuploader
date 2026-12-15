@@ -35,6 +35,16 @@ import {
 import { cn, formatBytes, formatWhen, ICON_STROKE } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  KEY_MAX_CHARS,
+  TITLE_MAX_CHARS,
+  YOUTUBE_TAGS_MAX_CHARS,
+  beatstarsTags,
+  descriptionOverBy,
+  tagNote,
+  youtubeTagsLength,
+} from "@/lib/limits";
+import { visiblePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -88,7 +98,7 @@ const LICENSE_OPTIONS: { value: LicenseType; label: string; hint: string }[] = [
   { value: "UNLIMITED", label: "Unlimited only", hint: "Needs WAV" },
 ];
 
-type Problem = { go: "targets" | "drop" | "tags"; text: string };
+type Problem = { go: "targets" | "drop" | "tags" | "description"; text: string };
 
 // One screen, read in order: 1 Add files, 2 Details, then 3 Send to and the
 // Upload button in the bottom bar (with the latest upload beside them). Fits
@@ -173,10 +183,7 @@ export function UploadPage() {
     queryKey: ["platforms"],
     queryFn: api.platforms.list,
   });
-  // Simple mode: coming-soon platforms aren't offered as targets.
-  const platforms = (allPlatforms ?? []).filter(
-    (p) => SHOW_UNFINISHED || p.configured !== false,
-  );
+  const platforms = visiblePlatforms(allPlatforms ?? []);
 
   const connectedIds = platforms
     .filter((p) => p.status === "connected")
@@ -336,9 +343,20 @@ export function UploadPage() {
 
   // Only connected platforms can be targets; a stale selection never counts.
   const targets = selectedTargets.filter((id) => connectedIds.includes(id));
-  // BeatStars requires at least one tag.
+  // BeatStars requires at least one tag, of the ones it takes.
+  const tagList = parseTags(meta.tags);
+  const toBeatstars = beatstarsTags(tagList);
   const tagsRequired = targets.includes("beatstars");
-  const tagsMissing = tagsRequired && parseTags(meta.tags).length === 0;
+  const tagsMissing = tagsRequired && toBeatstars.length === 0;
+  const toYoutube = targets.includes("youtube");
+  const tagsLength = youtubeTagsLength(tagList);
+  const descriptionOver = descriptionOverBy(meta.description ?? "", {
+    title: meta.title.trim(),
+    bpm: meta.bpm ? String(Number(meta.bpm)) : "",
+    key: meta.music_key.trim(),
+    tags: tagList,
+    targets,
+  });
 
   const problems: Problem[] = [];
   if (targets.length === 0) {
@@ -348,7 +366,23 @@ export function UploadPage() {
     });
   }
   if (!files.tagged) problems.push({ go: "drop", text: "Add an MP3 preview" });
-  if (tagsMissing) problems.push({ go: "tags", text: "Add a tag for BeatStars" });
+  if (tagsMissing) {
+    problems.push({
+      go: "tags",
+      text: tagList.length
+        ? "Add a tag of 2–25 characters for BeatStars"
+        : "Add a tag for BeatStars",
+    });
+  }
+  if (toYoutube && tagsLength > YOUTUBE_TAGS_MAX_CHARS) {
+    problems.push({
+      go: "tags",
+      text: `Tags are ${tagsLength} characters; YouTube allows ${YOUTUBE_TAGS_MAX_CHARS}`,
+    });
+  }
+  if (toYoutube && descriptionOver > 0) {
+    problems.push({ go: "description", text: "Shorten the YouTube description" });
+  }
 
   const showFlags = flagged && problems.length > 0;
   if (flagged && problems.length === 0) setFlagged(false);
@@ -359,6 +393,12 @@ export function UploadPage() {
 
   const goTo = (go: Problem["go"]) => {
     if (go === "tags") tagsRef.current?.querySelector("input")?.focus();
+    else if (go === "description") {
+      const field = document.getElementById("up-desc");
+      const section = field?.closest("details");
+      if (section) section.open = true;
+      field?.focus();
+    }
     else if (go === "targets") targetsRef.current?.querySelector("button")?.focus();
     else {
       dropRef.current?.focus();
@@ -656,6 +696,7 @@ export function UploadPage() {
             <Input
               id="up-title"
               placeholder="Untitled beat"
+              maxLength={TITLE_MAX_CHARS}
               value={meta.title}
               onChange={(e) => setMeta({ ...meta, title: e.target.value })}
               className={cn(flNeedsFields && !meta.title.trim() && INVALID)}
@@ -675,6 +716,7 @@ export function UploadPage() {
             <Input
               id="up-key"
               placeholder="C# min"
+              maxLength={KEY_MAX_CHARS}
               value={meta.music_key}
               onChange={(e) => setMeta({ ...meta, music_key: e.target.value })}
               className={cn(flNeedsFields && !meta.music_key.trim() && INVALID)}
@@ -699,6 +741,7 @@ export function UploadPage() {
             onChange={(tags) => setMeta({ ...meta, tags })}
             invalid={missing("tags")}
             placeholder="trap, dark, 808"
+            note={(tag) => tagNote(tag, targets, toBeatstars)}
           />
         </div>
 
@@ -823,6 +866,7 @@ export function UploadPage() {
                     platform={p}
                     selected={targets.includes(p.provider)}
                     onToggle={() => togglePlatform(p.provider)}
+                    onConnectError={setSubmitError}
                   />
                 ))}
               </div>
@@ -974,12 +1018,18 @@ function TargetToggle({
   platform,
   selected,
   onToggle,
+  onConnectError,
 }: {
   platform: PlatformOut;
   selected: boolean;
   onToggle: () => void;
+  onConnectError: (message: string) => void;
 }) {
-  const { connect, connecting, dialogs } = useConnectPlatform(platform);
+  const { connect, connecting, error, dialogs } = useConnectPlatform(platform);
+  // The chip has no room for a sentence: the bar's popover shows it.
+  useEffect(() => {
+    if (error) onConnectError(error);
+  }, [error, onConnectError]);
   const label = PROVIDER_LABEL[platform.provider] ?? platform.provider;
   const access = useYouTubeAccess();
   // Kept up after a request so the popover can say it worked.
