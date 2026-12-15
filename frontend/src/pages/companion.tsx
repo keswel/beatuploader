@@ -13,6 +13,7 @@ import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { COMMON_GENRES } from "@/lib/genres";
+import { GENRE_MAX_CHARS, KEY_MAX_CHARS, TITLE_MAX_CHARS, beatstarsTags, tagNote } from "@/lib/limits";
 import { cn, ICON_STROKE } from "@/lib/utils";
 import type {
   CompanionForm,
@@ -405,6 +406,7 @@ function Panel({
 
   const set = (patch: Partial<CompanionForm>) => setForm({ ...form, ...patch });
   const targets = form.targets.filter((t) => connected.includes(t));
+  const toBeatstars = beatstarsTags(parseTags(form.tags));
   const beatstars = targets.includes("beatstars");
   const toggle = (id: PlatformProvider) =>
     set({ targets: form.targets.includes(id) ? form.targets.filter((t) => t !== id) : [...form.targets, id] });
@@ -475,7 +477,12 @@ function Panel({
             onChanged={() => qc.invalidateQueries({ queryKey: ["companion", "form"] })}
           />
           <Field label="Title" htmlFor="c-title" className="min-w-0 flex-1">
-            <Input id="c-title" value={form.title} onChange={(e) => set({ title: e.target.value })} />
+            <Input
+              id="c-title"
+              maxLength={TITLE_MAX_CHARS}
+              value={form.title}
+              onChange={(e) => set({ title: e.target.value })}
+            />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
@@ -492,13 +499,20 @@ function Panel({
             <Input
               id="c-key"
               placeholder="C# min"
+              maxLength={KEY_MAX_CHARS}
               value={form.music_key}
               onChange={(e) => set({ music_key: e.target.value })}
             />
           </Field>
         </div>
         <Field label="Tags" htmlFor="c-tags">
-          <TagInput id="c-tags" value={form.tags} onChange={(tags) => set({ tags })} placeholder="trap, dark, 808" />
+          <TagInput
+            id="c-tags"
+            value={form.tags}
+            onChange={(tags) => set({ tags })}
+            placeholder="trap, dark, 808"
+            note={(tag) => tagNote(tag, targets, toBeatstars)}
+          />
         </Field>
         <Field label="Send to" htmlFor="c-targets">
           <div id="c-targets" className="flex flex-wrap gap-1 rounded-[11px] bg-sunken p-1 shadow-pressed">
@@ -537,6 +551,7 @@ function Panel({
               id="c-genre"
               list="c-genres"
               placeholder="BeatStars default"
+              maxLength={GENRE_MAX_CHARS}
               value={form.genre}
               onChange={(e) => set({ genre: e.target.value })}
             />

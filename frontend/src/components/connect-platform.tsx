@@ -3,18 +3,38 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BeatStarsCredentialsDialog } from "@/components/beatstars-credentials-dialog";
 import { ConnectInBrowserDialog } from "@/components/connect-in-browser-dialog";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { PlatformOut } from "@/lib/types";
+
+/**
+ * One line for a failed connect or disconnect. The backend's own message
+ * already says what went wrong; anything else means the request never got an
+ * answer, i.e. the local engine stopped, so say that and what to do.
+ */
+export function platformErrorText(
+  action: "connect" | "disconnect",
+  displayName: string,
+  err: unknown,
+): string {
+  if (err instanceof ApiError) return `Couldn't ${action} ${displayName}: ${err.detail}`;
+  const outcome =
+    action === "connect"
+      ? `${displayName} wasn't connected`
+      : `${displayName} is still connected`;
+  return `${outcome}: Beatuploader's engine isn't responding. Restart Beatuploader and try again.`;
+}
 
 /**
  * Connecting a platform, shared by the Platforms page and the Upload page's
  * "Connect" buttons. BeatStars signs in with email + SMS code in our own
  * dialog; OAuth platforms open the system browser while this polls for the
- * new connection. Render `dialogs` somewhere in the tree.
+ * new connection. Render `dialogs` somewhere in the tree, and show `error`
+ * (null unless the last connect failed) next to the button.
  */
 export function useConnectPlatform(platform: PlatformOut | undefined) {
   const qc = useQueryClient();
   const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   // Desktop: consent happens in the system browser, so poll until the local
   // backend's callback records the connection (or give up after 5 min).
@@ -54,6 +74,7 @@ export function useConnectPlatform(platform: PlatformOut | undefined) {
 
   const connect = async () => {
     if (!platform || platform.configured === false) return;
+    setError(null);
     if (platform.provider === "beatstars") {
       setCredentialsOpen(true);
       return;
@@ -66,7 +87,7 @@ export function useConnectPlatform(platform: PlatformOut | undefined) {
       setAwaitingBrowser({ since: platform.connected_at });
     } catch (err) {
       setConnecting(false);
-      alert(err instanceof Error ? err.message : `${displayName} integration isn't wired up yet`);
+      setError(platformErrorText("connect", displayName, err));
     }
   };
 
@@ -87,5 +108,5 @@ export function useConnectPlatform(platform: PlatformOut | undefined) {
     </>
   ) : null;
 
-  return { connect, connecting, dialogs };
+  return { connect, connecting, error, dialogs };
 }

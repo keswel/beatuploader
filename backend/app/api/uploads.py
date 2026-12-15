@@ -221,7 +221,7 @@ async def retry_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Uplo
     # Before claiming the job: a bad payload must not leave it queued with no
     # worker.
     try:
-        payload = UploadCreate.model_validate(job.payload_json)
+        payload = UploadCreate.model_validate(job.payload_json, context={"stored": True})
     except ValidationError as exc:
         log.warning("Stored payload for job %s is invalid: %s", upload_id, exc)
         raise HTTPException(

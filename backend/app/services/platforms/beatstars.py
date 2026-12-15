@@ -37,6 +37,7 @@ except ImportError:  # desktop build ships without Playwright — HTTP transport
         pass
 
 from app.models.platform import PlatformConnection, PlatformProvider
+from app.schemas.limits import BEATSTARS_TITLE_MAX_CHARS, beatstars_tags
 from app.security import decrypt_token, encrypt_token
 from app.services.platforms._browser import (
     browser_session,
@@ -164,12 +165,6 @@ def normalize_key(raw: str | None) -> str | None:
         "G_FLAT_MAJOR", "G_MINOR", "G_MAJOR", "G_SHARP_MINOR", "G_SHARP_MAJOR",
     }
     return candidate if candidate in valid else None
-
-
-def clamp_tags(tags: list[str]) -> list[str]:
-    """BeatStars allows max 3 tags, each min 2 / max 25 chars."""
-    cleaned = [t.strip() for t in tags if t and 2 <= len(t.strip()) <= 25]
-    return cleaned[:3]
 
 
 def pick_licenses(
@@ -661,7 +656,7 @@ def _do_upload(
         page.wait_for_timeout(800)
 
         # --- Track details ---
-        page.fill(SEL_FORM_TITLE, meta.title[:60])
+        page.fill(SEL_FORM_TITLE, meta.title[:BEATSTARS_TITLE_MAX_CHARS])
 
         if meta.bpm is not None:
             try:
@@ -676,7 +671,7 @@ def _do_upload(
             except Exception:
                 log.warning("Couldn't set key to %s", key_enum)
 
-        for tag in clamp_tags(meta.tags or []):
+        for tag in beatstars_tags(meta.tags or []):
             _set_chip(page, SEL_FORM_TAGS_INPUT, tag)
 
         # Cover art is best-effort; a failure doesn't block publishing.
