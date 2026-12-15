@@ -165,3 +165,16 @@ def update_prefs(**changes) -> PrefsOut:
     prefs = read_prefs().model_copy(update=changes)
     write_prefs(prefs)
     return prefs
+
+
+# ------------------------------------------------------------------ FL LEDs
+
+def fl_led_colours() -> list[dict]:
+    """The FL render dialog's LED colours seen so far, as {"off": rgb, "on":
+    rgb} pairs: one per theme the render has met (services/fl_render.py)."""
+    pairs = (_read_json(_data_dir() / "fl_leds.json") or {}).get("pairs")
+    return pairs if isinstance(pairs, list) else []
+
+
+def save_fl_led_colours(pairs: list[dict]) -> None:
+    _write_json(_data_dir() / "fl_leds.json", {"pairs": pairs})
