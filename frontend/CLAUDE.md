@@ -57,8 +57,9 @@ pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
   never to `/`.
 - A new top-level page needs a nav entry in `components/sidebar.tsx`.
 - **The Upload draft can't be lost.** `lib/upload-draft.tsx` mirrors every
-  change to `/api/draft`. Nothing may write the draft before the saved one has
-  loaded, and a failed save must say so.
+  change to `/api/draft`. Nothing may write the draft, `clear()` included,
+  until the saved one has loaded (`canSave`); if it can't be loaded, nothing
+  writes it that session. A failed load or save must say so.
 - Upload is never disabled: pressed with something missing, it lists what's
   missing under "Before you upload" and marks the fields.
 - The served UI (including the FL companion's `/companion` pages) gets **no
