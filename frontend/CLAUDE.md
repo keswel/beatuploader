@@ -17,6 +17,12 @@ pages work, for people: `ARCHITECTURE.md`, "The app" and "The website".
   Upload bar's popover), never with `alert()` and never silently.
 - Use `useAuth()` for the user; don't pass it through props. Use
   `<AuthedImage>` for images behind auth.
+- **One version of each piece of UI.** Reuse what the app has (a field, a
+  toggle, a rule like the BPM range) instead of writing a second copy for
+  another screen such as the FL companion. When it lives inside one page,
+  move it into a shared component (`components/upload-fields.tsx`,
+  `components/reset-to-template.tsx`) without changing how that page looks
+  or behaves.
 - Import animation from `motion/react` (not framer-motion). Keep the
   sidebar's `layoutId="sidebar-pill"`.
 
