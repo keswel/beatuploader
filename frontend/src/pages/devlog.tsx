@@ -11,6 +11,32 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-14",
+    added: [
+      "Your cover art shows on the Upload page as soon as you add it, and next to each beat in Library.",
+      "Library shows all your beats with a Load more button, instead of stopping at 50, and Overview counts all your uploads and beats.",
+      "Library search finds beats by their tags as well as their titles.",
+      "If Beatuploader's engine stops while the app is open, it says so and offers a Restart button.",
+      "Installing an update while an upload or FL Studio render is running asks first, and nothing stops if the download fails.",
+    ],
+    changed: [
+      "Rendering from FL Studio gets to the export sooner and no longer waits several seconds after FL Studio has finished. Options that are already on are no longer clicked off and on again.",
+      "Titles, tags and the YouTube description are checked against what BeatStars and YouTube accept before you upload, instead of being cut afterwards. Tags BeatStars won't take are greyed out, with the reason on hover.",
+      "When a page can't load, it says so with a Retry button instead of showing zero or \"No uploads yet\".",
+      "Platform connect and disconnect problems show next to the button, saying what happened and what to do.",
+      "Stored cover art is cleared 90 days after an upload finishes on every platform.",
+    ],
+    fixed: [
+      "A YouTube upload interrupted right at the end, by a dropped connection or the app closing, could be posted twice when you retried. It now checks with YouTube first.",
+      "If your saved draft couldn't be loaded, typing or starting an upload could overwrite or delete it. It's now left untouched until it loads.",
+      "The draft could silently stop saving when a field was longer than allowed.",
+      "Render from FL Studio works with any FL Studio theme, finds FL Studio installed in a custom folder, and stops with a clear message if something covers its window or the render doesn't start.",
+      "A startup error could leave the loading screen spinning forever.",
+      "Settings counted platforms that can't be connected yet, and Library said \"No beats yet\" when a search just found nothing.",
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-12-10",
     added: [
