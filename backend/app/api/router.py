@@ -9,6 +9,7 @@ from app.api import (
     library,
     local_state,
     platforms,
+    stats,
     uploads,
     waitlist,
 )
@@ -44,3 +45,4 @@ else:
 api_router.include_router(platforms.router)
 api_router.include_router(uploads.router)
 api_router.include_router(library.router)
+api_router.include_router(stats.router)

@@ -28,8 +28,9 @@ def run(args):
 run([*INPUTS, "-filter_complex", FC, "-map", "[v]", "-c:v", "libx264", "-preset", "veryslow",
      "-crf", "17", "-tune", "animation", "-profile:v", "high", "-g", "120", *COLOR,
      "-movflags", "+faststart", "-an", "demo.mp4"])
-run([*INPUTS, "-filter_complex", FC, "-map", "[v]", "-c:v", "libsvtav1", "-preset", "4",
-     "-crf", "30", "-g", "120", *COLOR, "-an", "demo.webm"])
+# libaom-av1: the AV1 encoder imageio-ffmpeg's build has (it lacks libsvtav1).
+run([*INPUTS, "-filter_complex", FC, "-map", "[v]", "-c:v", "libaom-av1", "-cpu-used", "4",
+     "-row-mt", "1", "-crf", "30", "-b:v", "0", "-g", "120", *COLOR, "-an", "demo.webm"])
 run(["-i", "frames/f00000.jpg", "-vf", "scale=1920:1080:flags=lanczos", "-q:v", "2",
      "demo-poster.jpg"])
 for t in sys.argv[1:]:

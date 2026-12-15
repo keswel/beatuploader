@@ -14,21 +14,41 @@
       #status { color: #71717a; }
       .error .spinner { display: none; }
       .error #status { color: #f87171; max-width: 420px; text-align: center; }
+      .stopped .spinner { display: none; }
+      .stopped #status { color: #d4d4d8; }
+      #restart { display: none; font: inherit; color: #fafafa; background: #27272a;
+        border: 0; border-radius: 8px; padding: 6px 16px; cursor: pointer;
+        box-shadow: 0 1px 0 #3f3f46 inset, 0 1px 2px #000; }
+      #restart:focus-visible { outline: 2px solid #c3a2ee; outline-offset: 2px; }
+      .stopped #restart { display: block; }
       @keyframes spin { to { transform: rotate(360deg); } }
     </style>
   </head>
   <body>
     <!-- Shown while the shell boots the local backend; the shell then navigates
-         this window to http://127.0.0.1:<port>. On failure it calls showError(). -->
+         this window to http://127.0.0.1:<port>. On failure it calls showError().
+         If the backend stops later, the shell comes back here with ?stopped. -->
     <div class="wrap" id="wrap">
       <div class="spinner"></div>
       <div id="status">Starting Beatuploader…</div>
+      <button id="restart" type="button">Restart</button>
     </div>
     <script>
+      const wrap = document.getElementById("wrap");
+      const status = document.getElementById("status");
       window.showError = (msg) => {
-        document.getElementById("wrap").classList.add("error");
-        document.getElementById("status").textContent = msg;
+        wrap.className = "wrap error";
+        status.textContent = msg;
       };
+      if (new URLSearchParams(location.search).has("stopped")) {
+        wrap.className = "wrap stopped";
+        status.textContent = "Beatuploader's engine stopped.";
+        document.getElementById("restart").onclick = () => {
+          wrap.className = "wrap";
+          status.textContent = "Starting Beatuploader…";
+          window.__TAURI_INTERNALS__.invoke("restart_backend");
+        };
+      }
     </script>
   </body>
 </html>

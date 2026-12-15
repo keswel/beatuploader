@@ -45,7 +45,8 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
 2. It starts the sidecar with `BEATUPLOADER_PORT`, `BEATUPLOADER_SESSION` and
    the YouTube OAuth client. That client is compiled into the shell from
    `BEATUPLOADER_YOUTUBE_CLIENT_ID/SECRET` at build time.
-3. It shows the bundled splash until `GET /health` answers, then loads
+3. It shows the bundled splash until `GET /health` answers (or why the
+   sidecar couldn't start), then loads
    `http://127.0.0.1:<port>/upload` and starts the FL companion's window.
 4. Closing the window hides it to the tray; tray → Quit exits.
 
@@ -53,8 +54,15 @@ The sidecar exits as soon as its stdin closes. The shell holds that pipe, so
 the backend can never outlive the shell and keep files locked that an update
 needs to replace. The sidecar also runs in a kill-on-close Windows Job Object
 (`job.rs`), so what it starts (ffmpeg, an FL Studio it opened to render) ends
-with it, even if the shell crashes. The browser it opens for a sign-in is the
+with it: when the shell stops it, when the shell crashes, and when the
+sidecar itself stops (the job closes with it). The browser it opens for a sign-in is the
 exception: it's started outside the job, so quitting never closes it.
+
+If the sidecar exits later on its own (a crash, the antivirus), the shell
+brings back the splash with "Beatuploader's engine stopped" and a Restart
+button. Restart starts a new sidecar, on a new port with a new session, and
+loads the app again. The FL companion's windows don't follow a restart: they
+work again from the next launch.
 
 Started with `--hidden` (the "Start with Windows" entry), the app opens in the
 tray only. The sidecar writes that entry (`services/autostart.py`, under
@@ -160,7 +168,8 @@ On the desktop:
   `index.html`. OAuth callbacks are the exception: their signed `state` is the
   credential.
 - The pages the sidecar serves have **no access to Tauri's IPC**; only the
-  bundled splash does. The FL companion's windows are pages too, so the shell
+  bundled splash does, and its one command (Restart) refuses any other
+  page. The FL companion's windows are pages too, so the shell
   reads their state from the sidecar instead of taking commands from them.
 
 Everywhere:
@@ -200,8 +209,10 @@ An upload is one `UploadJob` per beat with up to five files: the tagged MP3
    progress, written to the database only when it moves a whole point.
    Uploads to the same BeatStars account take turns.
 4. **Results.** Any success creates a `Beat`. Once every platform has the
-   beat, its audio, stems and video are deleted (the cover art stays for the
-   upload list). While any platform has failed, everything is kept for Retry.
+   beat, its audio, stems and video are deleted. The cover art stays for the
+   upload list until 90 days after that (`services/artwork_cleanup.py`, at
+   startup; the list then shows its placeholder). While any platform has
+   failed, everything is kept for Retry.
 5. **Watching.** The UI polls `GET /uploads` every 2 s while a job runs.
 6. **Retry** (`POST /uploads/{id}/retry`) runs only the platforms that failed.
    A finished platform is never uploaded to twice, and a BeatStars draft from
@@ -233,7 +244,8 @@ The full rules for each connector are in
 art (or black) as a 1920×1080 still over the master WAV, or over the MP3 when
 there's no WAV. Only a sign-in Google actually refuses asks the producer to
 reconnect (Platforms then shows Reauthorize); a network problem just fails
-the upload.
+the upload. A connection dropped mid-upload resumes the upload session
+instead, which also picks up a video that finished while its answer was lost.
 
 **Connecting YouTube.** Google blocks sign-in inside embedded web views, so
 Connect opens the system browser and the app waits until the connection
@@ -419,6 +431,11 @@ then takes it. While it still matches the template, saving a new template in
 Settings replaces it; once edited or emptied, it's the producer's. "Reset to
 template" puts the template back.
 
+**Overview and Library counts** cover every row: `GET /api/stats` (uploads,
+this week, beats, drafts, plays) and `GET /api/library/count?q=`, not the
+lists, which are capped (`GET /uploads` returns the latest 100). The Library
+loads 50 beats at a time, with "Load more" while there are more.
+
 **The look** is soft material in light or dark, with one lilac accent. The app
 follows Windows' theme until the producer picks one (`lib/theme.ts`), then
 remembers it through `/api/prefs`. The
@@ -461,6 +478,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `VITE_API_BASE=http://127.0.0.1:8001/api`.
 - Backend tests: `cd backend && python -m pytest tests/`. They never call live
   platform APIs.
+- Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
+  jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
+  as the website; both mock `lib/api.ts`, never the network.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug
@@ -539,6 +559,8 @@ Roughly by impact.
   is measured on FL 2025 (other versions may need re-measuring), and FL's
   window titles are matched in English. The companion finds FL's window by
   its class name, seen on FL 2025 only.
+- **The re-upload title check** sees only the latest 100 uploads (`GET
+  /uploads` is capped), so an older duplicate title isn't flagged.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
   remove the startup entry.
 - **Hosted only:** a shared (Redis) rate limiter before running several

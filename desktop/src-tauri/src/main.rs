@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use rand::distributions::{Alphanumeric, DistString};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
@@ -217,28 +218,115 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// The startup error, kept until the splash has loaded. WebView2 drops an
+/// eval that runs before the page's script has (it keeps no queue), and a
+/// spawn can fail within milliseconds of launch.
+#[derive(Default)]
+struct Splash(Mutex<SplashState>);
+
+#[derive(Default)]
+struct SplashState {
+    loaded: bool,
+    error: Option<String>,
+}
+
+fn show_error_js(message: &str) -> String {
+    format!(
+        "window.showError({})",
+        serde_json::Value::from(format!("{message} Restart Beatuploader to try again."))
+    )
+}
+
 fn show_startup_error(app: &AppHandle, message: &str) {
     log::error!("{message}");
-    if let Some(window) = app.get_webview_window("main") {
-        let js = format!(
-            "window.showError({})",
-            serde_json::Value::from(format!("{message} Restart Beatuploader to try again."))
-        );
-        let _ = window.eval(&js);
+    let loaded = {
+        let state = app.state::<Splash>();
+        let mut splash = state.0.lock().unwrap();
+        splash.error = Some(message.to_string());
+        splash.loaded
+    };
+    // Not loaded yet: on_page_load shows it.
+    if loaded {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.eval(&show_error_js(message));
+        }
     }
 }
 
-fn start_backend(app: AppHandle) {
+/// The splash finished loading: show the startup error if there already is
+/// one. Only the bundled splash, never a page the sidecar serves.
+fn splash_loaded(webview: &tauri::Webview, url: &Url) {
+    if webview.label() != "main" || url.host_str() != Some("tauri.localhost") {
+        return;
+    }
+    let error = {
+        let state = webview.state::<Splash>();
+        let mut splash = state.0.lock().unwrap();
+        splash.loaded = true;
+        splash.error.clone()
+    };
+    if let Some(message) = error {
+        let _ = webview.eval(&show_error_js(&message));
+    }
+}
+
+/// The splash, saying the engine stopped, with a Restart button.
+const ENGINE_STOPPED_URL: &str = "http://tauri.localhost/index.html?stopped";
+
+/// After startup nothing else notices the sidecar exiting (a crash, the
+/// antivirus), and every page would just fail. Say so on the splash instead.
+/// Returns when the shell itself stops or replaces the sidecar.
+fn watch_backend(app: AppHandle, pid: u32) {
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let state = app.state::<Backend>();
+        let mut backend = state.0.lock().unwrap();
+        let Some(sidecar) = backend.as_mut().filter(|s| s.child.id() == pid) else {
+            return;
+        };
+        if let Ok(Some(status)) = sidecar.child.try_wait() {
+            // Dropping it closes its Job Object, which ends whatever the
+            // sidecar left running (ffmpeg, an FL Studio it opened).
+            backend.take();
+            drop(backend);
+            log::error!("The backend stopped ({status}).");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.navigate(Url::parse(ENGINE_STOPPED_URL).unwrap());
+            }
+            return;
+        }
+    }
+}
+
+/// The splash's Restart button, after the engine stopped: a new sidecar on a
+/// new port with a new session. Only the bundled splash may ask.
+#[tauri::command]
+fn restart_backend(app: AppHandle, webview: tauri::Webview) {
+    let from_splash = webview
+        .url()
+        .is_ok_and(|url| url.host_str() == Some("tauri.localhost"));
+    if !from_splash || app.state::<Backend>().0.lock().unwrap().is_some() {
+        return;
+    }
+    log::info!("Restarting the backend");
+    start_backend(app, false);
+}
+
+fn start_backend(app: AppHandle, first_launch: bool) {
     std::thread::spawn(move || {
         let port = match free_port() {
             Ok(p) => p,
             Err(e) => return show_startup_error(&app, &format!("No free local port: {e}.")),
         };
         let session = Alphanumeric.sample_string(&mut rand::thread_rng(), 48);
-        match spawn_backend(&app, port, &session) {
-            Ok(sidecar) => *app.state::<Backend>().0.lock().unwrap() = Some(sidecar),
+        let pid = match spawn_backend(&app, port, &session) {
+            Ok(sidecar) => {
+                let pid = sidecar.child.id();
+                *app.state::<Backend>().0.lock().unwrap() = Some(sidecar);
+                pid
+            }
             Err(e) => return show_startup_error(&app, &e),
-        }
+        };
         if let Err(e) = wait_until_ready(&app, port) {
             stop_backend(&app);
             return show_startup_error(&app, &e);
@@ -247,12 +335,15 @@ fn start_backend(app: AppHandle) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.navigate(url);
         }
-        if companion_on() {
+        // The companion's windows keep the port and session they started
+        // with, so after a restart they work again only from the next launch.
+        if first_launch && companion_on() {
             companion::start(&app, port, session);
         }
-        if !cfg!(debug_assertions) {
+        if first_launch && !cfg!(debug_assertions) {
             tauri::async_runtime::spawn(check_for_updates(app.clone(), false));
         }
+        watch_backend(app, pid);
     });
 }
 
@@ -309,7 +400,9 @@ async fn install_update(app: AppHandle, update: Update) {
         Err(e) => {
             log::error!("update download failed: {e}");
             app.dialog()
-                .message(format!("The update couldn't be downloaded: {e}"))
+                .message(
+                    "The update couldn't be downloaded, so nothing changed. Check your                      internet connection, then try again from the tray: Check for updates.",
+                )
                 .kind(MessageDialogKind::Error)
                 .blocking_show();
             return;
@@ -334,7 +427,9 @@ async fn install_update(app: AppHandle, update: Update) {
     if let Err(e) = update.install(bytes) {
         log::error!("update failed: {e}");
         app.dialog()
-            .message(format!("The update failed: {e}"))
+            .message(
+                "The update couldn't be installed. Beatuploader will restart on the                  version you had.",
+            )
             .kind(MessageDialogKind::Error)
             .blocking_show();
     }
@@ -434,6 +529,13 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Backend::default())
+        .invoke_handler(tauri::generate_handler![restart_backend])
+        .manage(Splash::default())
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                splash_loaded(webview, payload.url());
+            }
+        })
         .setup(|app| {
             log::info!("Beatuploader {} starting", app.package_info().version);
             build_tray(app.handle())?;
@@ -441,7 +543,7 @@ fn main() {
             if !std::env::args().any(|a| a == "--hidden") {
                 show_main_window(app.handle());
             }
-            start_backend(app.handle().clone());
+            start_backend(app.handle().clone(), true);
             Ok(())
         })
         .on_window_event(|window, event| {

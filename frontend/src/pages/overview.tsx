@@ -42,9 +42,18 @@ export function OverviewPage() {
       return active ? 2000 : false;
     },
   });
-  const { data: beatsData, isLoading: beatsLoading, isError: beatsError } = useQuery({
-    queryKey: ["library", ""],
-    queryFn: () => api.library.list({ limit: 50 }),
+  const running = uploadsData?.some((j) => j.status === "queued" || j.status === "uploading");
+  // Counted over every row (the lists are capped). Fetched afresh on each
+  // visit and while a job runs, since uploads made elsewhere change them.
+  const {
+    data: counts,
+    isLoading: countsLoading,
+    isError: countsError,
+  } = useQuery({
+    queryKey: ["stats"],
+    queryFn: api.stats,
+    staleTime: 0,
+    refetchInterval: running ? 2000 : false,
   });
   const {
     data: platformsData,
@@ -57,7 +66,10 @@ export function OverviewPage() {
 
   const deleteUpload = useMutation({
     mutationFn: api.uploads.delete,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["uploads"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["uploads"] });
+      qc.invalidateQueries({ queryKey: ["stats"] });
+    },
   });
   const retryUpload = useMutation({
     mutationFn: api.uploads.retry,
@@ -67,44 +79,41 @@ export function OverviewPage() {
   // Failed means nothing to show. A failed refresh keeps the last data (the
   // upload list polls while a job runs), so it doesn't count.
   const uploadsFailed = uploadsError && !uploadsData;
-  const beatsFailed = beatsError && !beatsData;
+  const countsFailed = countsError && !counts;
   const platformsFailed = platformsError && !platformsData;
   const uploads = uploadsData ?? [];
-  const beats = beatsData ?? [];
 
-  const isLoading = uploadsLoading || beatsLoading || platformsLoading;
+  const isLoading = uploadsLoading || countsLoading || platformsLoading;
   const platforms = visiblePlatforms(platformsData ?? []);
 
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
   const pendingPlatforms = platforms.filter((p) => p.status !== "connected").length;
-  const totalPlays = beats.reduce((sum, b) => sum + b.plays, 0);
-  const uploadsThisWeek = uploads.filter(
-    (u) => Date.now() - new Date(u.created_at).getTime() < 7 * 86_400_000,
-  ).length;
-  const drafts = beats.filter((b) => !b.released_at).length;
+  const totalPlays = counts?.plays ?? 0;
+  const uploadsThisWeek = counts?.uploads_this_week ?? 0;
+  const drafts = counts?.drafts ?? 0;
   const recent = uploads.slice(0, 10);
 
   // A stat whose data didn't load says so; its zero would be made up.
   const allStats = [
     {
       label: "Total uploads",
-      failed: uploadsFailed,
-      value: uploads.length.toLocaleString(),
+      failed: countsFailed,
+      value: (counts?.uploads ?? 0).toLocaleString(),
       change: uploadsThisWeek > 0 ? `+${uploadsThisWeek} this week` : "—",
       trend: uploadsThisWeek > 0 ? "up" : "neutral",
       icon: UploadCloud,
     },
     {
       label: "Beats in library",
-      failed: beatsFailed,
-      value: beats.length.toLocaleString(),
+      failed: countsFailed,
+      value: (counts?.beats ?? 0).toLocaleString(),
       change: drafts > 0 ? `${drafts} drafts` : "All released",
       trend: "neutral",
       icon: Music2,
     },
     {
       label: "Total plays",
-      failed: beatsFailed,
+      failed: countsFailed,
       value: totalPlays >= 1000 ? `${(totalPlays / 1000).toFixed(1)}K` : totalPlays.toString(),
       change: totalPlays > 0 ? "Across all platforms" : "No plays yet",
       trend: "neutral",

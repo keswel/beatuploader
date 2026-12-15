@@ -1,4 +1,5 @@
 import type {
+  BeatCount,
   BeatOut,
   CompanionForm,
   CompanionFormOut,
@@ -18,6 +19,7 @@ import type {
   PlatformOut,
   PlatformProvider,
   Prefs,
+  StatsOut,
   UploadCreate,
   UploadFiles,
   UploadOut,
@@ -287,5 +289,8 @@ export const api = {
       const suffix = qs.toString() ? `?${qs}` : "";
       return request<BeatOut[]>(`/library${suffix}`);
     },
+    count: (q?: string) =>
+      request<BeatCount>(`/library/count${q ? `?${new URLSearchParams({ q })}` : ""}`),
   },
+  stats: () => request<StatsOut>("/stats"),
 };
