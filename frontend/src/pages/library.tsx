@@ -13,6 +13,7 @@ import {
   MinusCircle,
   Loader2,
 } from "lucide-react";
+import { AuthedImage } from "@/components/authed-image";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -147,8 +148,17 @@ export function LibraryPage() {
                     >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0">
-                            <Music2 className="h-3.5 w-3.5 text-zinc-500" />
+                          <div className="h-9 w-9 rounded-lg bg-sunken shadow-pressed flex items-center justify-center shrink-0 overflow-hidden">
+                            <AuthedImage
+                              src={
+                                beat.artwork_upload_id
+                                  ? `/uploads/${beat.artwork_upload_id}/artwork`
+                                  : null
+                              }
+                              alt={beat.title}
+                              className="h-full w-full object-cover"
+                              fallback={<Music2 className="h-3.5 w-3.5 text-zinc-500" />}
+                            />
                           </div>
                           <span className="font-medium">{beat.title}</span>
                         </div>
