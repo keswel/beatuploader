@@ -503,9 +503,10 @@ async def test_switching_the_theme_reaches_the_companion(with_prefs):
     assert woke["theme"] == "light" and woke["version"] > v
 
 
-async def test_a_null_switch_is_ignored(with_prefs):
+async def test_a_null_switch_is_rejected(with_prefs):
     res = await with_prefs.patch("/api/prefs", json={"companion_enabled": None})
-    assert res.status_code == 200 and res.json()["companion_enabled"] is True
+    assert res.status_code == 422
+    assert (await with_prefs.get("/api/prefs")).json()["companion_enabled"] is True
 
 
 async def test_start_with_windows_needs_the_installed_app(with_prefs, monkeypatch):

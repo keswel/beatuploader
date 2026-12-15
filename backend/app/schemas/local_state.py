@@ -53,8 +53,11 @@ class PrefsOut(BaseModel):
 
 
 class PrefsUpdate(BaseModel):
+    # Only the fields sent are applied (exclude_unset), so these defaults are
+    # never written. null means "follow Windows" for theme; the switches are
+    # on/off, so a null there is a 422 rather than a value prefs.json can't hold.
     theme: Literal["light", "dark"] | None = None
-    dev_notice_dismissed: bool | None = None
-    welcome_seen: bool | None = None
-    companion_enabled: bool | None = None
-    start_with_windows: bool | None = None
+    dev_notice_dismissed: bool = False
+    welcome_seen: bool = False
+    companion_enabled: bool = True
+    start_with_windows: bool = False
