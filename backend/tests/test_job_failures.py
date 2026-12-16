@@ -447,9 +447,9 @@ async def test_a_failed_progress_write_doesnt_fail_a_published_upload(
         return UploadHandle(external_id="yt-1", public_url="https://youtu.be/1")
 
     connectors[PlatformProvider.youtube].upload = upload
-    # A progress write failing outright. (The original bug, a SQLite lock that
-    # left the job's own session needing a rollback, can't be reproduced on the
-    # in-memory test DB; progress no longer uses that session at all.)
+    # A progress write failing outright. The original bug, a SQLite lock that
+    # left the job's own session needing a rollback, needs a file DB:
+    # test_progress_write_lock.py.
     _failing_update_for(UploadJob, monkeypatch)
     job_id, user_id = await _job(sm, tmp_path)
 
