@@ -815,3 +815,11 @@ async def test_sms_tries_run_out(monkeypatch):
     with pytest.raises(bh.BeatStarsApiError, match="didn't accept that code"):
         await bh.login("real@example.com", "pw", sms_handler=sms)
     assert rejected == [2, 1]
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+async def test_a_server_error_or_rate_limit_says_try_again_not_refused(status):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(status)))
+    with pytest.raises(bh.BeatStarsUnreachable) as err:
+        await bh._graphql(client, "tok", bh.STUDIO_GRAPHQL, "SomeOp", "mutation", {})
+    assert str(err.value) == bh._UNAVAILABLE

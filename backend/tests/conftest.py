@@ -10,6 +10,8 @@ The httpx AsyncClient uses ASGITransport so requests never hit the network.
 from __future__ import annotations
 
 import asyncio
+import asyncio.proactor_events
+import asyncio.selector_events
 import importlib
 import socket
 from collections.abc import AsyncGenerator

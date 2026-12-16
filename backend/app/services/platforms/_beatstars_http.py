@@ -85,10 +85,11 @@ _BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-# BeatStars' gateway is flaky. These are worth a retry on reads only; a retried
-# mutation could apply twice.
+# BeatStars' gateway is flaky, and a server error or rate limit passes. These
+# are worth a retry on reads only (a retried mutation could apply twice), and
+# the producer is told to try again rather than that BeatStars refused.
 _TRANSIENT_GQL_ERRORS = {"GATEWAY_TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR"}
-_TRANSIENT_STATUSES = {502, 503, 504}
+_TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
 
 
 def _new_client() -> httpx.AsyncClient:
