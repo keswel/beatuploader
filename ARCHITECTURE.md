@@ -496,7 +496,8 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   against the migrations there too.
 - Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
   jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
-  as the website; both mock `lib/api.ts`, never the network.
+  as the website; both mock `lib/api.ts` (`lib/api.test.tsx`, which tests it,
+  stubs `fetch`), never the network.
 - CI (`.github/workflows/ci.yml`) runs the backend, frontend and `cargo check`
   jobs on every PR; the `main` ruleset requires all three to pass.
 - `GET /health` is a liveness check; `/health/ready` also checks the
