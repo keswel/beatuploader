@@ -17,8 +17,10 @@ backend/pyproject.toml
 backend/tests/conftest.py
 backend/tests/test_codebase_rules.py
 backend/tests/test_app_rules.py
+tools/check_all.py
 frontend/package.json
 frontend/eslint.config.js
+frontend/scripts/check-no-analytics.mjs
 frontend/vitest.config.ts
 frontend/tsconfig*.json
 frontend/src/pages/legal/privacy.tsx

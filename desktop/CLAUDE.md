@@ -4,7 +4,10 @@ Tauri v2 (Rust): `src-tauri/src/main.rs` (startup, tray, updater),
 `companion.rs` (the FL companion's windows), `job.rs` (the sidecar's Job
 Object), `src/features.rs`. `splash/` is the bundled splash page. Build and
 run: `README.md`. How it fits together, for people: `ARCHITECTURE.md`, "The
-desktop app". Check: `cd src-tauri && cargo check`.
+desktop app". Check: `npm run check desktop` from the repo root (`cargo
+check`). The served UI getting no IPC, the companion never taking focus and
+build-time feature flags are also checked, in
+`backend/tests/test_codebase_rules.py`.
 
 ## Never break these
 
