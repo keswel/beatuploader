@@ -31,7 +31,7 @@ dependencies = [
     "playwright==1.49.1",
     # Sentry is optional at runtime — _init_sentry skips cleanly when DSN is
     # unset — but bundling the SDK keeps prod images self-contained.
-    "sentry-sdk[fastapi]==3.1.0",
+    "sentry-sdk==3.1.0",
     # Desktop mode keeps the token-encryption key in the OS credential vault.
     "keyring==25.7.0",
     # Ships ffmpeg (bundled into the desktop app), which turns cover art and
@@ -46,6 +46,7 @@ desktop = [
 ]
 dev = [
     "ruff==0.16.8",
+    "hypothesis==6.170.27",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
 ]

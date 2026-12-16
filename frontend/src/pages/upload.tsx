@@ -372,9 +372,12 @@ export function UploadPage() {
   if (targets.length === 0) {
     problems.push({
       go: "targets",
-      // A failed load isn't "nothing connected": don't send them to reconnect.
-      text: platformsFailed
-        ? "Platforms didn't load"
+      // A failed or unfinished load isn't "nothing connected": don't send them
+      // to reconnect.
+      text: !allPlatforms
+        ? platformsFailed
+          ? "Platforms didn't load"
+          : "Platforms are still loading"
         : connectedIds.length
           ? "Pick a platform"
           : "Connect a platform",

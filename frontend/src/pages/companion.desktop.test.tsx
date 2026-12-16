@@ -125,3 +125,14 @@ test("opening the panel reloads the platforms, so one connected since shows unde
   expect(await screen.findByRole("button", { name: "YouTube" })).toBeTruthy();
   expect(screen.queryByText("Connect a platform in Beatuploader first.")).toBeNull();
 });
+
+// #69's rule in the companion: a failed platforms load isn't "nothing
+// connected", so it never sends the producer to reconnect accounts that are fine.
+test("a failed platforms load says so instead of 'Connect a platform'", async () => {
+  api.platforms.list.mockRejectedValue(new Error("engine unreachable"));
+  const bubble = renderCompanion();
+  await waitFor(() => expect(api.platforms.list).toHaveBeenCalledTimes(1));
+  fireEvent.click(bubble);
+  expect(await screen.findByText("Platforms didn't load. Close this and try again.")).toBeTruthy();
+  expect(screen.queryByText("Connect a platform in Beatuploader first.")).toBeNull();
+});

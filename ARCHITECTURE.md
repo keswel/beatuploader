@@ -494,7 +494,10 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   non-loopback lookup or connect. `test_codebase_rules.py` and
   `test_app_rules.py` check the repo's mechanical rules (the second builds the
   desktop app in a subprocess to inspect its routes); the models are checked
-  against the migrations there too.
+  against the migrations there too. `test_properties.py` (Hypothesis) checks
+  description rendering, YouTube's metadata, upload limits and prefs updates
+  over generated input; `test_publish_exactly_once.py` breaks an upload at
+  every step.
 - Frontend lint and tests: `cd frontend && npx eslint . && npm test` (ESLint
   runs only the repo's rules; Vitest, React Testing Library,
   jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`

@@ -41,7 +41,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-test("a failed platforms load says so instead of 'Connect a platform'", async () => {
+function renderUpload() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // The layout owns the slot the Send to / Upload bar renders into.
   const barSlot = document.body.appendChild(document.createElement("div"));
@@ -56,10 +56,22 @@ test("a failed platforms load says so instead of 'Connect a platform'", async ()
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+test("a failed platforms load says so instead of 'Connect a platform'", async () => {
+  renderUpload();
 
   expect(await screen.findByText(/Couldn't load platforms/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
   expect(await screen.findByText("Before you upload")).toBeTruthy();
   expect(screen.queryByText("Connect a platform")).toBeNull();
   expect(screen.getByText("Platforms didn't load")).toBeTruthy();
+});
+
+test("pressing Upload while platforms are still loading doesn't say 'Connect a platform'", async () => {
+  api.platforms.list.mockReturnValue(new Promise(() => {}));
+  renderUpload();
+  fireEvent.click(await screen.findByRole("button", { name: /^Upload/ }));
+  expect(await screen.findByText("Platforms are still loading")).toBeTruthy();
+  expect(screen.queryByText("Connect a platform")).toBeNull();
 });
