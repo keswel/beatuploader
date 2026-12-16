@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { UploadDraftProvider } from "@/lib/upload-draft";
@@ -36,7 +36,10 @@ beforeEach(() => {
   api.flStudio.open.mockResolvedValue(null);
   api.prefs.get.mockResolvedValue({});
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = "";
+});
 
 test("a failed platforms load says so instead of 'Connect a platform'", async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -54,10 +57,9 @@ test("a failed platforms load says so instead of 'Connect a platform'", async ()
     </QueryClientProvider>,
   );
 
-  await waitFor(() => expect(api.platforms.list).toHaveBeenCalled());
-  fireEvent.click(await screen.findByRole("button", { name: /^Upload/ }));
+  expect(await screen.findByText(/Couldn't load platforms/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
   expect(await screen.findByText("Before you upload")).toBeTruthy();
   expect(screen.queryByText("Connect a platform")).toBeNull();
   expect(screen.getByText("Platforms didn't load")).toBeTruthy();
-  expect(screen.getByText(/Couldn't load platforms/)).toBeTruthy();
 });

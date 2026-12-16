@@ -72,7 +72,7 @@ test("once the draft has loaded, edits and clearing are saved", async () => {
 
   expect(draft.saveError).toBeNull();
   await editEverythingThenClear();
-  expect(api.draft.putMeta).toHaveBeenCalled();
+  expect(api.draft.putMeta).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
   expect(api.draft.putFile).toHaveBeenCalledWith("tagged", expect.any(File));
   expect(api.draft.clear).toHaveBeenCalled();
 });
@@ -81,12 +81,15 @@ test("once the draft has loaded, edits and clearing are saved", async () => {
 // dropped silently, and closing the app lost every edit since.
 test("a details save that fails says so", async () => {
   api.draft.get.mockResolvedValue({ meta: null, files: [] });
-  api.draft.putMeta.mockRejectedValue(new Error("422"));
   render(<UploadDraftProvider><Probe /></UploadDraftProvider>);
   await settle();
+  expect(draft.saveError).toBeNull();
 
+  api.draft.putMeta.mockRejectedValue(new Error("422"));
   act(() => draft.setMeta({ ...draft.meta, music_key: "F# minor / A major" }));
   await settle();
-  expect(api.draft.putMeta).toHaveBeenCalled();
+  expect(api.draft.putMeta).toHaveBeenLastCalledWith(
+    expect.objectContaining({ music_key: "F# minor / A major" }),
+  );
   expect(draft.saveError).toMatch(/Couldn't save your details/);
 });

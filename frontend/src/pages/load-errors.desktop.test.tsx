@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({ api, ApiError: class ApiError extends Error {} }));
 
 beforeEach(() => {
+  vi.resetAllMocks();
   const down = () => Promise.reject(new Error("engine unreachable"));
   api.uploads.list.mockImplementation(down);
   api.stats.mockImplementation(down);

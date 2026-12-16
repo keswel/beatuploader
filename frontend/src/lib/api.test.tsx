@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { api, ApiError } from "@/lib/api";
 import { ErrorBoundary } from "@/components/error-boundary";
+import mainSource from "@/main.tsx?raw";
 
 // #53: a 422's detail is a list of {loc, msg} objects. The app stored the list
 // as the error and rendered it, React threw, and the window went blank (BPM
@@ -10,6 +11,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function respond(status: number, body: unknown) {
@@ -51,4 +53,10 @@ test("a render error shows Reload instead of a blank window", () => {
   );
   expect(screen.getByText("Something went wrong on this screen.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+});
+
+test("the whole app renders inside the error boundary", () => {
+  // The boundary only helps if it wraps everything the root renders.
+  const rendered = mainSource.slice(mainSource.indexOf(".render("));
+  expect(rendered).toMatch(/\.render\(\s*<[\w.]+>\s*<ErrorBoundary>/);
 });
