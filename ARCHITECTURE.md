@@ -501,7 +501,8 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
 - CI (`.github/workflows/ci.yml`) runs the backend, frontend and `cargo check`
   jobs on every PR; the `main` ruleset requires all three to pass.
   `protected-paths.yml` labels a PR `touches-rules` when it changes a path in
-  `.github/protected-paths.txt`; the same list is an "ask" rule in the checked-in
+  `.github/protected-paths.txt`, deletes a test, or leaves a test file with
+  fewer assertions; the same path list is an "ask" rule in the checked-in
   `.claude/settings.json`, so agents stop for the owner before editing one.
 - `tools/harness_metrics.py` prints merged PRs, reverts, escaped bugs (issues
   labelled `escaped-bug`) and review catches (`review-catch`) per week; both
