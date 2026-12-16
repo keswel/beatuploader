@@ -34,7 +34,9 @@ exception list in those tests is the owner's call.
 - SQLite drops tzinfo on round-trip: coerce naive datetimes to UTC before
   comparing.
 - **Errors:** never send exception text to the client. `log.exception(...)`
-  and return a generic message.
+  and return a message that says what to do. Only exceptions whose every
+  message we wrote may pass through (`_PRODUCER_MESSAGE_ERRORS` in
+  `tests/test_codebase_rules.py`).
 - **Logs never hold credentials**: no sessions, tokens, passwords, env vars or
   request URLs (pre-signed upload links are credentials). `httpx`, `httpcore`
   and the Google client loggers stay at WARNING (`desktop._URL_LOGGERS`).

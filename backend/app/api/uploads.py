@@ -34,6 +34,13 @@ def _serialize(job: UploadJob) -> UploadOut:
     return out
 
 
+# A valid UploadCreate's text fields total about 6,400 characters (the
+# description's 5,000 bytes dominate). Even with every character escaped by
+# JSON (up to 6 each) it stays far below this, so anything longer is refused
+# before it's parsed.
+_METADATA_MAX_CHARS = 64 * 1024
+
+
 def _parse_metadata(raw: str) -> UploadCreate:
     try:
         data = json.loads(raw)
@@ -55,7 +62,10 @@ def _parse_metadata(raw: str) -> UploadCreate:
 async def create_upload(
     user: CurrentUser,
     db: DbSession,
-    metadata: Annotated[str, Form(description="JSON-encoded UploadCreate payload")],
+    metadata: Annotated[
+        str,
+        Form(description="JSON-encoded UploadCreate payload", max_length=_METADATA_MAX_CHARS),
+    ],
     master: Annotated[
         UploadFile | None,
         File(description="Optional master file (WAV/FLAC). Required for Premium+"),

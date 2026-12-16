@@ -25,6 +25,7 @@ from app.schemas.platform import (
 )
 from app.services import local_state
 from app.services.platforms import AuthMethod, get_connector, list_connectors
+from app.services.platforms._beatstars_http import BeatStarsApiError
 from app.services.platforms._challenges import (
     cancel_challenge as cancel_bs_challenge,
     create_challenge as create_bs_challenge,
@@ -42,10 +43,20 @@ from app.services.rate_limit import (
     beatstars_credentials_limiter,
     beatstars_sms_limiter,
     limit_dependency,
+    oauth_callback_limiter,
     youtube_access_limiter,
 )
 
 log = logging.getLogger(__name__)
+
+# Errors whose messages we wrote for the producer. Anything else (BeatStars'
+# own wording, the Playwright fallback's diagnostics, internal errors) is
+# logged, and the producer gets _CONNECT_FAILED.
+_PRODUCER_MESSAGES = (BeatStarsApiError, SmsCancelled)
+_CONNECT_FAILED = (
+    "Couldn't connect to BeatStars. Try again in a few minutes; the details are "
+    "in Beatuploader's log."
+)
 
 # How long a BeatStars login waits for the user's SMS code before giving up.
 # Ends the login well before the challenge's own 10-minute expiry.
@@ -254,7 +265,10 @@ async def _upsert_connection(
     return connection
 
 
-@router.get("/{provider}/callback")
+@router.get(
+    "/{provider}/callback",
+    dependencies=[Depends(limit_dependency(oauth_callback_limiter))],
+)
 async def oauth_callback(
     provider: PlatformProvider,
     db: DbSession,
@@ -410,7 +424,7 @@ async def beatstars_credentials(
         remove_bs_challenge(challenge.id)
         try:
             session_enc, label = worker_task.result()
-        except (RuntimeError, SmsCancelled) as exc:
+        except _PRODUCER_MESSAGES as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
@@ -418,7 +432,7 @@ async def beatstars_credentials(
             log.exception("BeatStars credentials login failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Couldn't connect to BeatStars",
+                detail=_CONNECT_FAILED,
             ) from None
 
         await _persist_beatstars_connection(
@@ -493,7 +507,7 @@ async def beatstars_sms_submit(
 
     try:
         session_enc, label = await worker_task
-    except (RuntimeError, SmsCancelled) as exc:
+    except _PRODUCER_MESSAGES as exc:
         remove_bs_challenge(challenge.id)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
@@ -503,7 +517,7 @@ async def beatstars_sms_submit(
         log.exception("BeatStars SMS submission failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Couldn't complete BeatStars verification",
+            detail=_CONNECT_FAILED,
         ) from None
 
     await _persist_beatstars_connection(

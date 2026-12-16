@@ -243,12 +243,10 @@ def test_desktop_api_refuses_requests_without_the_session_secret(local_app):
 # Reviewed exceptions: no sign-in and no rate limit, on purpose. Each is a
 # security decision, so adding one needs the owner's review.
 _UNLIMITED_PUBLIC_ROUTES = {
+    # The desktop shell polls /health until the sidecar is up, and Render's
+    # health check hits it: a 429 would read as a dead backend.
     ("GET", "/health"): "liveness probe, does nothing",
-    ("GET", "/health/ready"): "readiness probe, one SELECT 1",
-    ("GET", "/api/auth/google/callback"): "the signed state is the credential",
-    ("GET", "/api/platforms/{provider}/callback"): "the signed state is the credential",
-    ("POST", "/api/auth/verify-email"): "the signed token is the credential",
-    ("GET", "/api/waitlist/count"): "hosted only, one COUNT for the website",
+    ("GET", "/health/ready"): "readiness check, one SELECT 1",
 }
 
 
@@ -286,24 +284,15 @@ def test_one_shared_oauth_callback_for_every_platform(local_app):
 
 # --- schemas -----------------------------------------------------------------
 
-# Reviewed exceptions to max_length, with what bounds them instead.
-_BOUNDED_ELSEWHERE = {
-    "POST /api/uploads.metadata": "parsed into UploadCreate, which bounds every field; "
-    "Starlette caps a form part at 1 MB",
-}
-
-
 def test_every_string_a_request_sends_has_a_max_length(local_app):
     found = set(unbounded_request_strings(_hosted_routes())) | set(local_app["unbounded_strings"])
     # The upload form's metadata string is parsed into UploadCreate.
     found |= set(_unbounded_strings(UploadCreate, "app.schemas.upload.UploadCreate", set()))
-    missing = sorted(found - _BOUNDED_ELSEWHERE.keys())
+    missing = sorted(found)
     assert not missing, (
         "Every user-controlled string gets a max_length (Field(max_length=...)) so a "
         "request can't store or process an unbounded string:\n" + "\n".join(missing)
     )
-    stale = sorted(_BOUNDED_ELSEWHERE.keys() - found)
-    assert not stale, f"Remove these from _BOUNDED_ELSEWHERE, they're gone: {stale}"
 
 
 def test_every_route_declares_what_it_returns(local_app):

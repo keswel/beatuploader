@@ -484,6 +484,13 @@ class BeatStarsSessionExpired(BeatStarsApiError, PlatformSessionExpired):
 
 
 _SESSION_EXPIRED = "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
+_REFUSED = (
+    "BeatStars returned an error, so this step didn't go through. Try again in a "
+    "few minutes; if it keeps happening, check your BeatStars account. The details "
+    "are in Beatuploader's log."
+)
+_UNAVAILABLE = "BeatStars isn't responding properly right now. Try again in a few minutes."
+_UNREACHABLE = "Couldn't reach BeatStars. Check your internet connection, then try again."
 _REFRESH_UNREACHABLE = (
     "Couldn't reach BeatStars to renew your sign-in. Check your connection, then retry."
 )
@@ -543,19 +550,20 @@ async def _graphql(
     for attempt in range(attempts):
         try:
             resp = await client.post(f"{endpoint}?op={op}", json=payload, headers=headers)
+        # BeatStars' own wording and the operation stay in the local log; the
+        # producer gets our message, which says what to do.
         except httpx.HTTPError as exc:
-            transient = BeatStarsUnreachable(f"Couldn't reach BeatStars for {op}")
+            log.warning("BeatStars %s unreachable: %s", op, exc)
+            transient = BeatStarsUnreachable(_UNREACHABLE)
             if not idempotent:
                 raise transient from exc
         else:
             if resp.status_code in _TRANSIENT_STATUSES:
-                transient = BeatStarsUnreachable(
-                    f"BeatStars {op} is temporarily unavailable (HTTP {resp.status_code})"
-                )
+                log.warning("BeatStars %s HTTP %s", op, resp.status_code)
+                transient = BeatStarsUnreachable(_UNAVAILABLE)
             elif resp.status_code != 200:
-                raise BeatStarsApiError(
-                    f"BeatStars {op} request failed (HTTP {resp.status_code})"
-                )
+                log.warning("BeatStars %s HTTP %s: %s", op, resp.status_code, resp.text[:500])
+                raise BeatStarsApiError(_REFUSED)
             else:
                 _note_server_time(resp)
                 body = resp.json()
@@ -566,17 +574,16 @@ async def _graphql(
                 # The top-level message is often generic; the field-level
                 # reasons are elsewhere in the payload. Log all of it locally.
                 log.warning("BeatStars %s errors: %s", op, json.dumps(errors)[:4000])
-                err = BeatStarsApiError(f"BeatStars {op} failed: {msg}")
                 if msg in _TRANSIENT_GQL_ERRORS:
-                    transient = BeatStarsUnreachable(str(err))
+                    transient = BeatStarsUnreachable(_UNAVAILABLE)
                     if not idempotent:
                         raise transient
                 else:
-                    raise err
+                    raise BeatStarsApiError(_REFUSED)
         # Reached only on a transient failure.
         if attempt < attempts - 1:
             await asyncio.sleep(0.6 * (attempt + 1))
-    raise transient or BeatStarsUnreachable(f"BeatStars {op} failed")
+    raise transient or BeatStarsUnreachable(_UNAVAILABLE)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -929,8 +936,7 @@ async def upload(
                     raise
                 except BeatStarsApiError as exc:
                     if meta.draft_id:
-                        # Keep BeatStars' reason (a validation error stays
-                        # fixable); add why the draft may be live already.
+                        # Add why the draft may be live already.
                         raise BeatStarsApiError(f"{exc} {_DRAFT_HINT}") from exc
                     raise
 
