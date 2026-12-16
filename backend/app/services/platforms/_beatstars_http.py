@@ -337,7 +337,7 @@ def _extract_message(resp: httpx.Response) -> str | None:
     """Best-effort human hint from an error body (e.g. 'code sent to ***1234')."""
     try:
         j = resp.json()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     for path in (("message",), ("error", "message"), ("response", "data", "message")):
         cur = j
@@ -393,7 +393,7 @@ async def login(
                 {"identifier": username}, origin=OAUTH_ORIGIN, idempotent=True,
             )
             info = data.get("identifierAvailable") or {}
-        except Exception as exc:  # noqa: BLE001 — the check is optional
+        except Exception as exc:  # the check is optional
             log.info("identifierAvailable check skipped: %s", exc)
         if info is not None:
             # available == True means the email is free, so no such account.
@@ -859,14 +859,14 @@ async def upload(
     if connection.session_data_encrypted:
         try:
             session = json.loads(decrypt_token(connection.session_data_encrypted))
-        except Exception:  # noqa: BLE001 — stale/garbled → _ensure_token asks to reconnect
+        except Exception:  # stale/garbled → _ensure_token asks to reconnect
             session = {}
 
     def _progress(pct: int, detail: str | None = None) -> None:
         if progress_cb:
             try:
                 progress_cb(max(0, min(100, pct)), detail)
-            except Exception:  # noqa: BLE001 — never let progress break an upload
+            except Exception:  # never let progress break an upload
                 pass
 
     try:
@@ -883,7 +883,7 @@ async def upload(
                 if session_cb and session.get("refresh_token") != before:
                     try:
                         await session_cb(dict(session))
-                    except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
+                    except Exception:  # the hand-back at the end still carries it
                         log.exception("Couldn't save the refreshed BeatStars session early")
 
             await _fresh_token()
@@ -900,7 +900,7 @@ async def upload(
                     )
             except BeatStarsApiError:
                 raise
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.info("canCreateTrack check skipped: %s", exc)
 
             # Genre first: BeatStars won't publish without one, so fail before
@@ -918,7 +918,7 @@ async def upload(
                 if meta.draft_cb:
                     try:
                         await meta.draft_cb(track_id)
-                    except Exception:  # noqa: BLE001 — the upload can still finish
+                    except Exception:  # the upload can still finish
                         log.exception("Couldn't save the BeatStars draft id")
             _progress(5)
 
@@ -1029,7 +1029,7 @@ async def upload(
                 contracts = _build_contracts(track_id, meta, menu)
             except BeatStarsApiError:
                 raise
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("Contract lookup failed (publishing with defaults): %s", exc)
 
             save_vars = {"id": track_id, "track": track_input, "contracts": contracts}

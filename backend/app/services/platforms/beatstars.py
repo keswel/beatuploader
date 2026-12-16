@@ -369,7 +369,7 @@ def _submit_sms_code(page: Page, code: str) -> None:
             el.fill(code)
             filled = True
             break
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
 
     if not filled:
@@ -380,7 +380,7 @@ def _submit_sms_code(page: Page, code: str) -> None:
                 for i, ch in zip(visible[:6], code, strict=True):
                     i.fill(ch)
                 filled = True
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     if not filled:
@@ -399,7 +399,7 @@ def _submit_sms_code(page: Page, code: str) -> None:
                 continue
             btn.click()
             break
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
 
     # Wait for a redirect or a re-rendered form (e.g. with an error). Ignore
@@ -414,7 +414,7 @@ def _read_sms_hint(page: Page) -> str | None:
     """A short hint from the SMS page for the user (e.g. the masked phone number)."""
     try:
         body = (page.inner_text("body") or "").strip()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     # The line about the code usually holds the phone hint.
     for line in body.splitlines():
@@ -564,7 +564,7 @@ def _dismiss_onboarding(page: Page, *, timeout_ms: int = 12_000) -> None:
         )
         page.wait_for_timeout(500)
         log.info("Dismissed BeatStars onboarding carousel")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("Onboarding dismiss failed (continuing anyway): %s", exc)
 
 
@@ -780,7 +780,7 @@ def _close_cropper_if_open(page: Page) -> None:
         log.warning("Couldn't find cropper confirm button; dismissing dialog")
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("Cropper close failed: %s", exc)
 
 
@@ -871,7 +871,7 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
                 )
             except PlaywrightTimeoutError:
                 log.warning("Uppy editor didn't close after Save — continuing anyway")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("Couldn't close Uppy editor: %s", exc)
 
         page.wait_for_timeout(400)
@@ -913,7 +913,7 @@ def _upload_artwork(page: Page, artwork_path: Path) -> bool:
                 "(or BeatStars still showing previous image)"
             )
             return False
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log.warning("Artwork upload failed: %s", exc)
         # Dismiss any leftover dialog so it can't block publishing.
         try:
@@ -1001,7 +1001,7 @@ def _enable_license(page: Page, license_type: str, *, price_cents: int | None) -
             price_input = card.locator(SEL_LICENSE_PRICE_INPUT).first
             price_value = f"{price_cents / 100:.2f}"
             price_input.fill(price_value)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("Failed to set price on %s: %s", license_type, exc)
 
 

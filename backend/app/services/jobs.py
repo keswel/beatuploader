@@ -431,7 +431,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                     any_succeeded = True
                     if provider == PlatformProvider.beatstars and handle.public_url:
                         beatstars_url = handle.public_url
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     log.exception("Upload to %s failed for job %s", provider, job_id)
                     if isinstance(exc, PlatformSessionExpired):
                         # Flag the connection so the Platforms page asks for a

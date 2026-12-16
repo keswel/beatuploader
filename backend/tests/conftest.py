@@ -9,44 +9,26 @@ The httpx AsyncClient uses ASGITransport so requests never hit the network.
 """
 from __future__ import annotations
 
-import asyncio
-import os
-import sys
+import importlib
 from collections.abc import AsyncGenerator
 
-# Force a dev-safe config BEFORE app modules import. The tests share the
-# settings singleton with the running app and we don't want a developer's
-# real .env (with prod-shaped secrets, real DB URL, etc.) to leak into them.
-os.environ.setdefault("DEBUG", "true")
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
-os.environ.setdefault("JWT_SECRET", "test-jwt-secret-long-enough-to-pass-validation-32+chars")
-# Same valid dev Fernet key the app falls back to — silence the warning.
-os.environ.setdefault(
-    "TOKEN_ENCRYPTION_KEY", "ZGV2LW9ubHktY2hhbmdlLW1lLTMyLWJ5dGVzLWJhc2U="
-)
-os.environ.setdefault("SMTP_HOST", "")  # logs emails to stdout
-
-# On Windows, force the proactor loop policy at module import — uvicorn does
-# this in app.main but pytest invokes test code before main runs.
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-
-import pytest  # noqa: E402
-import pytest_asyncio  # noqa: E402
-from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy.ext.asyncio import (  # noqa: E402
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool  # noqa: E402
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.main import app
+from app.services import rate_limit
 
 # Importing the models package registers every table on Base.metadata. Without
 # this, create_all is a no-op on freshly-imported test runs.
-from app import models  # noqa: E402, F401
-from app.db import Base, get_db  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services import rate_limit  # noqa: E402
+importlib.import_module("app.models")
 
 
 @pytest.fixture(autouse=True)

@@ -7,7 +7,8 @@ More specific rules: `app/services/CLAUDE.md` (upload pipeline, FL Studio) and
 `ARCHITECTURE.md`.
 
 Lint and tests: `ruff check .` (`--fix` sorts imports) and `python -m pytest
-tests/` (venv: `.venv\Scripts`).
+tests/` (venv: `.venv\Scripts`). Rules a program can check live in
+`tests/test_codebase_rules.py`, `# noqa` included (banned).
 
 ## Code
 
