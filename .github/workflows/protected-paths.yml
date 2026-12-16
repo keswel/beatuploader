@@ -1,5 +1,6 @@
 # Labels a PR `touches-rules` when it changes any path in
-# .github/protected-paths.txt, and drops the label when it no longer does.
+# .github/protected-paths.txt or weakens a test (deletes one, or leaves a test
+# file with fewer assertions), and drops the label when it no longer does.
 # Agents push as the owner, so GitHub can't require the owner's review; the
 # label is what keeps such a PR out of automatic merging. Not a required
 # check: it never fails a PR, it only flags it.
@@ -28,7 +29,10 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           git diff --name-only "$BASE...$HEAD" > changed.txt
+          git diff --name-status -M "$BASE...$HEAD" > name-status.txt
+          git diff -M -U0 "$BASE...$HEAD" > diff.txt
           python3 .github/scripts/protected_paths.py changed.txt > hits.txt
+          python3 .github/scripts/protected_paths.py --weakened name-status.txt diff.txt > weakened.txt
           {
             echo "### Protected paths"
             if [ -s hits.txt ]; then
@@ -37,8 +41,15 @@ jobs:
             else
               echo "None changed."
             fi
+            echo "### Tests"
+            if [ -s weakened.txt ]; then
+              echo "This PR weakens tests; the owner reviews it."
+              sed 's/^/- /' weakened.txt
+            else
+              echo "None deleted or weakened."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ -s hits.txt ]; then echo "hit=true" >> "$GITHUB_OUTPUT"; else echo "hit=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -s hits.txt ] || [ -s weakened.txt ]; then echo "hit=true" >> "$GITHUB_OUTPUT"; else echo "hit=false" >> "$GITHUB_OUTPUT"; fi
 
       - name: Label
         env:

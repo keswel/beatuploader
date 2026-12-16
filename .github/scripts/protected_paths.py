@@ -1,10 +1,15 @@
-"""Print the changed paths that match .github/protected-paths.txt.
+"""What in a PR needs the owner's review.
 
-Usage: protected_paths.py <file with one changed path per line>
+    protected_paths.py <changed paths file>
+        the changed paths that match .github/protected-paths.txt
+    protected_paths.py --weakened <name-status file> <unified diff file>
+        tests the PR weakens: a test file deleted or moved out of the tests,
+        or a test file left with fewer assertions than before
 """
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 PATTERNS = Path(__file__).resolve().parent.parent / "protected-paths.txt"
@@ -36,6 +41,41 @@ def protected(paths: list[str]) -> list[str]:
     return [p for p in paths if any(r.match(p) for r in regexes)]
 
 
+TEST_FILE = re.compile(r"(?:backend/tests/.+\.py|frontend/src/.+\.test\.tsx?)\Z")
+ASSERTION = re.compile(r"\s*(?:await\s+)?(?:assert\b|expect\(|(?:with\s+)?pytest\.raises\b)")
+
+
+def weakened_tests(name_status: str, diff: str) -> list[str]:
+    """Tests are checks too: deleting one, or an assertion in one, loosens a
+    check without touching a protected path. A replaced assertion (one line
+    removed, one added) doesn't count."""
+    reasons = []
+    for line in name_status.splitlines():
+        status, *paths = line.split("\t")
+        if status.startswith("D") and TEST_FILE.match(paths[0]):
+            reasons.append(f"deletes {paths[0]}")
+        elif status.startswith("R") and TEST_FILE.match(paths[0]) and not TEST_FILE.match(paths[1]):
+            reasons.append(f"moves {paths[0]} out of the tests ({paths[1]})")
+
+    removed, added, current = Counter(), Counter(), None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            current = line[len("+++ b/"):] if line.startswith("+++ b/") else None
+        elif line.startswith("--- "):
+            continue
+        elif current and TEST_FILE.match(current) and line[:1] in "+-":
+            if ASSERTION.match(line[1:]):
+                (removed if line[0] == "-" else added)[current] += 1
+    for path in sorted(removed):
+        if removed[path] > added[path]:
+            reasons.append(f"{path}: {removed[path] - added[path]} fewer assertions")
+    return reasons
+
+
 if __name__ == "__main__":
-    changed = Path(sys.argv[1]).read_text(encoding="utf-8").split()
-    print("\n".join(protected(changed)))
+    if sys.argv[1] == "--weakened":
+        name_status, diff = (Path(a).read_text(encoding="utf-8") for a in sys.argv[2:4])
+        print("\n".join(weakened_tests(name_status, diff)))
+    else:
+        changed = Path(sys.argv[1]).read_text(encoding="utf-8").split()
+        print("\n".join(protected(changed)))

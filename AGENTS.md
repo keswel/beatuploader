@@ -89,7 +89,9 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
   `.github/protected-paths.txt` (CI, lint and test config, the rule checks,
   these docs, the privacy page) needs the owner's OK: Claude Code asks before
   editing one, and CI labels the PR `touches-rules`, which is never merged
-  automatically. Don't route around the ask with a shell write.
+  automatically. Don't route around the ask with a shell write. Tests are
+  checks too: a PR that deletes a test or leaves a test file with fewer
+  assertions gets the same label.
 - **Record every catch and escape** (they decide when review can be lightened;
   `tools/harness_metrics.py` counts them). When the owner rejects or corrects
   a PR, file a `review-catch` issue (its template) naming the check that now
@@ -109,7 +111,10 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
   auth and security. Never hit live platform APIs in tests.
 - Never commit secrets, `.env` files, HAR captures (`*.har` hold live tokens)
   or `storage/` (diagnostics hold logged-in pages).
-- Pin new dependencies to a specific, established version.
+- Pin dependencies to an exact, established version (`==` in
+  `backend/pyproject.toml`; `package-lock.json` for the frontend), so an
+  upstream release can't change the app or turn CI red. Upgrade one on
+  purpose, with the tests.
 - **Git:** work on a branch and open a PR; don't push to `main`. **Never
   credit an AI** as author or co-author: no `Co-Authored-By: Claude…` trailers
   and no "Generated with…" lines in commits, PRs or release notes. When

@@ -3,34 +3,37 @@ name = "beatuploader-backend"
 version = "0.0.1"
 description = "Multi-platform beat upload service"
 requires-python = ">=3.11"
+# Exact pins (the versions desktop 1.1.0 shipped and CI last passed with): a
+# new release upstream must not change the app or turn CI red on its own.
+# Upgrade on purpose, one change at a time, with the tests.
 dependencies = [
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.32.0",
-    "sqlalchemy[asyncio]>=2.0.36",
-    "aiosqlite>=0.20.0",
-    "asyncpg>=0.30.0",
-    "alembic>=1.14.0",
-    "pydantic>=2.9.0",
-    "pydantic-settings>=2.6.0",
-    "python-jose[cryptography]>=3.3.0",
-    "bcrypt>=4.2.0",
-    "python-multipart>=0.0.17",
-    "httpx>=0.28.0",
-    "email-validator>=2.2.0",
-    "google-auth>=2.36.0",
-    "google-auth-oauthlib>=1.2.1",
-    "google-api-python-client>=2.151.0",
-    "aiofiles>=24.1.0",
-    # Pinned to match the Microsoft Playwright Docker base image (v1.49.0-noble).
+    "fastapi==0.168.1",
+    "uvicorn[standard]==0.58.0",
+    "sqlalchemy[asyncio]==2.1.10",
+    "aiosqlite==0.22.1",
+    "asyncpg==0.32.0",
+    "alembic==1.20.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "python-jose[cryptography]==3.5.0",
+    "bcrypt==5.1.0",
+    "python-multipart==0.0.34",
+    "httpx==0.29.0",
+    "email-validator==2.4.0",
+    "google-auth==2.63.7",
+    "google-auth-oauthlib==1.6.0",
+    "google-api-python-client==2.204.1",
+    "aiofiles==25.1.0",
+    # Matches the Microsoft Playwright Docker base image (v1.49.0-noble).
     # Mismatched python client vs bundled chromium binaries causes silent
     # launch failures — symptom is `connect_with_credentials` raising in <2s
     # before any Playwright log fires. Bump both together when upgrading.
-    "playwright>=1.49.0,<1.50.0",
+    "playwright==1.49.1",
     # Sentry is optional at runtime — _init_sentry skips cleanly when DSN is
     # unset — but bundling the SDK keeps prod images self-contained.
-    "sentry-sdk[fastapi]>=2.18.0",
+    "sentry-sdk[fastapi]==3.1.0",
     # Desktop mode keeps the token-encryption key in the OS credential vault.
-    "keyring>=25.0.0",
+    "keyring==25.7.0",
     # Ships ffmpeg (bundled into the desktop app), which turns cover art and
     # audio into the video YouTube requires.
     "imageio-ffmpeg==0.8.2",
@@ -39,14 +42,12 @@ dependencies = [
 [project.optional-dependencies]
 # Builds the desktop sidecar exe: `pyinstaller desktop.spec` (see desktop/README.md).
 desktop = [
-    "pyinstaller>=6.10.0",
+    "pyinstaller==6.22.3",
 ]
 dev = [
-    # Exact pin: CI fails on ruff's findings, so a new release adding rules
-    # must not turn main red on its own.
     "ruff==0.16.8",
-    "pytest>=8.3.0",
-    "pytest-asyncio>=0.24.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
 ]
 
 [tool.setuptools]
