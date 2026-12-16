@@ -16,6 +16,7 @@ target is done. Nothing touches a platform API.
 import asyncio
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -156,13 +157,15 @@ async def test_two_retries_at_once_publish_once(sm, platforms, tmp_path):
     job_id, user_id = await _job(sm, tmp_path)
     await _run(job_id, user_id)
 
-    async def retry_once():
+    async def retry_once() -> int | None:
+        """The refusal's status, or None if this retry ran. Any other error
+        fails the test instead of passing as a refusal."""
         try:
             await _retry(sm, job_id)
-        except Exception as exc:  # the second claim is refused with a 409
-            return exc
+        except HTTPException as exc:
+            return exc.status_code
         return None
 
     results = await asyncio.gather(retry_once(), retry_once())
-    assert sum(r is not None for r in results) == 1, results
+    assert sorted(results, key=str) == [409, None], results
     assert len(platforms[PlatformProvider("youtube")].publishes) == 1
