@@ -27,9 +27,7 @@ the file the website links to.
    `added` / `changed` / `fixed` lines written for producers. Features,
    reworks and fixes only, no docs or infra. Every line must be true of the
    release: check each claimed fix against its merged PR and tests.
-4. Run the checks: `cd backend && ruff check . && python -m pytest tests/`;
-   `cd frontend && npx eslint . && npm test && npm run build && npm run build:desktop`;
-   `cd desktop/src-tauri && cargo check`.
+4. Run the checks: `npm run check` (repo root), and read the output.
 5. Open the PR (title like `Release desktop <version>`), and merge it once
    approved. No AI credit lines in commits or the PR.
 

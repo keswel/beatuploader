@@ -23,12 +23,9 @@ jobs:
       - name: Install
         working-directory: backend
         run: python -m pip install -e ".[dev]"
-      - name: Lint
-        working-directory: backend
-        run: ruff check .
-      - name: Tests
-        working-directory: backend
-        run: python -m pytest tests/ -q
+      # The same script agents run locally (npm run check), so the two can't drift.
+      - name: Checks
+        run: python tools/check_all.py backend
 
   frontend:
     runs-on: windows-latest
@@ -42,34 +39,9 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
-      - name: Lint
-        working-directory: frontend
-        run: npx eslint .
-      - name: Tests
-        working-directory: frontend
-        run: npm test
-      - name: Website build
-        working-directory: frontend
-        run: npm run build
-      - name: Desktop build
-        working-directory: frontend
-        run: npm run build:desktop
-      # Privacy promise: the desktop app sends nothing to us on its own. The
-      # website's own bundle must still carry Vercel's marker, so a renamed
-      # marker fails here instead of passing for nothing.
-      - name: No analytics in the desktop build
-        working-directory: frontend
-        shell: pwsh
-        run: |
-          if (-not (Select-String -Path dist/assets/* -Pattern "_vercel/insights" -SimpleMatch -Quiet)) {
-            throw "The website bundle no longer has Vercel's analytics marker: update this check's patterns."
-          }
-          $markers = "_vercel/insights", "va.vercel-scripts.com", "google-analytics.com", "googletagmanager.com", "plausible.io", "posthog", "segment.io", "sentry.io"
-          $hits = Get-ChildItem -Recurse -File dist-desktop | Select-String -Pattern $markers -SimpleMatch
-          if ($hits) {
-            $hits | ForEach-Object { Write-Host "$($_.Path): $($_.Pattern)" }
-            throw "Analytics in the desktop build. The desktop app never sends user data to us on its own (AGENTS.md)."
-          }
+      # Lint, tests, both builds, and no analytics in the desktop build.
+      - name: Checks
+        run: python tools/check_all.py frontend
 
   desktop:
     runs-on: windows-latest
@@ -79,6 +51,5 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri -> target
-      - name: cargo check
-        working-directory: desktop/src-tauri
-        run: cargo check
+      - name: Checks
+        run: python tools/check_all.py desktop

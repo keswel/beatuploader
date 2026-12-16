@@ -61,10 +61,9 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
 4. **Review before calling it done.**
    - Re-read your whole diff as a reviewer: bugs, edge cases, leftover debug
      code, unrelated changes, stale comments.
-   - Run what applies and read the output: `cd backend && ruff check . &&
-     python -m pytest tests/`; `cd frontend && npx eslint . && npm test &&
-     npm run build && npm run build:desktop`; `cd desktop/src-tauri && cargo
-     check`.
+   - Run `npm run check` (repo root) and read the output: every check CI
+     runs, the way CI runs it (`tools/check_all.py`; `backend`, `frontend` or
+     `desktop` after it runs one group). A failure says what to do.
    - When behaviour changed, exercise it for real (the `verify` skill). If you
      couldn't verify something, say so plainly.
    - Re-read the docs for what you touched (step 5) against your diff.

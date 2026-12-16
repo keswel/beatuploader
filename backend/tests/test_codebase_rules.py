@@ -577,3 +577,100 @@ def test_the_draft_is_never_stricter_than_the_form():
         f"DraftMeta (schemas/local_state.py) is stricter than the form (draft, form): {stricter}. "
         "Raise the draft's max_length: a draft that can't be saved loses the producer's edits."
     )
+
+
+# --- desktop/CLAUDE.md: the shell ------------------------------------------------------
+
+SHELL = REPO / "desktop" / "src-tauri"
+
+
+def _rust_code(path: Path) -> str:
+    """The file without its comments, so a comment naming a call isn't a call."""
+    text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
+def test_the_served_ui_gets_no_tauri_ipc():
+    problems = []
+    for path in sorted((SHELL / "capabilities").glob("*.json")):
+        capability = json.loads(path.read_text(encoding="utf-8"))
+        if "remote" in capability:
+            problems.append(f"{path.name} grants IPC to remote origins: {capability['remote']}")
+        if set(capability.get("windows", [])) - {"main"}:
+            problems.append(f"{path.name} covers windows other than the splash's: {capability['windows']}")
+    assert problems == [], (
+        "Only the bundled splash may use Tauri IPC. The served UI (http://127.0.0.1, the "
+        "companion's windows too) must not: any website in the producer's browser could "
+        "reach it. Talk to the shell through the sidecar instead:\n" + "\n".join(problems)
+    )
+
+
+def test_the_companion_never_takes_focus_from_fl():
+    code = _rust_code(SHELL / "src" / "companion.rs")
+    calls = sorted(set(re.findall(r"\.(show|set_focus|blocking_show)\(\)", code)))
+    assert calls == [], (
+        f"companion.rs calls {calls}: Tauri's show() takes focus from FL Studio. Show and move "
+        "the window with SetWindowPos(... SWP_NOACTIVATE) (desktop/CLAUDE.md)."
+    )
+
+
+def test_feature_flags_are_fixed_when_the_shell_is_built():
+    code = _rust_code(SHELL / "src" / "features.rs")
+    assert 'include_str!("../../features.json")' in code
+    runtime = sorted(set(re.findall(r"\b(std::fs|fs::read\w*|File::open|env::var(?:_os)?)\b", code)))
+    assert runtime == [], (
+        f"features.rs reads {runtime} at runtime. Flags are built in (include_str!, "
+        "option_env!), so a feature can't be turned on by editing a file on the user's PC."
+    )
+
+
+# --- frontend/src/lib/types.ts: no field the backend doesn't have ---------------------
+
+# TS interfaces named differently from their Pydantic model.
+_TS_MODEL_NAMES = {"User": "UserOut", "Prefs": "PrefsOut", "CompanionExport": "CompanionExportOut"}
+# Reviewed: interfaces with no Pydantic model, and why.
+_TS_WITHOUT_MODEL = {
+    "UploadFiles": "the Upload form's files, frontend only",
+    "UploadTarget": "free-form JSON in UploadOut.targets, written by services/jobs.py",
+}
+
+
+def test_types_ts_declares_no_field_the_backend_lacks():
+    """A field only types.ts has reads as undefined with no error, or is
+    dropped silently when sent. Generating types.ts (#146) would make this
+    impossible; until then, field names are checked."""
+    import importlib
+    import pkgutil
+
+    from pydantic import BaseModel
+
+    import app.schemas
+
+    models = {}
+    for info in pkgutil.iter_modules(app.schemas.__path__):
+        module = importlib.import_module(f"app.schemas.{info.name}")
+        models |= {
+            name: obj for name, obj in vars(module).items()
+            if isinstance(obj, type) and issubclass(obj, BaseModel) and obj.__module__ == module.__name__
+        }
+
+    ts = (REPO / "frontend" / "src" / "lib" / "types.ts").read_text(encoding="utf-8")
+    interfaces = dict(re.findall(r"export interface (\w+)(?: extends [\w, ]+)? \{(.*?)\n\}", ts, re.S))
+    assert len(interfaces) > 15
+
+    problems = []
+    for name, body in interfaces.items():
+        if name in _TS_WITHOUT_MODEL:
+            continue
+        model = models.get(_TS_MODEL_NAMES.get(name, name))
+        if model is None:
+            problems.append(f"{name}: no Pydantic model of that name (map it in _TS_MODEL_NAMES)")
+            continue
+        extra = [f for f in re.findall(r"^\s+(\w+)\??:", body, re.M) if f not in model.model_fields]
+        if extra:
+            problems.append(f"{name}: {extra} aren't fields of {model.__name__}")
+    stale = sorted((_TS_MODEL_NAMES.keys() | _TS_WITHOUT_MODEL.keys()) - interfaces.keys())
+    assert not stale, f"Remove these from the lists above, types.ts no longer has them: {stale}"
+    assert not problems, (
+        "lib/types.ts must match the Pydantic schemas (frontend/CLAUDE.md):\n" + "\n".join(problems)
+    )

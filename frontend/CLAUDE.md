@@ -17,7 +17,8 @@ what to do.
 
 - Import from `src/` with the `@/` alias (`@/lib/api`), never a relative path.
 - `lib/api.ts` is the only module that talks to the backend. Keep
-  `lib/types.ts` in sync with the Pydantic schemas by hand.
+  `lib/types.ts` in sync with the Pydantic schemas by hand (a backend test
+  fails on a field the schema doesn't have).
 - Tests sit next to the code (`companion.desktop.test.tsx` runs with
   `IS_DESKTOP` true, `*.test.tsx` false) and mock `@/lib/api`, never the
   network, so they never need a backend (`lib/api.test.tsx`, which tests that
