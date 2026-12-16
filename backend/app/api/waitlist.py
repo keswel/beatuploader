@@ -21,7 +21,7 @@ from app.config import get_settings
 from app.deps import DbSession
 from app.models.waitlist import WaitlistSignup
 from app.services.email import send_email
-from app.services.rate_limit import limit_dependency, waitlist_limiter
+from app.services.rate_limit import limit_dependency, waitlist_count_limiter, waitlist_limiter
 
 router = APIRouter(prefix="/waitlist", tags=["waitlist"])
 
@@ -66,7 +66,11 @@ class WaitlistCount(BaseModel):
     count: int
 
 
-@router.get("/count", response_model=WaitlistCount)
+@router.get(
+    "/count",
+    response_model=WaitlistCount,
+    dependencies=[Depends(limit_dependency(waitlist_count_limiter))],
+)
 async def waitlist_count(db: DbSession) -> WaitlistCount:
     count = await db.scalar(select(func.count()).select_from(WaitlistSignup))
     return WaitlistCount(count=count or 0)

@@ -14,8 +14,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app import deps
-from app import main as app_main
+from app import deps, main as app_main
 from app.db import Base
 from app.deps import get_local_user
 from app.models.user import User

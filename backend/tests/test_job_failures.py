@@ -391,7 +391,7 @@ def test_the_description_is_checked_with_its_placeholders_filled() -> None:
 def test_room_is_kept_for_the_beatstars_link() -> None:
     text = "x" * (5000 - 128) + "{beatstars_link}"
     _with_description(text)  # the 128 kept for the link fits exactly
-    with pytest.raises(ValueError, match="by about 1 character\."):
+    with pytest.raises(ValueError, match=r"by about 1 character\."):
         _with_description("x" + text)
     # Without BeatStars the link fills with nothing, so there's no need for room.
     _with_description("x" * 4984 + "{beatstars_link}", targets=[PlatformProvider.youtube])

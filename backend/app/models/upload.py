@@ -1,10 +1,15 @@
 import enum
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, BigInteger, DateTime, Enum, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+if TYPE_CHECKING:
+    from app.models.beat import Beat
+    from app.models.user import User
 
 
 class UploadStatus(str, enum.Enum):
@@ -82,5 +87,5 @@ class UploadJob(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    user: Mapped["User"] = relationship(back_populates="uploads")  # noqa: F821
-    beat: Mapped["Beat | None"] = relationship(back_populates="uploads")  # noqa: F821
+    user: Mapped["User"] = relationship(back_populates="uploads")
+    beat: Mapped["Beat | None"] = relationship(back_populates="uploads")
