@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
+from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -347,7 +348,7 @@ async def google_signin_callback(
 
     try:
         verify_signin_state(state)
-    except Exception:
+    except (JWTError, ValueError):
         return _fragment_redirect({"status": "error", "detail": "invalid_state"})
 
     try:

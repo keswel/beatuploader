@@ -402,11 +402,7 @@ class YouTubeConnector(PlatformConnector):
                         continue
                     drops = 0
                     if progress_cb is not None and status is not None:
-                        try:
-                            pct = int(status.progress() * 100)
-                        except Exception:
-                            pct = 0
-                        progress_cb(min(pct, 99))
+                        progress_cb(min(int(status.progress() * 100), 99))
             finally:
                 # MediaFileUpload keeps the file open until it's garbage
                 # collected, and a failed upload's traceback keeps it alive.

@@ -178,7 +178,7 @@ def _validate_secrets(s: Settings) -> None:
 
         try:
             Fernet(s.token_encryption_key.encode())
-        except Exception:
+        except ValueError:
             problems.append(
                 "TOKEN_ENCRYPTION_KEY isn't a valid Fernet key. Generate: "
                 "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""

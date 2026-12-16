@@ -337,7 +337,7 @@ def _extract_message(resp: httpx.Response) -> str | None:
     """Best-effort human hint from an error body (e.g. 'code sent to ***1234')."""
     try:
         j = resp.json()
-    except Exception:
+    except ValueError:
         return None
     for path in (("message",), ("error", "message"), ("response", "data", "message")):
         cur = j
@@ -870,7 +870,7 @@ async def upload(
     if connection.session_data_encrypted:
         try:
             session = json.loads(decrypt_token(connection.session_data_encrypted))
-        except Exception:  # stale/garbled → _ensure_token asks to reconnect
+        except (RuntimeError, ValueError):  # stale/garbled → _ensure_token asks to reconnect
             session = {}
 
     def _progress(pct: int, detail: str | None = None) -> None:
