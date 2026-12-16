@@ -111,8 +111,10 @@ def find_install(program_files: Path | None = None) -> FlInstall | None:
         folder = _uninstaller_folder(command)
         if folder is not None:
             candidates.append((name, folder))
-    root = (program_files or Path(os.environ.get("ProgramFiles", r"C:\Program Files"))) / "Image-Line"
-    if root.is_dir():
+    if program_files is None and os.environ.get("ProgramFiles"):
+        program_files = Path(os.environ["ProgramFiles"])
+    root = program_files / "Image-Line" if program_files else None
+    if root is not None and root.is_dir():
         candidates.extend((folder.name, folder) for folder in root.iterdir())
 
     best: tuple[int, FlInstall] | None = None

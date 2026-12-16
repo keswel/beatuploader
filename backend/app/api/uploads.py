@@ -178,7 +178,7 @@ async def get_upload(upload_id: int, user: CurrentUser, db: DbSession) -> Upload
 
 
 @router.get("/{upload_id}/artwork")
-async def get_artwork(upload_id: int, user: CurrentUser, db: DbSession):
+async def get_artwork(upload_id: int, user: CurrentUser, db: DbSession) -> FileResponse:
     """Serve the artwork file. It needs the session header, so the frontend
     fetches it (``<AuthedImage>``) and shows the returned blob.
     """

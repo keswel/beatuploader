@@ -10,6 +10,7 @@ The httpx AsyncClient uses ASGITransport so requests never hit the network.
 from __future__ import annotations
 
 import importlib
+import socket
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -29,6 +30,38 @@ from app.services import rate_limit
 # Importing the models package registers every table on Base.metadata. Without
 # this, create_all is a no-op on freshly-imported test runs.
 importlib.import_module("app.models")
+
+
+def _loopback(host) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode()
+    return host in (None, "", "localhost", "::1") or str(host).startswith("127.")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Tests never reach a live platform (or anything else off this machine).
+    Name lookups and connects to anything but loopback fail loudly."""
+    real_getaddrinfo, real_connect = socket.getaddrinfo, socket.socket.connect
+
+    def refuse(host):
+        raise RuntimeError(
+            f"A test tried to reach {host!r}. Tests never touch the network: mock it "
+            "with httpx.MockTransport (see tests/test_beatstars_http.py)."
+        )
+
+    def getaddrinfo(host, *args, **kwargs):
+        if not _loopback(host):
+            refuse(host)
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    def connect(self, address):
+        if isinstance(address, tuple) and not _loopback(address[0]):
+            refuse(address[0])
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", connect)
 
 
 @pytest.fixture(autouse=True)

@@ -7,8 +7,11 @@ More specific rules: `app/services/CLAUDE.md` (upload pipeline, FL Studio) and
 `ARCHITECTURE.md`.
 
 Lint and tests: `ruff check .` (`--fix` sorts imports) and `python -m pytest
-tests/` (venv: `.venv\Scripts`). Rules a program can check live in
-`tests/test_codebase_rules.py`, `# noqa` included (banned).
+tests/` (venv: `.venv\Scripts`). Rules a program can check are enforced, not
+just written here: banned APIs in `pyproject.toml` (ruff), source rules in
+`tests/test_codebase_rules.py` (`# noqa` is banned), API rules in
+`tests/test_app_rules.py`. Their failures say what to do. A reviewed
+exception list in those tests is the owner's call.
 
 ## Code
 

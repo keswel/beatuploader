@@ -489,7 +489,11 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `BACKEND_BASE_URL=http://localhost:8001`, and in `frontend/.env.local`
   `VITE_API_BASE=http://127.0.0.1:8001/api`.
 - Backend lint and tests: `cd backend && ruff check . && python -m pytest
-  tests/`. Tests never call live platform APIs.
+  tests/`. Tests can't reach the network: `conftest.no_network` refuses any
+  non-loopback lookup or connect. `test_codebase_rules.py` and
+  `test_app_rules.py` check the repo's mechanical rules (the second builds the
+  desktop app in a subprocess to inspect its routes); the models are checked
+  against the migrations there too.
 - Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
   jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
   as the website; both mock `lib/api.ts`, never the network.

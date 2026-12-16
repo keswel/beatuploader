@@ -258,9 +258,9 @@ async def _upsert_connection(
 async def oauth_callback(
     provider: PlatformProvider,
     db: DbSession,
-    code: str | None = Query(default=None),
-    state: str | None = Query(default=None),
-    error: str | None = Query(default=None),
+    code: str | None = Query(default=None, max_length=2048),
+    state: str | None = Query(default=None, max_length=2048),
+    error: str | None = Query(default=None, max_length=256),
 ) -> Response:
     """Where every OAuth platform's consent screen sends the user back.
 
