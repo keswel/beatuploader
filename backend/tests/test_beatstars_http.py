@@ -652,9 +652,10 @@ async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch, ca
     _client_with(monkeypatch, handler)
     conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
     meta.draft_id = "TK7"
-    with pytest.raises(bh.BeatStarsApiError, match="BeatStars returned an error.*may already be published") as err:
+    with pytest.raises(bh.BeatStarsApiError, match="^BeatStars refused this retry.*may already be published") as err:
         await bh.upload(conn, file_path=tagged, meta=meta)
     assert "Track not editable" not in str(err.value)
+    assert "didn't go through" not in str(err.value)
     assert "Track not editable" in caplog.text
 
 
@@ -670,7 +671,7 @@ async def test_beatstars_own_error_text_goes_to_the_log_not_the_producer(respons
     with pytest.raises(bh.BeatStarsApiError) as err:
         await bh._graphql(client, "tok", bh.STUDIO_GRAPHQL, "SomeOp", "query", {})
     assert "CANARY" not in str(err.value) and "SomeOp" not in str(err.value)
-    assert "try again" in str(err.value).lower()
+    assert str(err.value) == bh._REFUSED
     assert "CANARY-beatstars-said-this" in caplog.text
 
 
@@ -686,7 +687,7 @@ async def test_an_unreachable_beatstars_isnt_blamed_on_the_draft(tmp_path, monke
     _client_with(monkeypatch, handler)
     conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
     meta.draft_id = "TK7"
-    with pytest.raises(bh.BeatStarsUnreachable, match="Couldn't reach BeatStars"):
+    with pytest.raises(bh.BeatStarsUnreachable, match="Lost contact with BeatStars"):
         await bh.upload(conn, file_path=tagged, meta=meta)
 
 

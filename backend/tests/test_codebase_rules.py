@@ -75,7 +75,7 @@ def test_str_format_only_on_our_own_templates():
             if not (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "format"
+                and node.func.attr in ("format", "format_map")
             ):
                 continue
             target = node.func.value
@@ -85,7 +85,8 @@ def test_str_format_only_on_our_own_templates():
             if not ours:
                 hits.append(f"{name}:{node.lineno}: {ast.unparse(node.func)}")
     assert not hits, (
-        "str.format breaks on the braces producers really type. Call it only on a "
+        "str.format breaks on the braces producers really type (#46: a brace in the "
+        "description crashed the job after BeatStars had published). Call it only on a "
         "string literal or an UPPER_CASE module template; fill a producer's text "
         "with limits.fill_placeholders:\n" + "\n".join(hits)
     )
@@ -246,13 +247,43 @@ def test_desktop_version_agrees_in_all_three_files():
 # Exceptions whose messages are written for the producer, so the API may send
 # them. Adding one is the owner's call: its every message must be ours.
 _PRODUCER_MESSAGE_ERRORS = {
-    "BeatStarsApiError", "SmsCancelled", "FlRenderError", "PackageError", "_PRODUCER_MESSAGES"
+    "BeatStarsApiError", "BeatStarsUnreachable", "SmsCancelled", "FlRenderError", "PackageError",
+    "ValidationError",  # pydantic's field errors: the standard 422 body
 }
 
 
-def _caught_names(handler: ast.ExceptHandler) -> set[str]:
+def _caught_names(handler: ast.ExceptHandler, module: ast.Module) -> set[str]:
+    """The classes a handler catches, with a module-level tuple of them
+    (`_PRODUCER_MESSAGES = (A, B)`) expanded to its members."""
+    tuples = {
+        t.id: node.value.elts
+        for node in module.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Tuple)
+        for t in node.targets
+        if isinstance(t, ast.Name)
+    }
     types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-    return {t.attr if isinstance(t, ast.Attribute) else getattr(t, "id", "?") for t in types}
+    names = set()
+    for t in types:
+        for e in tuples.get(getattr(t, "id", None), [t]):
+            names.add(e.attr if isinstance(e, ast.Attribute) else getattr(e, "id", "?"))
+    return names
+
+
+def _uses_exception(handler: ast.ExceptHandler) -> bool:
+    """Whether the handler does anything with the exception beyond logging it
+    or chaining it (`raise ... from exc`)."""
+    allowed = set()
+    for node in ast.walk(handler):
+        if isinstance(node, ast.Call) and ast.unparse(node.func).startswith("log."):
+            allowed |= {id(n) for n in ast.walk(node)}
+        if isinstance(node, ast.Raise) and node.cause is not None:
+            allowed |= {id(n) for n in ast.walk(node.cause)}
+    return any(
+        isinstance(n, ast.Name) and n.id == handler.name and id(n) not in allowed
+        for stmt in handler.body
+        for n in ast.walk(stmt)
+    )
 
 
 def test_exception_text_reaches_the_api_only_from_our_own_errors():
@@ -262,24 +293,35 @@ def test_exception_text_reaches_the_api_only_from_our_own_errors():
         for handler in ast.walk(tree):
             if not (isinstance(handler, ast.ExceptHandler) and handler.name):
                 continue
-            logged = {
-                id(n)
-                for call in ast.walk(handler)
-                if isinstance(call, ast.Call) and ast.unparse(call.func).startswith("log.")
-                for n in ast.walk(call)
-            }
-            uses_text = any(
-                isinstance(n, ast.Name) and n.id == handler.name and id(n) not in logged
-                and isinstance(parent, (ast.Call, ast.FormattedValue))
-                and (not isinstance(parent, ast.Call) or ast.unparse(parent.func) == "str")
-                for parent in ast.walk(handler)
-                for n in ast.iter_child_nodes(parent)
-            )
-            if uses_text and not _caught_names(handler) <= _PRODUCER_MESSAGE_ERRORS:
-                hits.append(f"app/api/{path.name}:{handler.lineno}: except {ast.unparse(handler.type)}")
+            caught = _caught_names(handler, tree)
+            if _uses_exception(handler) and not caught <= _PRODUCER_MESSAGE_ERRORS:
+                hits.append(
+                    f"app/api/{path.name}:{handler.lineno}: except {sorted(caught)}"
+                )
     assert not hits, (
-        "Never send exception text to the client: log it (log.exception) and send a "
-        "message you wrote that says what to do. Only errors whose messages are all "
-        "written for the producer may pass through (_PRODUCER_MESSAGE_ERRORS):\n"
+        "Never send exception text to the client (#68, #96, BeatStars' wording on "
+        "connect): log it (log.exception) and send a message you wrote that says what "
+        "to do. Only errors whose messages are all written for the producer may pass "
+        "through (_PRODUCER_MESSAGE_ERRORS):\n" + "\n".join(hits)
+    )
+
+
+def test_youtube_temp_folder_cleanup_never_fails_an_upload():
+    """#58: Windows still held the new MP4 when the temp folder closed, so a
+    finished upload failed and Retry posted the video twice."""
+    hits = [
+        f"{name}:{node.lineno}"
+        for name, tree in _app_trees()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func).endswith("TemporaryDirectory")
+        and not any(
+            kw.arg == "ignore_cleanup_errors" and ast.unparse(kw.value) == "True"
+            for kw in node.keywords
+        )
+    ]
+    assert not hits, (
+        "Pass ignore_cleanup_errors=True to TemporaryDirectory: on Windows a file "
+        "still open (antivirus) makes cleanup raise, after the work succeeded:\n"
         + "\n".join(hits)
     )

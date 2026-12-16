@@ -484,13 +484,17 @@ class BeatStarsSessionExpired(BeatStarsApiError, PlatformSessionExpired):
 
 
 _SESSION_EXPIRED = "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
+# A refusal repeats on every retry until something changes, so it doesn't
+# promise that waiting helps; BeatStars' reason is in the log.
 _REFUSED = (
-    "BeatStars returned an error, so this step didn't go through. Try again in a "
-    "few minutes; if it keeps happening, check your BeatStars account. The details "
-    "are in Beatuploader's log."
+    "BeatStars refused the request, so this step didn't go through. Check the "
+    "beat's details and your BeatStars account; the reason BeatStars gave is in "
+    "Beatuploader's log."
 )
 _UNAVAILABLE = "BeatStars isn't responding properly right now. Try again in a few minutes."
-_UNREACHABLE = "Couldn't reach BeatStars. Check your internet connection, then try again."
+# Any httpx error, including a timeout after the request went out, so it
+# doesn't blame the producer's connection or claim nothing reached BeatStars.
+_UNREACHABLE = "Lost contact with BeatStars before it answered. Check your connection, then retry."
 _REFRESH_UNREACHABLE = (
     "Couldn't reach BeatStars to renew your sign-in. Check your connection, then retry."
 )
@@ -936,8 +940,9 @@ async def upload(
                     raise
                 except BeatStarsApiError as exc:
                     if meta.draft_id:
-                        # Add why the draft may be live already.
-                        raise BeatStarsApiError(f"{exc} {_DRAFT_HINT}") from exc
+                        # Retrying won't change a refused draft: say why it may
+                        # be live already, instead of the generic refusal.
+                        raise BeatStarsApiError(f"BeatStars refused this retry. {_DRAFT_HINT}") from exc
                     raise
 
             tagged = meta.tagged_path

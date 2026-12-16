@@ -9,6 +9,7 @@ The httpx AsyncClient uses ASGITransport so requests never hit the network.
 """
 from __future__ import annotations
 
+import asyncio
 import importlib
 import socket
 from collections.abc import AsyncGenerator
@@ -62,6 +63,21 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(socket.socket, "connect", connect)
+
+    # asyncio skips the lookup for an IP address, and the Windows (proactor)
+    # loop connects without socket.connect, so guard the loops' own connect.
+    for loop_class in (
+        asyncio.proactor_events.BaseProactorEventLoop,
+        asyncio.selector_events.BaseSelectorEventLoop,
+    ):
+        real_sock_connect = loop_class.sock_connect
+
+        async def sock_connect(self, sock, address, _real=real_sock_connect):
+            if isinstance(address, tuple) and not _loopback(address[0]):
+                refuse(address[0])
+            return await _real(self, sock, address)
+
+        monkeypatch.setattr(loop_class, "sock_connect", sock_connect)
 
 
 @pytest.fixture(autouse=True)

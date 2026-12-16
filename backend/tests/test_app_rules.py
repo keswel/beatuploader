@@ -119,9 +119,10 @@ def unbounded_request_strings(routes) -> list[str]:
 
 
 def undeclared_returns(routes) -> list[str]:
-    """Routes that could send whatever they return. FastAPI refuses an ORM
-    class as a response model, so a declared model is a Pydantic schema; an
-    undeclared route's ORM object would be serialized column by column."""
+    """Routes that declare nothing about what they send: no response model (or
+    return annotation), not a 204, not a Response. FastAPI refuses an ORM class
+    as a response model; an undeclared route's ORM object would be serialized
+    column by column. A loose declaration (`-> dict`) still passes."""
     undeclared = []
     for r in routes:
         hint = typing.get_type_hints(r.endpoint).get("return")
@@ -132,15 +133,25 @@ def undeclared_returns(routes) -> list[str]:
 
 
 _LOCAL_REPORT = r"""
-import json
-from fastapi.testclient import TestClient
+import asyncio, json
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 from app.main import LocalSessionMiddleware, app, settings
 from tests.test_app_rules import flat_routes, undeclared_returns, unbounded_request_strings
 
+# The session check runs on its own, in front of a stand-in for the app, so no
+# route handler ever runs here (some open a browser or call the hosted site).
+gate = LocalSessionMiddleware(app)
+
+async def reached(request):
+    return PlainTextResponse("reached the app")
+
+async def status_without_session(method, path):
+    scope = {"type": "http", "method": method, "path": path, "query_string": b"",
+             "headers": [(b"host", f"127.0.0.1:{settings.local_port}".encode())]}
+    return (await gate.dispatch(Request(scope), reached)).status_code
+
 routes = list(flat_routes(app.routes))
-client = TestClient(
-    app, headers={"host": f"127.0.0.1:{settings.local_port}"}, raise_server_exceptions=False
-)
 report = []
 for r in routes:
     path = r.path
@@ -148,11 +159,12 @@ for r in routes:
         if part.startswith("{"):
             path = path.replace(part, "youtube" if part == "{provider}" else "1")
     for method in sorted(r.methods):
-        status = client.request(method, path).status_code if path.startswith("/api/") else None
+        status = asyncio.run(status_without_session(method, path)) if path.startswith("/api/") else None
         report.append({"path": r.path, "method": method, "no_session_status": status,
                        "endpoint": f"{r.endpoint.__module__}.{r.endpoint.__qualname__}"})
 print(json.dumps({
     "routes": report,
+    "session_gate_installed": any(m.cls is LocalSessionMiddleware for m in app.user_middleware),
     "callbacks": sorted(LocalSessionMiddleware._CALLBACKS),
     "unbounded_strings": unbounded_request_strings(routes),
     "undeclared_returns": undeclared_returns(routes),
@@ -178,11 +190,17 @@ def local_app(tmp_path_factory):
         cwd=BACKEND, env=env, capture_output=True, text=True, timeout=120,
     )
     assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout.strip().splitlines()[-1])
+    report = json.loads(out.stdout.strip().splitlines()[-1])
+    # If a FastAPI upgrade changes how routes are stored, fail here rather than
+    # let every check below pass over an empty list.
+    assert len(report["routes"]) > 30, f"found only {len(report['routes'])} desktop routes"
+    return report
 
 
 def _hosted_routes():
-    return list(flat_routes(app.routes))
+    routes = list(flat_routes(app.routes))
+    assert len(routes) > 30, f"found only {len(routes)} hosted routes: has FastAPI changed?"
+    return routes
 
 
 def _calls(route):
@@ -221,6 +239,10 @@ def test_desktop_mounts_only_the_profile_part_of_the_account_api(local_app):
 
 
 def test_desktop_api_refuses_requests_without_the_session_secret(local_app):
+    assert local_app["session_gate_installed"], (
+        "LocalSessionMiddleware must wrap the desktop app (app/main.py), or any "
+        "website in the producer's browser could call its API."
+    )
     for cb in local_app["callbacks"]:
         assert cb.startswith("/api/platforms/") and cb.endswith("/callback"), (
             f"{cb} skips the session check. Only OAuth callbacks may: their signed "
