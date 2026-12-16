@@ -1,9 +1,15 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+if TYPE_CHECKING:
+    from app.models.beat import Beat
+    from app.models.platform import PlatformConnection
+    from app.models.upload import UploadJob
 
 
 class User(Base):
@@ -34,12 +40,12 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    platforms: Mapped[list["PlatformConnection"]] = relationship(  # noqa: F821
+    platforms: Mapped[list["PlatformConnection"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
-    uploads: Mapped[list["UploadJob"]] = relationship(  # noqa: F821
+    uploads: Mapped[list["UploadJob"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
-    beats: Mapped[list["Beat"]] = relationship(  # noqa: F821
+    beats: Mapped[list["Beat"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )

@@ -15,8 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api import companion
-from app.api import fl_studio as fl_studio_api
+from app.api import companion, fl_studio as fl_studio_api
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_local_user

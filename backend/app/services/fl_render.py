@@ -111,8 +111,10 @@ def find_install(program_files: Path | None = None) -> FlInstall | None:
         folder = _uninstaller_folder(command)
         if folder is not None:
             candidates.append((name, folder))
-    root = (program_files or Path(os.environ.get("ProgramFiles", r"C:\Program Files"))) / "Image-Line"
-    if root.is_dir():
+    if program_files is None and os.environ.get("ProgramFiles"):
+        program_files = Path(os.environ["ProgramFiles"])
+    root = program_files / "Image-Line" if program_files else None
+    if root is not None and root.is_dir():
         candidates.extend((folder.name, folder) for folder in root.iterdir())
 
     best: tuple[int, FlInstall] | None = None
@@ -559,7 +561,7 @@ _CHANGE_THRESHOLD = 24
 
 
 def _changed(a: Patch, b: Patch) -> bool:
-    diff = sum(abs(p - q) for pa, pb in zip(a, b) for p, q in zip(pa, pb))
+    diff = sum(abs(p - q) for pa, pb in zip(a, b, strict=False) for p, q in zip(pa, pb, strict=False))
     return diff / len(a) > _CHANGE_THRESHOLD
 
 
@@ -576,7 +578,7 @@ def _colour(patch: Patch) -> tuple[int, int, int]:
 
 
 def _near(a, b) -> bool:
-    return max(abs(p - q) for p, q in zip(a, b)) <= _COLOUR_MATCH
+    return max(abs(p - q) for p, q in zip(a, b, strict=False)) <= _COLOUR_MATCH
 
 
 def _remembered() -> list[dict]:
