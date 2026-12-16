@@ -6,7 +6,9 @@ This runs on a file database, where a second connection really can hold the
 lock; the shared in-memory test DB can't."""
 
 import asyncio
+import logging
 import sqlite3
+import time
 
 import pytest
 import pytest_asyncio
@@ -45,21 +47,32 @@ async def file_db(tmp_path, monkeypatch):
         await engine.dispose()
 
 
+def _progress_write_failed(caplog) -> bool:
+    return any(
+        r.name == "app.services.jobs"
+        and r.levelno >= logging.ERROR
+        and "progress" in r.getMessage()
+        for r in caplog.records
+    )
+
+
 async def test_a_locked_database_during_progress_doesnt_fail_a_published_upload(
-    file_db, connectors, tmp_path
+    file_db, connectors, tmp_path, caplog
 ) -> None:
     path, sm = file_db
-    locks_held = []
 
     async def upload(connection, *, file_path, meta, progress_cb=None, session_cb=None):
-        # Another writer holds the database while the upload reports progress.
+        # Another writer holds the database until a progress write has hit the
+        # lock and given up; a guessed wait could end before any write tried.
         other = sqlite3.connect(path, timeout=5)
         other.execute("BEGIN EXCLUSIVE")
-        locks_held.append(True)
         try:
-            for pct in (10, 50, 90):
-                progress_cb(pct, f"step {pct}")
-                await asyncio.sleep(0.3)  # long enough for each write to give up
+            progress_cb(10, "step 10")
+            deadline = time.monotonic() + 10
+            while not _progress_write_failed(caplog):
+                assert time.monotonic() < deadline, "no progress write hit the lock"
+                await asyncio.sleep(0.05)
+            progress_cb(90, "step 90")
         finally:
             other.rollback()
             other.close()
@@ -70,7 +83,7 @@ async def test_a_locked_database_during_progress_doesnt_fail_a_published_upload(
 
     await jobs._run_job(job_id, user_id, _payload())
 
-    assert locks_held, "the connector never ran"
+    assert _progress_write_failed(caplog), "the lock was never exercised"
     async with sm() as db:
         job = await db.get(UploadJob, job_id)
         assert job.targets["youtube"]["status"] == "done"
