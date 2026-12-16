@@ -42,6 +42,11 @@ and "FL Studio". Connector rules: `platforms/CLAUDE.md`.
   `keep_draft` (`recover_interrupted_jobs` too), so a retry gets
   `meta.draft_id` back. `uploads._serialize` strips `draft_id`: YouTube's is
   an encrypted upload-session link, a credential.
+- **A beat is published exactly once, whatever breaks.**
+  `tests/test_publish_exactly_once.py` fails or quits an upload at every
+  step, recovers and retries, and asserts one publish per platform and no
+  remade draft. A new step where a platform does something (creates,
+  uploads, publishes) gets a step there.
 - **A running job can't be removed** (409): its platforms may still publish.
   Removing a finished one skips files Windows won't delete.
 - JSON columns: reassign (`job.targets = dict(targets)`), never mutate in
