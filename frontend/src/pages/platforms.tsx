@@ -9,7 +9,7 @@ import {
   Settings2,
   Loader2,
 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import type { PlatformOut, PlatformProvider } from "@/lib/types";
 import { platformErrorText, useConnectPlatform } from "@/components/connect-platform";
-import { visiblePlatforms } from "@/lib/platforms";
+import { usePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 interface PresentationMeta {
@@ -94,10 +94,7 @@ const statusMap = {
 export function PlatformsPage() {
   const qc = useQueryClient();
 
-  const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: ["platforms"],
-    queryFn: api.platforms.list,
-  });
+  const { data, isLoading, error, isFetching, refetch } = usePlatforms();
 
   const disconnect = useMutation({
     mutationFn: (provider: PlatformProvider) => api.platforms.disconnect(provider),
@@ -135,7 +132,7 @@ export function PlatformsPage() {
           stagger={0.05}
           className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
         >
-          {visiblePlatforms(data).map((p) => (
+          {data.map((p) => (
             <StaggerItem key={p.provider}>
               <PlatformCard
                 platform={p}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { API_BASE, authHeaders } from "@/lib/api";
+import { api } from "@/lib/api";
 
 // Cache blob URLs per source path so we don't re-fetch the same image when a row
 // re-renders or when multiple rows reference the same artwork.
@@ -8,13 +8,7 @@ const cache = new Map<string, Promise<string>>();
 function fetchBlobUrl(path: string): Promise<string> {
   const existing = cache.get(path);
   if (existing) return existing;
-  const url = `${API_BASE}${path}`;
-  const p = fetch(url, { headers: authHeaders() })
-    .then((r) => {
-      if (!r.ok) throw new Error(`fetch ${path}: ${r.status}`);
-      return r.blob();
-    })
-    .then((b) => URL.createObjectURL(b));
+  const p = api.image(path).then((b) => URL.createObjectURL(b));
   cache.set(path, p);
   // If the fetch fails, drop the cached promise so we'll retry next time
   p.catch(() => cache.delete(path));

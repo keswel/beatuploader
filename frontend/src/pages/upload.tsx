@@ -46,7 +46,7 @@ import {
   tagNote,
   youtubeTagsLength,
 } from "@/lib/limits";
-import { visiblePlatforms } from "@/lib/platforms";
+import { usePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 import {
   type DraftFile,
@@ -192,11 +192,8 @@ export function UploadPage() {
     isError: platformsFailed,
     isFetching: platformsFetching,
     refetch: refetchPlatforms,
-  } = useQuery({
-    queryKey: ["platforms"],
-    queryFn: api.platforms.list,
-  });
-  const platforms = visiblePlatforms(allPlatforms ?? []);
+  } = usePlatforms();
+  const platforms = allPlatforms ?? [];
 
   const connectedIds = platforms
     .filter((p) => p.status === "connected")

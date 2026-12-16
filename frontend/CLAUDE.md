@@ -2,9 +2,16 @@
 
 React 19 + Vite + Tailwind v4, two builds from one tree: the website
 (`npm run build` → `dist/`) and the desktop app UI (`npm run build:desktop` →
-`dist-desktop/`). **Both type-check; run both**, and `npm test`, after any
-change. How the pages work, for people: `ARCHITECTURE.md`, "The app" and "The
-website".
+`dist-desktop/`). **Both type-check; run both**, and `npx eslint .` and
+`npm test`, after any change. How the pages work, for people:
+`ARCHITECTURE.md`, "The app" and "The website".
+
+The rules a program can check are enforced, not just written here:
+`eslint.config.js` (imports, `fetch`, native dialogs, storage, the platforms
+list, links to `/`, theme colours), `src/repo-rules.test.ts` (feature flags,
+nav entries, sitemap, devlog), and `backend/tests/test_codebase_rules.py`
+(limits mirrored, the draft never stricter than the form). Their failures say
+what to do.
 
 ## Code
 
@@ -53,7 +60,8 @@ website".
   (`lib/target.ts`, `false` during the beta). When a feature works, delete its
   gate.
 - Anything that lists, counts or offers platforms goes through
-  `visiblePlatforms()` (`lib/platforms.ts`), never the raw `/platforms` list.
+  `usePlatforms()` (`lib/platforms.ts`), which returns only the platforms this
+  build can connect; it's the only way to the list.
 - A feature a build may or may not have (e.g. for supporters) is a flag in
   `desktop/features.json`, read with `useFeature(name)` (`lib/features.ts`),
   off until loaded; e.g. Settings hides the companion's switches behind

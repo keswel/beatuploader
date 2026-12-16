@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   YouTubeAccessForm,
 } from "@/components/youtube-access";
 import { api } from "@/lib/api";
+import { usePlatforms } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,10 +27,7 @@ import { cn } from "@/lib/utils";
 export function WelcomeDialog() {
   const qc = useQueryClient();
   const access = useYouTubeAccess();
-  const { data: platforms } = useQuery({
-    queryKey: ["platforms"],
-    queryFn: api.platforms.list,
-  });
+  const { data: platforms } = usePlatforms();
   const [closed, setClosed] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 

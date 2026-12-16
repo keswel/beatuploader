@@ -19,7 +19,7 @@ import { Stagger, StaggerItem, FadeUp } from "@/components/motion";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { UploadOut } from "@/lib/types";
-import { visiblePlatforms } from "@/lib/platforms";
+import { usePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
 export function OverviewPage() {
@@ -59,10 +59,7 @@ export function OverviewPage() {
     data: platformsData,
     isLoading: platformsLoading,
     isError: platformsError,
-  } = useQuery({
-    queryKey: ["platforms"],
-    queryFn: api.platforms.list,
-  });
+  } = usePlatforms();
 
   const deleteUpload = useMutation({
     mutationFn: api.uploads.delete,
@@ -84,7 +81,7 @@ export function OverviewPage() {
   const uploads = uploadsData ?? [];
 
   const isLoading = uploadsLoading || countsLoading || platformsLoading;
-  const platforms = visiblePlatforms(platformsData ?? []);
+  const platforms = platformsData ?? [];
 
   const connectedCount = platforms.filter((p) => p.status === "connected").length;
   const pendingPlatforms = platforms.filter((p) => p.status !== "connected").length;

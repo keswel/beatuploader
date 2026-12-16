@@ -488,7 +488,7 @@ _FROZEN_SILENCERS = {
         "fix the type error",
     ),
     "`eslint-disable`": (
-        r"eslint-disable", ("frontend/src",), (".ts", ".tsx"), 2,
+        r"eslint-disable", ("frontend/src",), (".ts", ".tsx"), 0,
         "fix what the rule reports",
     ),
 }
@@ -521,4 +521,59 @@ def test_silencers_dont_grow(name):
     assert len(hits) == frozen, (
         f"{len(hits)} uses of {name}, fewer than {frozen}: lower its count in "
         "_FROZEN_SILENCERS so it can't come back."
+    )
+
+
+# --- limits: frontend and backend agree (#62) -----------------------------------------
+
+
+def _frontend_limits() -> dict[str, int]:
+    text = (REPO / "frontend" / "src" / "lib" / "limits.ts").read_text(encoding="utf-8")
+    return {m[1]: int(m[2]) for m in re.finditer(r"^export const ([A-Z_]+) = (\d+);", text, re.M)}
+
+
+def _max_length(model, field: str) -> int:
+    return next(m.max_length for m in model.model_fields[field].metadata if hasattr(m, "max_length"))
+
+
+def test_frontend_limits_mirror_the_backend():
+    from app.schemas import limits
+    from app.schemas.upload import UploadCreate
+
+    frontend = _frontend_limits()
+    backend = {name: getattr(limits, name) for name in frontend if hasattr(limits, name)}
+    backend["KEY_MAX_CHARS"] = _max_length(UploadCreate, "music_key")
+    backend["GENRE_MAX_CHARS"] = _max_length(UploadCreate, "genre")
+    assert len(frontend) >= 5 and set(frontend) == set(backend), (
+        "Every limit in frontend/src/lib/limits.ts mirrors one in app/schemas/limits.py "
+        f"(or an UploadCreate field). Unmatched: {sorted(set(frontend) - set(backend))}"
+    )
+    differ = {n: (frontend[n], backend[n]) for n in frontend if frontend[n] != backend[n]}
+    assert not differ, (
+        f"lib/limits.ts and the backend disagree (frontend, backend): {differ}. "
+        "Change both together, or the form accepts what the backend refuses."
+    )
+
+
+def test_the_draft_is_never_stricter_than_the_form():
+    """#62: the draft's limits were tighter than the form's, so saving it
+    failed silently and closing the app lost the edits."""
+    from app.schemas.local_state import DraftMeta
+
+    form = _frontend_limits()
+    fields = {
+        "title": "TITLE_MAX_CHARS",
+        "music_key": "KEY_MAX_CHARS",
+        "genre": "GENRE_MAX_CHARS",
+        "tags": "YOUTUBE_TAGS_MAX_CHARS",
+        "description": "YOUTUBE_DESCRIPTION_MAX_BYTES",
+    }
+    stricter = {
+        field: (_max_length(DraftMeta, field), form[limit])
+        for field, limit in fields.items()
+        if _max_length(DraftMeta, field) < form[limit]
+    }
+    assert not stricter, (
+        f"DraftMeta (schemas/local_state.py) is stricter than the form (draft, form): {stricter}. "
+        "Raise the draft's max_length: a draft that can't be saved loses the producer's edits."
     )

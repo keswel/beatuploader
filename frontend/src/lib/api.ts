@@ -130,6 +130,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  /** An image behind the session header (cover art), for <AuthedImage>. */
+  image: (path: string) => fetchFile(path, "image", "Couldn't load the image"),
   /** Landing-page early-release signup (hosted backend only). */
   waitlist: {
     count: () => request<{ count: number }>("/waitlist/count"),

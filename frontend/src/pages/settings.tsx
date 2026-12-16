@@ -9,18 +9,15 @@ import { PageHeader } from "@/components/page-header";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useFeature } from "@/lib/features";
-import { visiblePlatforms } from "@/lib/platforms";
+import { usePlatforms } from "@/lib/platforms";
 import type { Prefs } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function SettingsPage() {
   const { user, refresh } = useAuth();
-  const { data } = useQuery({
-    queryKey: ["platforms"],
-    queryFn: api.platforms.list,
-  });
+  const { data } = usePlatforms();
   // Not counted until loaded: "0 of 0 active" while loading would be a lie.
-  const platforms = data && visiblePlatforms(data);
+  const platforms = data;
   // The FL companion's switches, only in builds that have it.
   const companion = useFeature("companion");
 
