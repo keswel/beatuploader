@@ -75,12 +75,12 @@ _URL_LOGGERS = ("httpx", "httpcore", "googleapiclient", "google_auth_httplib2")
 
 def _exit_when_parent_dies() -> None:
     def watch() -> None:
+        # However the read ends (EOF, a closed or broken pipe), end the process.
         try:
             while sys.stdin.read(1024):
                 pass
-        except Exception:
-            pass
-        os._exit(0)
+        finally:
+            os._exit(0)
 
     if sys.stdin is not None:
         threading.Thread(target=watch, name="parent-watchdog", daemon=True).start()

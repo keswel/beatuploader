@@ -391,7 +391,7 @@ def test_the_description_is_checked_with_its_placeholders_filled() -> None:
 def test_room_is_kept_for_the_beatstars_link() -> None:
     text = "x" * (5000 - 128) + "{beatstars_link}"
     _with_description(text)  # the 128 kept for the link fits exactly
-    with pytest.raises(ValueError, match="by about 1 character\."):
+    with pytest.raises(ValueError, match=r"by about 1 character\."):
         _with_description("x" + text)
     # Without BeatStars the link fills with nothing, so there's no need for room.
     _with_description("x" * 4984 + "{beatstars_link}", targets=[PlatformProvider.youtube])
@@ -447,9 +447,9 @@ async def test_a_failed_progress_write_doesnt_fail_a_published_upload(
         return UploadHandle(external_id="yt-1", public_url="https://youtu.be/1")
 
     connectors[PlatformProvider.youtube].upload = upload
-    # A progress write failing outright. (The original bug, a SQLite lock that
-    # left the job's own session needing a rollback, can't be reproduced on the
-    # in-memory test DB; progress no longer uses that session at all.)
+    # A progress write failing outright. The original bug, a SQLite lock that
+    # left the job's own session needing a rollback, needs a file DB:
+    # test_progress_write_lock.py.
     _failing_update_for(UploadJob, monkeypatch)
     job_id, user_id = await _job(sm, tmp_path)
 

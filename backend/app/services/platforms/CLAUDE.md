@@ -91,6 +91,10 @@ The HTTP connector is the default and the only one in the desktop build
 - A 400/401 from the token endpoint raises `BeatStarsSessionExpired`; a
   network error, 429 or 5xx raises `BeatStarsUnreachable` (fails the target,
   keeps the connection).
+- **BeatStars' own error text goes to the log, never to the producer.** Raise
+  `BeatStarsApiError` only with a message we wrote that says what to do
+  (`_REFUSED`, `_UNAVAILABLE`, ...): the API and the upload list show it as
+  is. Its wording is BeatStars' and can change or leak internals.
 - **Renew the token before each phase** (`_fresh_token`): before each file,
   before attaching, before saving. Before the processing wait it must stay
   valid for the whole wait.

@@ -111,10 +111,18 @@ google_start_limiter = RateLimiter(
 email_verify_resend_limiter = RateLimiter(
     max_requests=3, window_seconds=300, name="email_verify_resend"
 )
+# The signed token is the credential, so guessing is hopeless; this just stops
+# a script from making us check tokens all day.
+email_verify_limiter = RateLimiter(max_requests=10, window_seconds=300, name="email_verify")
+# OAuth consent screens send the browser back once per connect or sign-in;
+# a few retries fit, a script replaying callbacks doesn't.
+oauth_callback_limiter = RateLimiter(max_requests=20, window_seconds=60, name="oauth_callback")
 
 # Early-release signup on the public landing page. Unauthenticated, but it
 # only writes one row per address, so this just blunts scripted spam.
 waitlist_limiter = RateLimiter(max_requests=5, window_seconds=300, name="waitlist")
+# The landing page's signup count: one read per page view.
+waitlist_count_limiter = RateLimiter(max_requests=60, window_seconds=60, name="waitlist_count")
 
 # Desktop: the YouTube tester request is forwarded to the hosted waitlist, so
 # a stuck button or a script on the machine can't hammer it.

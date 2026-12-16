@@ -6,7 +6,6 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 DEV_JWT_SECRET = "dev-only-change-me"
 # A valid Fernet key (base64 of "dev-only-change-me-32-bytes-base"). It equals
 # the key older code derived from the previous dev default, so dev tokens
@@ -179,7 +178,7 @@ def _validate_secrets(s: Settings) -> None:
 
         try:
             Fernet(s.token_encryption_key.encode())
-        except Exception:
+        except ValueError:
             problems.append(
                 "TOKEN_ENCRYPTION_KEY isn't a valid Fernet key. Generate: "
                 "python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""

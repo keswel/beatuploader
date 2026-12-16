@@ -21,7 +21,6 @@ from googleapiclient.http import MediaFileUpload
 
 from app.config import get_settings
 from app.models.platform import PlatformConnection, PlatformProvider
-from app.security import decrypt_token, encrypt_token
 from app.schemas.limits import (
     YOUTUBE_DESCRIPTION_MAX_BYTES,
     YOUTUBE_TAGS_MAX_CHARS,
@@ -29,6 +28,7 @@ from app.schemas.limits import (
     youtube_safe,
     youtube_tag_cost,
 )
+from app.security import decrypt_token, encrypt_token
 from app.services.platforms import _oauth_state
 from app.services.platforms.base import (
     AuthMethod,
@@ -402,11 +402,7 @@ class YouTubeConnector(PlatformConnector):
                         continue
                     drops = 0
                     if progress_cb is not None and status is not None:
-                        try:
-                            pct = int(status.progress() * 100)
-                        except Exception:
-                            pct = 0
-                        progress_cb(min(pct, 99))
+                        progress_cb(min(int(status.progress() * 100), 99))
             finally:
                 # MediaFileUpload keeps the file open until it's garbage
                 # collected, and a failed upload's traceback keeps it alive.

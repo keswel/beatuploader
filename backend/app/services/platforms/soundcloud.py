@@ -152,7 +152,7 @@ class SoundCloudConnector(PlatformConnector):
                 if me.is_success:
                     body = me.json()
                     label = body.get("username") or body.get("permalink")
-            except Exception:  # noqa: BLE001 — label is best-effort
+            except Exception:  # label is best-effort
                 pass
 
         expires_at = datetime.now(UTC) + timedelta(

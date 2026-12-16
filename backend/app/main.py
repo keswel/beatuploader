@@ -217,7 +217,7 @@ async def health_ready() -> dict:
     except Exception as exc:
         log.warning("readiness probe failed: %s", exc)
         from fastapi import HTTPException
-        raise HTTPException(status_code=503, detail="database unreachable")
+        raise HTTPException(status_code=503, detail="database unreachable") from None
     return {"status": "ok"}
 
 

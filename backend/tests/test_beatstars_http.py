@@ -11,14 +11,13 @@ from __future__ import annotations
 import base64
 import json
 import time
+from email.utils import format_datetime
 from pathlib import Path
 
 import httpx
-from app.security import decrypt_token
-from email.utils import format_datetime
 import pytest
 
-from app.security import encrypt_token
+from app.security import decrypt_token, encrypt_token
 from app.services.platforms import _beatstars_http as bh
 from app.services.platforms.base import BeatMetadata
 
@@ -641,7 +640,7 @@ async def test_a_retry_reuses_the_draft_instead_of_adding_a_track(tmp_path, mock
     assert mock_client.captured["PublishTrackForm"]["id"] == "TK7"
 
 
-async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch):
+async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch, caplog):
     inner = _make_handler([], {})
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -653,8 +652,27 @@ async def test_a_refused_draft_says_to_check_beatstars(tmp_path, monkeypatch):
     _client_with(monkeypatch, handler)
     conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
     meta.draft_id = "TK7"
-    with pytest.raises(bh.BeatStarsApiError, match="Track not editable.*may already be published"):
+    with pytest.raises(bh.BeatStarsApiError, match="^BeatStars refused this retry.*may already be published") as err:
         await bh.upload(conn, file_path=tagged, meta=meta)
+    assert "Track not editable" not in str(err.value)
+    assert "didn't go through" not in str(err.value)
+    assert "Track not editable" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, json={"errors": [{"message": "CANARY-beatstars-said-this"}]}),
+        httpx.Response(418, text="CANARY-beatstars-said-this"),
+    ],
+)
+async def test_beatstars_own_error_text_goes_to_the_log_not_the_producer(response, caplog):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: response))
+    with pytest.raises(bh.BeatStarsApiError) as err:
+        await bh._graphql(client, "tok", bh.STUDIO_GRAPHQL, "SomeOp", "query", {})
+    assert "CANARY" not in str(err.value) and "SomeOp" not in str(err.value)
+    assert str(err.value) == bh._REFUSED
+    assert "CANARY-beatstars-said-this" in caplog.text
 
 
 async def test_an_unreachable_beatstars_isnt_blamed_on_the_draft(tmp_path, monkeypatch):
@@ -669,7 +687,7 @@ async def test_an_unreachable_beatstars_isnt_blamed_on_the_draft(tmp_path, monke
     _client_with(monkeypatch, handler)
     conn, tagged, meta = _mp3_only(tmp_path, genre="Trap")
     meta.draft_id = "TK7"
-    with pytest.raises(bh.BeatStarsUnreachable, match="Couldn't reach BeatStars"):
+    with pytest.raises(bh.BeatStarsUnreachable, match="Lost contact with BeatStars"):
         await bh.upload(conn, file_path=tagged, meta=meta)
 
 
@@ -797,3 +815,11 @@ async def test_sms_tries_run_out(monkeypatch):
     with pytest.raises(bh.BeatStarsApiError, match="didn't accept that code"):
         await bh.login("real@example.com", "pw", sms_handler=sms)
     assert rejected == [2, 1]
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+async def test_a_server_error_or_rate_limit_says_try_again_not_refused(status):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(status)))
+    with pytest.raises(bh.BeatStarsUnreachable) as err:
+        await bh._graphql(client, "tok", bh.STUDIO_GRAPHQL, "SomeOp", "mutation", {})
+    assert str(err.value) == bh._UNAVAILABLE
