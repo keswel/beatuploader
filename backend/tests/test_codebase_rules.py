@@ -325,3 +325,52 @@ def test_youtube_temp_folder_cleanup_never_fails_an_upload():
         "still open (antivirus) makes cleanup raise, after the work succeeded:\n"
         + "\n".join(hits)
     )
+
+
+def _broad_handlers(folder: str) -> list[str]:
+    """`except Exception`, `except BaseException` and bare `except:`."""
+    hits = []
+    for path in sorted((BACKEND / folder).rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for h in ast.walk(tree):
+            if not isinstance(h, ast.ExceptHandler):
+                continue
+            types = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+            if h.type is None or any(
+                getattr(t, "id", None) in ("Exception", "BaseException") for t in types
+            ):
+                hits.append(f"{path.relative_to(BACKEND).as_posix()}:{h.lineno}")
+    return hits
+
+
+def test_tests_catch_only_the_exception_they_expect():
+    """A catch-all in a test counts any failure (a crash, a bug) as the one
+    expected, so the test passes for the wrong reason (caught in review on
+    the exactly-once test)."""
+    hits = _broad_handlers("tests")
+    hits += list(_lines_matching(re.compile(r"pytest\.raises\(\s*(Base)?Exception\b")))
+    assert not hits, (
+        "Catch the precise exception a test expects (HTTPException and its "
+        "status, pytest.raises(ValueError, match=...)), never Exception, "
+        "BaseException or a bare except:\n" + "\n".join(hits)
+    )
+
+
+# Catch-alls in app/ today. Many are deliberate (a best-effort step that must
+# never fail an upload), so they're frozen rather than banned: this number may
+# only go down. Lower it when you narrow one.
+_APP_BROAD_HANDLERS = 67
+
+
+def test_app_catch_alls_dont_grow():
+    hits = _broad_handlers("app")
+    assert len(hits) <= _APP_BROAD_HANDLERS, (
+        f"app/ has {len(hits)} catch-all excepts, more than the {_APP_BROAD_HANDLERS} "
+        "it had. Catch the precise exception (InvalidToken, ValueError, "
+        "httpx.HTTPError, ...). A catch-all hides bugs as failures the producer "
+        "can't act on."
+    )
+    assert len(hits) == _APP_BROAD_HANDLERS, (
+        f"app/ has {len(hits)} catch-all excepts, fewer than {_APP_BROAD_HANDLERS}: "
+        "lower _APP_BROAD_HANDLERS to match, so the next one can't come back."
+    )

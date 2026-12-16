@@ -39,6 +39,9 @@ exception list in those tests is the owner's call.
   `tests/test_codebase_rules.py`). A failed upload target shows a connector's
   `RuntimeError` message (`jobs._target_error`), so connectors raise those
   only with text we wrote.
+- **Catch the precise exception**, not `Exception` or a bare `except:`: a
+  catch-all hides bugs. Tests never use one (it can make a wrong test pass);
+  `app/`'s existing ones are frozen at a count that only goes down.
 - **Logs never hold credentials**: no sessions, tokens, passwords, env vars or
   request URLs (pre-signed upload links are credentials). `httpx`, `httpcore`
   and the Google client loggers stay at WARNING (`desktop._URL_LOGGERS`).
