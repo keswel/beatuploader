@@ -13,7 +13,8 @@ website".
   `lib/types.ts` in sync with the Pydantic schemas by hand.
 - Tests sit next to the code (`companion.desktop.test.tsx` runs with
   `IS_DESKTOP` true, `*.test.tsx` false) and mock `@/lib/api`, never the
-  network, so they never need a backend.
+  network, so they never need a backend (`lib/api.test.tsx`, which tests that
+  module, stubs `fetch`).
 - TanStack Query for server data; `qc.invalidateQueries(...)` after
   mutations. **Every data view needs loading, empty and error states.** Never
   show a failed load as empty data (no zeros, no "Fully connected"): show
