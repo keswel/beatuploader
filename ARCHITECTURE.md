@@ -500,6 +500,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   stubs `fetch`), never the network.
 - CI (`.github/workflows/ci.yml`) runs the backend, frontend and `cargo check`
   jobs on every PR; the `main` ruleset requires all three to pass.
+  `protected-paths.yml` labels a PR `touches-rules` when it changes a path in
+  `.github/protected-paths.txt`; the same list is an "ask" rule in the checked-in
+  `.claude/settings.json`, so agents stop for the owner before editing one.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug

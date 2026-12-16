@@ -11,9 +11,14 @@
 .DS_Store
 
 # Claude Code local state. Skills are shared procedures (AGENTS.md points to
-# them), so they're committed; settings and permissions stay local.
+# them), so they're committed, as are the project settings that make every
+# agent ask before touching the repo's rules. Personal permissions stay local.
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+
+# Python bytecode (the backend tests import .github/scripts too)
+__pycache__/
 
 # OS / shell crash dumps
 *.stackdump

@@ -1,0 +1,54 @@
+# Labels a PR `touches-rules` when it changes any path in
+# .github/protected-paths.txt, and drops the label when it no longer does.
+# Agents push as the owner, so GitHub can't require the owner's review; the
+# label is what keeps such a PR out of automatic merging. Not a required
+# check: it never fails a PR, it only flags it.
+name: Protected paths
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find protected changes
+        id: find
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "$BASE...$HEAD" > changed.txt
+          python3 .github/scripts/protected_paths.py changed.txt > hits.txt
+          {
+            echo "### Protected paths"
+            if [ -s hits.txt ]; then
+              echo "This PR changes the repo's rules; the owner reviews it."
+              sed 's/^/- `/; s/$/`/' hits.txt
+            else
+              echo "None changed."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s hits.txt ]; then echo "hit=true" >> "$GITHUB_OUTPUT"; else echo "hit=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create touches-rules --color B60205 \
+            --description "Changes CI, test config, rule checks, agent docs or privacy: owner reviews" 2>/dev/null || true
+          if [ "${{ steps.find.outputs.hit }}" = "true" ]; then
+            gh pr edit "$PR" --add-label touches-rules
+          else
+            gh pr edit "$PR" --remove-label touches-rules 2>/dev/null || true
+          fi

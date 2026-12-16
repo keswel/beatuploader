@@ -1,0 +1,24 @@
+{
+  "enabledPlugins": {
+    "frontend-design@anthropic-plugin-directory": true
+  },
+  "permissions": {
+    "ask": [
+      "Edit(/.github/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)",
+      "Edit(**/CLAUDE.md)",
+      "Edit(/backend/pyproject.toml)",
+      "Edit(/backend/tests/conftest.py)",
+      "Edit(/backend/tests/test_codebase_rules.py)",
+      "Edit(/backend/tests/test_app_rules.py)",
+      "Edit(/frontend/package.json)",
+      "Edit(/frontend/vitest.config.ts)",
+      "Edit(/frontend/tsconfig*.json)",
+      "Edit(/frontend/src/pages/legal/privacy.tsx)",
+      "Bash(gh pr merge *)",
+      "PowerShell(gh pr merge *)"
+    ]
+  }
+}

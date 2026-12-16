@@ -5,6 +5,7 @@ asking.
 """
 
 import ast
+import importlib.util
 import json
 import re
 import sys
@@ -374,3 +375,53 @@ def test_app_catch_alls_dont_grow():
         f"app/ has {len(hits)} catch-all excepts, fewer than {_APP_BROAD_HANDLERS}: "
         "lower _APP_BROAD_HANDLERS to match, so the next one can't come back."
     )
+
+
+# --- the repo's protected rules ---------------------------------------------------
+
+
+def _protected_paths_module():
+    spec = importlib.util.spec_from_file_location(
+        "protected_paths", REPO / ".github" / "scripts" / "protected_paths.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_claude_asks_before_editing_every_protected_path():
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    asked = {
+        rule[len("Edit("):-1].removeprefix("/")
+        for rule in settings["permissions"]["ask"]
+        if rule.startswith("Edit(")
+    }
+    listed = set(_protected_paths_module().patterns())
+    assert asked == listed, (
+        "Keep .github/protected-paths.txt (what CI labels touches-rules) and the "
+        "Edit ask rules in .claude/settings.json (what Claude asks about) the same. "
+        f"Only in settings: {sorted(asked - listed)}; only in the list: {sorted(listed - asked)}"
+    )
+
+
+def test_protected_paths_match_what_they_should():
+    protected = _protected_paths_module().protected
+    yes = [
+        ".github/workflows/ci.yml",
+        ".claude/settings.json",
+        "CLAUDE.md",
+        "backend/CLAUDE.md",
+        "backend/app/services/platforms/CLAUDE.md",
+        "frontend/tsconfig.app.json",
+        "backend/tests/test_app_rules.py",
+        "frontend/src/pages/legal/privacy.tsx",
+    ]
+    no = [
+        "backend/tests/test_retry.py",
+        "frontend/src/tsconfig.json",
+        "frontend/src/pages/upload.tsx",
+        "ARCHITECTURE.md",
+        "backend/app/main.py",
+    ]
+    assert protected(yes) == yes
+    assert protected(no) == []
