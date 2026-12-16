@@ -559,7 +559,7 @@ _CHANGE_THRESHOLD = 24
 
 
 def _changed(a: Patch, b: Patch) -> bool:
-    diff = sum(abs(p - q) for pa, pb in zip(a, b) for p, q in zip(pa, pb))
+    diff = sum(abs(p - q) for pa, pb in zip(a, b, strict=False) for p, q in zip(pa, pb, strict=False))
     return diff / len(a) > _CHANGE_THRESHOLD
 
 
@@ -576,7 +576,7 @@ def _colour(patch: Patch) -> tuple[int, int, int]:
 
 
 def _near(a, b) -> bool:
-    return max(abs(p - q) for p, q in zip(a, b)) <= _COLOUR_MATCH
+    return max(abs(p - q) for p, q in zip(a, b, strict=False)) <= _COLOUR_MATCH
 
 
 def _remembered() -> list[dict]:

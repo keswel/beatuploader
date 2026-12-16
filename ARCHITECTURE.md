@@ -488,11 +488,13 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
 - The backend dev port is **8001** (Windows leaves stale listeners on 8000):
   `BACKEND_BASE_URL=http://localhost:8001`, and in `frontend/.env.local`
   `VITE_API_BASE=http://127.0.0.1:8001/api`.
-- Backend tests: `cd backend && python -m pytest tests/`. They never call live
-  platform APIs.
+- Backend lint and tests: `cd backend && ruff check . && python -m pytest
+  tests/`. Tests never call live platform APIs.
 - Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
   jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
   as the website; both mock `lib/api.ts`, never the network.
+- CI (`.github/workflows/ci.yml`) runs the backend, frontend and `cargo check`
+  jobs on every PR; the `main` ruleset requires all three to pass.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug

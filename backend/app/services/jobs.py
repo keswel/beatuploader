@@ -331,7 +331,7 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                 write_lock = asyncio.Lock()
                 pending: list = []
 
-                async def _write_live() -> None:
+                async def _write_live(write_lock=write_lock) -> None:
                     # Mid-upload writes (progress, the draft id) use their own
                     # session and a targeted UPDATE: a failed write must never
                     # leave the job's session needing a rollback, or the final
@@ -349,7 +349,14 @@ async def _process(job_id: int, user_id: int, payload: UploadCreate) -> None:
                         except Exception:
                             log.exception("Couldn't save progress for job %s", job_id)
 
-                def _on_progress(pct: int, detail: str | None = None, p=provider_str) -> None:
+                def _on_progress(
+                    pct: int,
+                    detail: str | None = None,
+                    p=provider_str,
+                    last=last,
+                    pending=pending,
+                    loop=loop,
+                ) -> None:
                     # Connectors call this from a worker thread or the loop; only
                     # write when the bar moves a whole point or the line changes.
                     moved = pct > last["pct"]

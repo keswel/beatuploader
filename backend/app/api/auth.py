@@ -7,8 +7,6 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-log = logging.getLogger(__name__)
-
 from app.config import get_settings
 from app.deps import CurrentUser, DbSession
 from app.models.user import User
@@ -54,6 +52,8 @@ from app.services.rate_limit import (
     password_reset_request_limiter,
     register_limiter,
 )
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

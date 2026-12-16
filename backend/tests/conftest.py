@@ -41,13 +41,12 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 )
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.db import Base, get_db  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services import rate_limit  # noqa: E402
-
 # Importing the models package registers every table on Base.metadata. Without
 # this, create_all is a no-op on freshly-imported test runs.
 from app import models  # noqa: E402, F401
+from app.db import Base, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services import rate_limit  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
