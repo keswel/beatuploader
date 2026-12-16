@@ -10,43 +10,76 @@ The httpx AsyncClient uses ASGITransport so requests never hit the network.
 from __future__ import annotations
 
 import asyncio
-import os
-import sys
+import asyncio.proactor_events
+import asyncio.selector_events
+import importlib
+import socket
 from collections.abc import AsyncGenerator
 
-# Force a dev-safe config BEFORE app modules import. The tests share the
-# settings singleton with the running app and we don't want a developer's
-# real .env (with prod-shaped secrets, real DB URL, etc.) to leak into them.
-os.environ.setdefault("DEBUG", "true")
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
-os.environ.setdefault("JWT_SECRET", "test-jwt-secret-long-enough-to-pass-validation-32+chars")
-# Same valid dev Fernet key the app falls back to — silence the warning.
-os.environ.setdefault(
-    "TOKEN_ENCRYPTION_KEY", "ZGV2LW9ubHktY2hhbmdlLW1lLTMyLWJ5dGVzLWJhc2U="
-)
-os.environ.setdefault("SMTP_HOST", "")  # logs emails to stdout
-
-# On Windows, force the proactor loop policy at module import — uvicorn does
-# this in app.main but pytest invokes test code before main runs.
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-
-import pytest  # noqa: E402
-import pytest_asyncio  # noqa: E402
-from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy.ext.asyncio import (  # noqa: E402
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool  # noqa: E402
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.main import app
+from app.services import rate_limit
 
 # Importing the models package registers every table on Base.metadata. Without
 # this, create_all is a no-op on freshly-imported test runs.
-from app import models  # noqa: E402, F401
-from app.db import Base, get_db  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services import rate_limit  # noqa: E402
+importlib.import_module("app.models")
+
+
+def _loopback(host) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode()
+    return host in (None, "", "localhost", "::1") or str(host).startswith("127.")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Tests never reach a live platform (or anything else off this machine).
+    Name lookups and connects to anything but loopback fail loudly."""
+    real_getaddrinfo, real_connect = socket.getaddrinfo, socket.socket.connect
+
+    def refuse(host):
+        raise RuntimeError(
+            f"A test tried to reach {host!r}. Tests never touch the network: mock it "
+            "with httpx.MockTransport (see tests/test_beatstars_http.py)."
+        )
+
+    def getaddrinfo(host, *args, **kwargs):
+        if not _loopback(host):
+            refuse(host)
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    def connect(self, address):
+        if isinstance(address, tuple) and not _loopback(address[0]):
+            refuse(address[0])
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+    # asyncio skips the lookup for an IP address, and the Windows (proactor)
+    # loop connects without socket.connect, so guard the loops' own connect.
+    for loop_class in (
+        asyncio.proactor_events.BaseProactorEventLoop,
+        asyncio.selector_events.BaseSelectorEventLoop,
+    ):
+        real_sock_connect = loop_class.sock_connect
+
+        async def sock_connect(self, sock, address, _real=real_sock_connect):
+            if isinstance(address, tuple) and not _loopback(address[0]):
+                refuse(address[0])
+            return await _real(self, sock, address)
+
+        monkeypatch.setattr(loop_class, "sock_connect", sock_connect)
 
 
 @pytest.fixture(autouse=True)

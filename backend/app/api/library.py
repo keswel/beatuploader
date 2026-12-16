@@ -1,14 +1,19 @@
 import json
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import String, cast, desc, func, or_, select
 
 from app.deps import CurrentUser, DbSession
 from app.models.beat import Beat
 from app.models.upload import UploadJob
+from app.schemas import limits
 from app.schemas.beat import BeatCount, BeatOut
 
 router = APIRouter(prefix="/library", tags=["library"])
+
+# The longest text a search can match: one tag (a title is shorter).
+_SEARCH_MAX = limits.YOUTUBE_TAGS_MAX_CHARS
 
 
 def _matching(user_id: int, q: str | None) -> list:
@@ -34,7 +39,7 @@ def _matching(user_id: int, q: str | None) -> list:
 async def list_beats(
     user: CurrentUser,
     db: DbSession,
-    q: str | None = None,
+    q: Annotated[str | None, Query(max_length=_SEARCH_MAX)] = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[BeatOut]:
@@ -67,7 +72,11 @@ async def list_beats(
 
 
 @router.get("/count", response_model=BeatCount)
-async def count_beats(user: CurrentUser, db: DbSession, q: str | None = None) -> BeatCount:
+async def count_beats(
+    user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=_SEARCH_MAX)] = None,
+) -> BeatCount:
     """What the list above would return without a limit, so the Library can
     show the real total and offer "Load more" only when there is more."""
     stmt = select(func.count(Beat.id)).where(*_matching(user.id, q))

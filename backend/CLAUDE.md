@@ -7,7 +7,11 @@ More specific rules: `app/services/CLAUDE.md` (upload pipeline, FL Studio) and
 `ARCHITECTURE.md`.
 
 Lint and tests: `ruff check .` (`--fix` sorts imports) and `python -m pytest
-tests/` (venv: `.venv\Scripts`).
+tests/` (venv: `.venv\Scripts`). Rules a program can check are enforced, not
+just written here: banned APIs in `pyproject.toml` (ruff), source rules in
+`tests/test_codebase_rules.py` (`# noqa` is banned), API rules in
+`tests/test_app_rules.py`. Their failures say what to do. A reviewed
+exception list in those tests is the owner's call.
 
 ## Code
 
@@ -30,7 +34,14 @@ tests/` (venv: `.venv\Scripts`).
 - SQLite drops tzinfo on round-trip: coerce naive datetimes to UTC before
   comparing.
 - **Errors:** never send exception text to the client. `log.exception(...)`
-  and return a generic message.
+  and return a message that says what to do. In `app/api`, only exceptions
+  whose every message we wrote may pass through (`_PRODUCER_MESSAGE_ERRORS` in
+  `tests/test_codebase_rules.py`). A failed upload target shows a connector's
+  `RuntimeError` message (`jobs._target_error`), so connectors raise those
+  only with text we wrote.
+- **Catch the precise exception**, not `Exception` or a bare `except:`: a
+  catch-all hides bugs. Tests never use one (it can make a wrong test pass);
+  `app/`'s existing ones are frozen at a count that only goes down.
 - **Logs never hold credentials**: no sessions, tokens, passwords, env vars or
   request URLs (pre-signed upload links are credentials). `httpx`, `httpcore`
   and the Google client loggers stay at WARNING (`desktop._URL_LOGGERS`).

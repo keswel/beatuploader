@@ -1,9 +1,14 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+if TYPE_CHECKING:
+    from app.models.upload import UploadJob
+    from app.models.user import User
 
 
 class Beat(Base):
@@ -30,8 +35,8 @@ class Beat(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    user: Mapped["User"] = relationship(back_populates="beats")  # noqa: F821
-    uploads: Mapped[list["UploadJob"]] = relationship(back_populates="beat")  # noqa: F821
+    user: Mapped["User"] = relationship(back_populates="beats")
+    uploads: Mapped[list["UploadJob"]] = relationship(back_populates="beat")
 
 
 class BeatPlatformStatus:

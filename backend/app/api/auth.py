@@ -43,10 +43,12 @@ from app.services.password_reset import (
     verify_reset_token,
 )
 from app.services.rate_limit import (
+    email_verify_limiter,
     email_verify_resend_limiter,
     google_start_limiter,
     limit_dependency,
     login_limiter,
+    oauth_callback_limiter,
     password_change_limiter,
     password_reset_confirm_limiter,
     password_reset_request_limiter,
@@ -311,15 +313,19 @@ async def reset_password(payload: PasswordResetConfirm, db: DbSession) -> None:
 async def google_signin_start() -> dict:
     try:
         url, state = google_authorize_url()
-    except RuntimeError as exc:
+    except RuntimeError:
+        log.exception("Google sign-in isn't configured")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+            detail="Google sign-in isn't available right now.",
+        ) from None
     return {"authorize_url": url, "state": state}
 
 
-@router.get("/google/callback")
+@router.get(
+    "/google/callback",
+    dependencies=[Depends(limit_dependency(oauth_callback_limiter))],
+)
 async def google_signin_callback(
     db: DbSession,
     code: str | None = Query(default=None, max_length=2048),
@@ -376,6 +382,7 @@ async def google_signin_callback(
 @router.post(
     "/verify-email",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(limit_dependency(email_verify_limiter))],
 )
 async def verify_email(payload: EmailVerifyConfirm, db: DbSession) -> None:
     """Mark the user's email verified from the emailed link.

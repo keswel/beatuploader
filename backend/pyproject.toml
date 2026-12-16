@@ -59,11 +59,19 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "W", "UP", "B"]
+select = ["E", "F", "I", "W", "UP", "B", "TID251"]
 ignore = [
     "E501",   # line length is style, not a bug, and nothing formats to it
     "UP042",  # StrEnum changes str(member) from "Enum.name" to the value
 ]
+
+# Rules from backend/CLAUDE.md, enforced. Each message says what to use instead.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlalchemy.create_engine".msg = "Async everywhere: use sqlalchemy.ext.asyncio.create_async_engine."
+"sqlalchemy.orm.Session".msg = "Async everywhere: use AsyncSession (DbSession from app.deps)."
+"sqlalchemy.orm.sessionmaker".msg = "Async everywhere: use async_sessionmaker."
+"playwright.async_api".msg = "Playwright stays sync, inside asyncio.to_thread (backend/CLAUDE.md)."
+"passlib".msg = "Hash passwords with bcrypt directly (app/security.py)."
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

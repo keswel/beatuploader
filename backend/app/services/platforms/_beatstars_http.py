@@ -85,10 +85,11 @@ _BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-# BeatStars' gateway is flaky. These are worth a retry on reads only; a retried
-# mutation could apply twice.
+# BeatStars' gateway is flaky, and a server error or rate limit passes. These
+# are worth a retry on reads only (a retried mutation could apply twice), and
+# the producer is told to try again rather than that BeatStars refused.
 _TRANSIENT_GQL_ERRORS = {"GATEWAY_TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR"}
-_TRANSIENT_STATUSES = {502, 503, 504}
+_TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
 
 
 def _new_client() -> httpx.AsyncClient:
@@ -337,7 +338,7 @@ def _extract_message(resp: httpx.Response) -> str | None:
     """Best-effort human hint from an error body (e.g. 'code sent to ***1234')."""
     try:
         j = resp.json()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
     for path in (("message",), ("error", "message"), ("response", "data", "message")):
         cur = j
@@ -393,7 +394,7 @@ async def login(
                 {"identifier": username}, origin=OAUTH_ORIGIN, idempotent=True,
             )
             info = data.get("identifierAvailable") or {}
-        except Exception as exc:  # noqa: BLE001 — the check is optional
+        except Exception as exc:  # the check is optional
             log.info("identifierAvailable check skipped: %s", exc)
         if info is not None:
             # available == True means the email is free, so no such account.
@@ -484,6 +485,17 @@ class BeatStarsSessionExpired(BeatStarsApiError, PlatformSessionExpired):
 
 
 _SESSION_EXPIRED = "Your BeatStars sign-in expired. Reconnect BeatStars on the Platforms page."
+# A refusal repeats on every retry until something changes, so it doesn't
+# promise that waiting helps; BeatStars' reason is in the log.
+_REFUSED = (
+    "BeatStars refused the request, so this step didn't go through. Check the "
+    "beat's details and your BeatStars account; the reason BeatStars gave is in "
+    "Beatuploader's log."
+)
+_UNAVAILABLE = "BeatStars isn't responding properly right now. Try again in a few minutes."
+# Any httpx error, including a timeout after the request went out, so it
+# doesn't blame the producer's connection or claim nothing reached BeatStars.
+_UNREACHABLE = "Lost contact with BeatStars before it answered. Check your connection, then retry."
 _REFRESH_UNREACHABLE = (
     "Couldn't reach BeatStars to renew your sign-in. Check your connection, then retry."
 )
@@ -543,19 +555,20 @@ async def _graphql(
     for attempt in range(attempts):
         try:
             resp = await client.post(f"{endpoint}?op={op}", json=payload, headers=headers)
+        # BeatStars' own wording and the operation stay in the local log; the
+        # producer gets our message, which says what to do.
         except httpx.HTTPError as exc:
-            transient = BeatStarsUnreachable(f"Couldn't reach BeatStars for {op}")
+            log.warning("BeatStars %s unreachable: %s", op, exc)
+            transient = BeatStarsUnreachable(_UNREACHABLE)
             if not idempotent:
                 raise transient from exc
         else:
             if resp.status_code in _TRANSIENT_STATUSES:
-                transient = BeatStarsUnreachable(
-                    f"BeatStars {op} is temporarily unavailable (HTTP {resp.status_code})"
-                )
+                log.warning("BeatStars %s HTTP %s", op, resp.status_code)
+                transient = BeatStarsUnreachable(_UNAVAILABLE)
             elif resp.status_code != 200:
-                raise BeatStarsApiError(
-                    f"BeatStars {op} request failed (HTTP {resp.status_code})"
-                )
+                log.warning("BeatStars %s HTTP %s: %s", op, resp.status_code, resp.text[:500])
+                raise BeatStarsApiError(_REFUSED)
             else:
                 _note_server_time(resp)
                 body = resp.json()
@@ -566,17 +579,16 @@ async def _graphql(
                 # The top-level message is often generic; the field-level
                 # reasons are elsewhere in the payload. Log all of it locally.
                 log.warning("BeatStars %s errors: %s", op, json.dumps(errors)[:4000])
-                err = BeatStarsApiError(f"BeatStars {op} failed: {msg}")
                 if msg in _TRANSIENT_GQL_ERRORS:
-                    transient = BeatStarsUnreachable(str(err))
+                    transient = BeatStarsUnreachable(_UNAVAILABLE)
                     if not idempotent:
                         raise transient
                 else:
-                    raise err
+                    raise BeatStarsApiError(_REFUSED)
         # Reached only on a transient failure.
         if attempt < attempts - 1:
             await asyncio.sleep(0.6 * (attempt + 1))
-    raise transient or BeatStarsUnreachable(f"BeatStars {op} failed")
+    raise transient or BeatStarsUnreachable(_UNAVAILABLE)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -859,14 +871,14 @@ async def upload(
     if connection.session_data_encrypted:
         try:
             session = json.loads(decrypt_token(connection.session_data_encrypted))
-        except Exception:  # noqa: BLE001 — stale/garbled → _ensure_token asks to reconnect
+        except Exception:  # stale/garbled → _ensure_token asks to reconnect
             session = {}
 
     def _progress(pct: int, detail: str | None = None) -> None:
         if progress_cb:
             try:
                 progress_cb(max(0, min(100, pct)), detail)
-            except Exception:  # noqa: BLE001 — never let progress break an upload
+            except Exception:  # never let progress break an upload
                 pass
 
     try:
@@ -883,7 +895,7 @@ async def upload(
                 if session_cb and session.get("refresh_token") != before:
                     try:
                         await session_cb(dict(session))
-                    except Exception:  # noqa: BLE001 — the hand-back at the end still carries it
+                    except Exception:  # the hand-back at the end still carries it
                         log.exception("Couldn't save the refreshed BeatStars session early")
 
             await _fresh_token()
@@ -900,7 +912,7 @@ async def upload(
                     )
             except BeatStarsApiError:
                 raise
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.info("canCreateTrack check skipped: %s", exc)
 
             # Genre first: BeatStars won't publish without one, so fail before
@@ -918,7 +930,7 @@ async def upload(
                 if meta.draft_cb:
                     try:
                         await meta.draft_cb(track_id)
-                    except Exception:  # noqa: BLE001 — the upload can still finish
+                    except Exception:  # the upload can still finish
                         log.exception("Couldn't save the BeatStars draft id")
             _progress(5)
 
@@ -929,9 +941,9 @@ async def upload(
                     raise
                 except BeatStarsApiError as exc:
                     if meta.draft_id:
-                        # Keep BeatStars' reason (a validation error stays
-                        # fixable); add why the draft may be live already.
-                        raise BeatStarsApiError(f"{exc} {_DRAFT_HINT}") from exc
+                        # Retrying won't change a refused draft: say why it may
+                        # be live already, instead of the generic refusal.
+                        raise BeatStarsApiError(f"BeatStars refused this retry. {_DRAFT_HINT}") from exc
                     raise
 
             tagged = meta.tagged_path
@@ -1029,7 +1041,7 @@ async def upload(
                 contracts = _build_contracts(track_id, meta, menu)
             except BeatStarsApiError:
                 raise
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 log.warning("Contract lookup failed (publishing with defaults): %s", exc)
 
             save_vars = {"id": track_id, "track": track_input, "contracts": contracts}

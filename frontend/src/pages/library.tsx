@@ -22,6 +22,7 @@ import { PageHeader } from "@/components/page-header";
 import { cn, formatDate } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { YOUTUBE_TAGS_MAX_CHARS } from "@/lib/limits";
 import type { BeatPlatformStatus, PlatformProvider } from "@/lib/types";
 import { SHOW_UNFINISHED } from "@/lib/target";
 
@@ -105,6 +106,8 @@ export function LibraryPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                // The API's own limit: the longest text a search can match.
+                maxLength={YOUTUBE_TAGS_MAX_CHARS}
                 placeholder="Search title or tag..."
                 className={cn("w-full h-9 pl-9 pr-3", fieldClass)}
               />
