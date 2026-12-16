@@ -503,6 +503,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `protected-paths.yml` labels a PR `touches-rules` when it changes a path in
   `.github/protected-paths.txt`; the same list is an "ask" rule in the checked-in
   `.claude/settings.json`, so agents stop for the owner before editing one.
+- `tools/harness_metrics.py` prints merged PRs, reverts, escaped bugs (issues
+  labelled `escaped-bug`) and review catches (`review-catch`) per week; both
+  labels have an issue template.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug

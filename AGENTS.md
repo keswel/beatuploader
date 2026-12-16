@@ -90,6 +90,11 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
   these docs, the privacy page) needs the owner's OK: Claude Code asks before
   editing one, and CI labels the PR `touches-rules`, which is never merged
   automatically. Don't route around the ask with a shell write.
+- **Record every catch and escape** (they decide when review can be lightened;
+  `tools/harness_metrics.py` counts them). When the owner rejects or corrects
+  a PR, file a `review-catch` issue (its template) naming the check that now
+  catches it. A bug found in main is an `escaped-bug` issue, and its fix adds
+  the check that would have caught it, shown failing on the code before the fix.
 - Keep changes focused: no unrelated refactors, renames or reformatting.
 - Match the style and patterns of the file you're in; reuse helpers before
   writing new ones.
