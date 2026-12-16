@@ -1,0 +1,23 @@
+# The repo's rules: CI, lint and test config, the rule checks, the agent
+# docs, and the privacy page. Changes here are the owner's call.
+#
+# - .claude/settings.json makes Claude Code ask before editing these
+#   (an "ask" rule per line; test_codebase_rules checks the two lists agree).
+# - .github/workflows/protected-paths.yml labels a PR that touches any of
+#   them `touches-rules`, and such a PR is never merged automatically.
+#
+# Globs: `*` stays within a folder, `**/` is any depth (the root too), a
+# trailing `/**` is everything below.
+.github/**
+.claude/settings.json
+AGENTS.md
+CLAUDE.md
+**/CLAUDE.md
+backend/pyproject.toml
+backend/tests/conftest.py
+backend/tests/test_codebase_rules.py
+backend/tests/test_app_rules.py
+frontend/package.json
+frontend/vitest.config.ts
+frontend/tsconfig*.json
+frontend/src/pages/legal/privacy.tsx

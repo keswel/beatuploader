@@ -85,6 +85,11 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
 
 ## Rules for the whole repo
 
+- **The repo's rules are the owner's.** Changing a path in
+  `.github/protected-paths.txt` (CI, lint and test config, the rule checks,
+  these docs, the privacy page) needs the owner's OK: Claude Code asks before
+  editing one, and CI labels the PR `touches-rules`, which is never merged
+  automatically. Don't route around the ask with a shell write.
 - Keep changes focused: no unrelated refactors, renames or reformatting.
 - Match the style and patterns of the file you're in; reuse helpers before
   writing new ones.
