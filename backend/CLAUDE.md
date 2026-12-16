@@ -6,7 +6,8 @@ More specific rules: `app/services/CLAUDE.md` (upload pipeline, FL Studio) and
 `app/services/platforms/CLAUDE.md` (connectors). How it fits together:
 `ARCHITECTURE.md`.
 
-Tests: `python -m pytest tests/` (venv: `.venv\Scripts`).
+Lint and tests: `ruff check .` (`--fix` sorts imports) and `python -m pytest
+tests/` (venv: `.venv\Scripts`).
 
 ## Code
 

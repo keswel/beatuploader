@@ -12,8 +12,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 
-log = logging.getLogger(__name__)
-
 from app.config import get_settings
 from app.deps import LOCAL_USER_HANDLE, CurrentUser, DbSession
 from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
@@ -27,7 +25,6 @@ from app.schemas.platform import (
 )
 from app.services import local_state
 from app.services.platforms import AuthMethod, get_connector, list_connectors
-from app.services.platforms._oauth_state import read_state
 from app.services.platforms._challenges import (
     cancel_challenge as cancel_bs_challenge,
     create_challenge as create_bs_challenge,
@@ -35,6 +32,7 @@ from app.services.platforms._challenges import (
     is_cancel_sentinel,
     remove_challenge as remove_bs_challenge,
 )
+from app.services.platforms._oauth_state import read_state
 from app.services.platforms.beatstars import (
     SmsCancelled,
     SmsHandler,
@@ -46,6 +44,8 @@ from app.services.rate_limit import (
     limit_dependency,
     youtube_access_limiter,
 )
+
+log = logging.getLogger(__name__)
 
 # How long a BeatStars login waits for the user's SMS code before giving up.
 # Ends the login well before the challenge's own 10-minute expiry.
@@ -419,7 +419,7 @@ async def beatstars_credentials(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Couldn't connect to BeatStars",
-            )
+            ) from None
 
         await _persist_beatstars_connection(
             db=db,
@@ -478,7 +478,7 @@ async def beatstars_sms_submit(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A code is already being verified for this challenge.",
-        )
+        ) from None
 
     worker_task = challenge.worker_task
     rejected = asyncio.create_task(challenge.rejected_event.wait())
@@ -504,7 +504,7 @@ async def beatstars_sms_submit(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Couldn't complete BeatStars verification",
-        )
+        ) from None
 
     await _persist_beatstars_connection(
         db=db,

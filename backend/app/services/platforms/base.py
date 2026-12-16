@@ -92,11 +92,11 @@ class BeatMetadata:
     # PlatformConnector.upload is the "primary" file, for connectors that take a
     # single audio file. YouTube ignores it and makes a video from master/tagged
     # and artwork (services/video.py).
-    master_path: "Path | None" = None  # noqa: F821
-    tagged_path: "Path | None" = None  # noqa: F821
-    stems_path: "Path | None" = None  # noqa: F821
-    artwork_path: "Path | None" = None  # noqa: F821 — cover art (PNG/JPG)
-    video_path: "Path | None" = None  # noqa: F821 — MP4/MOV/WEBM, YouTube only
+    master_path: Path | None = None
+    tagged_path: Path | None = None
+    stems_path: Path | None = None
+    artwork_path: Path | None = None  # cover art (PNG/JPG)
+    video_path: Path | None = None  # MP4/MOV/WEBM, YouTube only
     # 'AUTO' | 'EXCLUSIVE' | 'PREMIUM_PLUS' | 'PREMIUM' | 'UNLIMITED' | None
     license_type: str | None = None
     # User-picked genre label (e.g. "Hip Hop", "Trap"); BeatStars maps it to its enum.

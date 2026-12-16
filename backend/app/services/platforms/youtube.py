@@ -21,7 +21,6 @@ from googleapiclient.http import MediaFileUpload
 
 from app.config import get_settings
 from app.models.platform import PlatformConnection, PlatformProvider
-from app.security import decrypt_token, encrypt_token
 from app.schemas.limits import (
     YOUTUBE_DESCRIPTION_MAX_BYTES,
     YOUTUBE_TAGS_MAX_CHARS,
@@ -29,6 +28,7 @@ from app.schemas.limits import (
     youtube_safe,
     youtube_tag_cost,
 )
+from app.security import decrypt_token, encrypt_token
 from app.services.platforms import _oauth_state
 from app.services.platforms.base import (
     AuthMethod,

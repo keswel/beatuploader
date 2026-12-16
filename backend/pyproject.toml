@@ -42,7 +42,9 @@ desktop = [
     "pyinstaller>=6.10.0",
 ]
 dev = [
-    "ruff>=0.8.0",
+    # Exact pin: CI fails on ruff's findings, so a new release adding rules
+    # must not turn main red on its own.
+    "ruff==0.16.8",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
 ]
@@ -58,6 +60,15 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
+ignore = [
+    "E501",   # line length is style, not a bug, and nothing formats to it
+    "UP042",  # StrEnum changes str(member) from "Enum.name" to the value
+]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+# backend/alembic/ (the migrations) would otherwise make the library first-party.
+known-third-party = ["alembic"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

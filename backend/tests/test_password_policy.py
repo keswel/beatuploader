@@ -16,7 +16,6 @@ from app.schemas.user import (
     UserRegister,
 )
 
-
 VALID = "Str0ng!Password"
 
 

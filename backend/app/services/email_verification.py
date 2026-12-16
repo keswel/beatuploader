@@ -11,8 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from jose import JWTError
-from jose import jwt as jose_jwt
+from jose import JWTError, jwt as jose_jwt
 
 from app.config import get_settings
 

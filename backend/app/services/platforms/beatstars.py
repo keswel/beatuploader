@@ -377,7 +377,7 @@ def _submit_sms_code(page: Page, code: str) -> None:
             inputs = page.query_selector_all('input[maxlength="1"]')
             visible = [i for i in inputs if i.is_visible()]
             if len(visible) >= 6 and len(code) == 6:
-                for i, ch in zip(visible[:6], code):
+                for i, ch in zip(visible[:6], code, strict=True):
                     i.fill(ch)
                 filled = True
         except Exception:  # noqa: BLE001

@@ -11,14 +11,13 @@ from __future__ import annotations
 import base64
 import json
 import time
+from email.utils import format_datetime
 from pathlib import Path
 
 import httpx
-from app.security import decrypt_token
-from email.utils import format_datetime
 import pytest
 
-from app.security import encrypt_token
+from app.security import decrypt_token, encrypt_token
 from app.services.platforms import _beatstars_http as bh
 from app.services.platforms.base import BeatMetadata
 

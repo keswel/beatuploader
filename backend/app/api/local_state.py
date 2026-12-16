@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
+from app.api import companion
 from app.schemas.local_state import (
     DraftFileOut,
     DraftMeta,
@@ -20,7 +21,6 @@ from app.schemas.local_state import (
     PrefsOut,
     PrefsUpdate,
 )
-from app.api import companion
 from app.services import autostart, local_state
 
 log = logging.getLogger(__name__)
