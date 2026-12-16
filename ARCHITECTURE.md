@@ -230,7 +230,8 @@ producer's template from Settings, with placeholders (`{title}` `{bpm}`
 Connectors are in `backend/app/services/platforms/`: one file per platform,
 listed in `registry.py`. A platform that needs credentials we don't have
 reports `configured: false`; during the beta the UI hides those everywhere,
-using one helper (`visiblePlatforms()` in `frontend/src/lib/platforms.ts`).
+through one hook (`usePlatforms()` in `frontend/src/lib/platforms.ts`, the only
+way the UI gets the list).
 
 | Platform | Status |
 |---|---|
@@ -494,12 +495,14 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `test_app_rules.py` check the repo's mechanical rules (the second builds the
   desktop app in a subprocess to inspect its routes); the models are checked
   against the migrations there too.
-- Frontend tests: `cd frontend && npm test` (Vitest, React Testing Library,
+- Frontend lint and tests: `cd frontend && npx eslint . && npm test` (ESLint
+  runs only the repo's rules; Vitest, React Testing Library,
   jsdom). `*.desktop.test.tsx` runs as the desktop build, other `*.test.tsx`
   as the website; both mock `lib/api.ts` (`lib/api.test.tsx`, which tests it,
   stubs `fetch`), never the network.
 - CI (`.github/workflows/ci.yml`) runs the backend, frontend and `cargo check`
-  jobs on every PR; the `main` ruleset requires all three to pass.
+  jobs on every PR; the `main` ruleset requires all three to pass. The
+  frontend job also lints, and fails if the desktop bundle has any analytics.
   `protected-paths.yml` labels a PR `touches-rules` when it changes a path in
   `.github/protected-paths.txt`, deletes a test, or leaves a test file with
   fewer assertions; the same path list is an "ask" rule in the checked-in

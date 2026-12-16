@@ -12,6 +12,7 @@ import { ResetToTemplate } from "@/components/reset-to-template";
 import { bpmProblem, Field, GenreInput, PlatformCheck } from "@/components/upload-fields";
 import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
+import { usePlatforms } from "@/lib/platforms";
 import { useAuth } from "@/lib/auth";
 import { KEY_MAX_CHARS, TITLE_MAX_CHARS, beatstarsTags, tagNote } from "@/lib/limits";
 import { cn, ICON_STROKE } from "@/lib/utils";
@@ -318,7 +319,7 @@ function useCompanionForm(project: string | null) {
     queryKey: ["companion", "form"],
     queryFn: api.companion.form,
   });
-  const { data: platforms } = useQuery({ queryKey: ["platforms"], queryFn: api.platforms.list });
+  const { data: platforms } = usePlatforms();
   const connected = (platforms ?? [])
     .filter((p) => p.status === "connected" && PROVIDER_LABEL[p.provider])
     .map((p) => p.provider);
@@ -349,7 +350,6 @@ function useCompanionForm(project: string | null) {
       targets: form.project === null && form.targets.length === 0 ? connected : form.targets,
     });
     // `connected` is derived from `platforms`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, project, template, platforms]);
 
   // Saved as typed, shortly after the last change.

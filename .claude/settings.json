@@ -14,6 +14,7 @@
       "Edit(/backend/tests/test_codebase_rules.py)",
       "Edit(/backend/tests/test_app_rules.py)",
       "Edit(/frontend/package.json)",
+      "Edit(/frontend/eslint.config.js)",
       "Edit(/frontend/vitest.config.ts)",
       "Edit(/frontend/tsconfig*.json)",
       "Edit(/frontend/src/pages/legal/privacy.tsx)",

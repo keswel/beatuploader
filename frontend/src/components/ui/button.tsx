@@ -47,7 +47,6 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     if (asChild) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { children, ...rest } = props as any;
       return (
         <Slot
