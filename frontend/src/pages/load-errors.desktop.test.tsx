@@ -7,6 +7,7 @@ import type { PlatformOut } from "@/lib/types";
 import { OverviewPage } from "@/pages/overview";
 import { PlatformsPage } from "@/pages/platforms";
 import { LibraryPage } from "@/pages/library";
+import { SettingsPage } from "@/pages/settings";
 
 // #69: pages read only data/isLoading, so a failed request showed as zeros,
 // "No uploads yet", "Fully connected" or "Connect a platform", and producers
@@ -17,8 +18,18 @@ const api = vi.hoisted(() => ({
   stats: vi.fn(),
   platforms: { list: vi.fn(), connect: vi.fn(), disconnect: vi.fn() },
   library: { list: vi.fn(), count: vi.fn() },
+  features: vi.fn(),
+  prefs: { get: vi.fn(), update: vi.fn() },
+  auth: { updateMe: vi.fn() },
 }));
 vi.mock("@/lib/api", () => ({ api, ApiError: class ApiError extends Error {} }));
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({
+    user: { id: 1, email: "local@beatuploader", handle: "producer", plan: "free",
+      email_verified_at: null, youtube_description_template: "", created_at: "2026-01-01T00:00:00Z" },
+    refresh: vi.fn(),
+  }),
+}));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -28,6 +39,8 @@ beforeEach(() => {
   api.platforms.list.mockImplementation(down);
   api.library.list.mockImplementation(down);
   api.library.count.mockImplementation(down);
+  api.prefs.get.mockImplementation(down);
+  api.features.mockResolvedValue({ companion: true });
 });
 afterEach(cleanup);
 
@@ -89,4 +102,17 @@ test("Library says it didn't load instead of 'No beats yet' or a zero count", as
   expect(await screen.findByText(/Couldn't load your library/)).toBeTruthy();
   expect(screen.queryByText("No beats yet")).toBeNull();
   expect(screen.queryByText(/^0 beats$/)).toBeNull();
+});
+
+test("Settings never counts platforms it couldn't load", async () => {
+  renderPage(<SettingsPage />);
+  expect(await screen.findByText("Connected platforms")).toBeTruthy();
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(api.platforms.list).toHaveBeenCalled();
+  expect(screen.queryByText(/\d+ of \d+ active/)).toBeNull(); // #71: "0 of 0 active"
+});
+
+test("Settings says its switches didn't load", async () => {
+  renderPage(<SettingsPage />);
+  expect(await screen.findByText("Couldn't load these settings.")).toBeTruthy();
 });

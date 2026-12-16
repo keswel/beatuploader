@@ -66,6 +66,11 @@ areas, read the `ARCHITECTURE.md` sections it touches first.
      `desktop` after it runs one group). A failure says what to do.
    - When behaviour changed, exercise it for real (the `verify` skill). If you
      couldn't verify something, say so plainly.
+   - **A PR shows its evidence** (the PR template asks for it): what ran and
+     what it showed. A UI change attaches screenshots of what changed, in
+     both themes, and of its loading, empty and error states where it has
+     them. A bug fix shows its new check failing on the code before the fix.
+     No evidence, no review.
    - Re-read the docs for what you touched (step 5) against your diff.
 5. **Keep the docs current. A change isn't done until every doc it made wrong
    is fixed, in the same change.** Stale docs mislead the next agent, so treat

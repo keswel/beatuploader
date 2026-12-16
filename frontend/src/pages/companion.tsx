@@ -319,7 +319,14 @@ function useCompanionForm(project: string | null) {
     queryKey: ["companion", "form"],
     queryFn: api.companion.form,
   });
-  const { data: platforms } = usePlatforms();
+  const { data: platforms, isError: platformsFailed } = usePlatforms();
+  // A load that failed or hasn't finished isn't "nothing connected": don't
+  // send the producer to reconnect accounts that are fine (#69).
+  const noTargets = platforms
+    ? "Connect a platform in Beatuploader first."
+    : platformsFailed
+      ? "Platforms didn't load. Close this and try again."
+      : "Loading platforms…";
   const connected = (platforms ?? [])
     .filter((p) => p.status === "connected" && PROVIDER_LABEL[p.provider])
     .map((p) => p.provider);
@@ -359,7 +366,7 @@ function useCompanionForm(project: string | null) {
     return () => clearTimeout(timer);
   }, [form]);
 
-  return { form, setForm, failed, artwork: saved?.artwork ?? null, connected, template };
+  return { form, setForm, failed, artwork: saved?.artwork ?? null, connected, noTargets, template };
 }
 
 // ---------------------------------------------------------------- panel
@@ -378,7 +385,7 @@ function Panel({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const { form, setForm, failed: formFailed, artwork, connected, template } = companion;
+  const { form, setForm, failed: formFailed, artwork, connected, noTargets, template } = companion;
   const [problem, setProblem] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const busy = starting || status.kind === "rendering" || status.kind === "uploading";
@@ -440,7 +447,7 @@ function Panel({
           : targets.length === 0
             ? connected.length
               ? "Pick a platform."
-              : "Connect a platform in Beatuploader first."
+              : noTargets
             : beatstars && tags.length === 0
               ? "BeatStars needs at least one tag."
               : null));
@@ -515,9 +522,7 @@ function Panel({
         <Field label="Send to" htmlFor="c-targets">
           <div id="c-targets" className="flex flex-wrap gap-1 rounded-xl bg-sunken p-1 shadow-pressed">
             {connected.length === 0 && (
-              <span className="px-2 py-1.5 text-[12.5px] text-zinc-500">
-                Connect a platform in Beatuploader first.
-              </span>
+              <span className="px-2 py-1.5 text-[12.5px] text-zinc-500">{noTargets}</span>
             )}
             {connected.map((id) => (
               <PlatformCheck

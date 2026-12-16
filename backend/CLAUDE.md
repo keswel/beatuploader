@@ -11,7 +11,10 @@ tests/` (venv: `.venv\Scripts`). Rules a program can check are enforced, not
 just written here: banned APIs in `pyproject.toml` (ruff), source rules in
 `tests/test_codebase_rules.py` (`# noqa` is banned), API rules in
 `tests/test_app_rules.py`. Their failures say what to do. A reviewed
-exception list in those tests is the owner's call.
+exception list in those tests is the owner's call. `tests/test_properties.py`
+(Hypothesis) checks the rules past input bugs broke over generated text; a
+new bug in handling what producers type gets a property there, with the
+strategy biased toward the input that broke it.
 
 ## Code
 
