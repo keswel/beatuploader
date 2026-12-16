@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from jose import JWTError
 from sqlalchemy import select
 
 from app.config import get_settings
@@ -297,7 +298,9 @@ async def oauth_callback(
         return fail("missing_code")
     try:
         user_id = int(read_state(state, provider)["uid"])
-    except Exception:
+    # Forged or expired (JWTError), another platform's (ValueError), or no
+    # usable uid in it (KeyError, TypeError, ValueError).
+    except (JWTError, KeyError, TypeError, ValueError):
         return fail("invalid_state")
 
     try:

@@ -359,7 +359,7 @@ def test_tests_catch_only_the_exception_they_expect():
 # Catch-alls in app/ today. Many are deliberate (a best-effort step that must
 # never fail an upload), so they're frozen rather than banned: this number may
 # only go down. Lower it when you narrow one.
-_APP_BROAD_HANDLERS = 67
+_APP_BROAD_HANDLERS = 59
 
 
 def test_app_catch_alls_dont_grow():

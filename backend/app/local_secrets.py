@@ -26,7 +26,7 @@ def _valid(key: str | None) -> bool:
         return False
     try:
         Fernet(key.encode())
-    except Exception:
+    except ValueError:
         return False
     return True
 
