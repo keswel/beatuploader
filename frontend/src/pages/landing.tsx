@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import Snowfall from "react-snowfall";
@@ -7,9 +7,9 @@ import { EarlyReleaseSignup } from "@/components/early-release-signup";
 import { ApiError, api } from "@/lib/api";
 import { DONATE_URL, DOWNLOAD_URL } from "@/lib/target";
 
-// Public page for beatuploader.app: a download funnel. The download is never
-// behind a form; the YouTube-access email is asked for in the dialog that
-// opens once the download has started. Cut-paper collage over generated
+// Public page for beatuploader.app: a download funnel. Download opens a dialog
+// that asks for the YouTube-access email first, with a Skip that downloads at
+// once, so the email is never required. Cut-paper collage over generated
 // skies; styles live in landing.css.
 
 const BY_HAND = [
@@ -87,9 +87,19 @@ const FAQ = [
 ];
 
 export function LandingPage() {
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [phase, setPhase] = useState<DialogPhase>("closed");
+  const [accessSent, setAccessSent] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const started = () => setDialogOpen(true);
+  const onDownload = (e: MouseEvent<HTMLAnchorElement>) => {
+    // A modified click (new tab, save link) is the link doing its job, and
+    // someone who already left their account isn't asked twice.
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || accessSent) {
+      setPhase("started");
+      return;
+    }
+    e.preventDefault();
+    setPhase("ask");
+  };
 
   return (
     <div className="landing" ref={setRoot}>
@@ -124,7 +134,7 @@ export function LandingPage() {
                   your beat from FL Studio and posts it to BeatStars and YouTube
                   in one go.
                 </p>
-                <DownloadButton onClick={started} />
+                <DownloadButton onClick={onDownload} />
                 <ul className="chips">
                   <li><MonitorIcon />Runs on your PC</li>
                   <li><LockIcon />Logins stay on your PC</li>
@@ -241,7 +251,7 @@ export function LandingPage() {
           <div className="wrap">
             <div className="paper final-cta">
               <h2>Upload your next beat in one go.</h2>
-              <DownloadButton onClick={started} />
+              <DownloadButton onClick={onDownload} />
             </div>
             <EarlyReleaseSignup title="Not on your PC?" showWhyLink />
           </div>
@@ -250,7 +260,12 @@ export function LandingPage() {
 
       <SiteFooter />
 
-      <DownloadStartedDialog open={dialogOpen} onOpenChange={setDialogOpen} container={root} />
+      <DownloadDialog
+        phase={phase}
+        onPhase={setPhase}
+        onAccessSent={() => setAccessSent(true)}
+        container={root}
+      />
     </div>
   );
 }
@@ -283,8 +298,9 @@ function HolidaySnow() {
   );
 }
 
-/** The download itself: a plain link to the installer, plus what to expect. */
-function DownloadButton({ onClick }: { onClick: () => void }) {
+/** The download itself: a real link to the installer (it works without
+ * JavaScript and for "save link"), plus what to expect. */
+function DownloadButton({ onClick }: { onClick: (e: MouseEvent<HTMLAnchorElement>) => void }) {
   return (
     <div className="dl">
       <a className="btn" href={DOWNLOAD_URL} onClick={onClick}>
@@ -365,21 +381,46 @@ function DemoVideo() {
   );
 }
 
+type DialogPhase = "closed" | "ask" | "started";
+
+/** Starts the download the way the Download link itself would. */
+function startDownload() {
+  const link = document.createElement("a");
+  link.href = DOWNLOAD_URL;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 /**
- * Shown once a download starts: install steps (naming the SmartScreen warning
- * before it appears), the YouTube-access request, and one quiet donation ask.
+ * "ask": before the download, the YouTube-access request with a Skip that
+ * downloads at once, so the email is never required. "started": install
+ * steps (naming the SmartScreen warning before it appears), the request again
+ * for anyone who skipped, and one quiet donation ask. The form keeps its place
+ * in the tree across both, so what was typed or sent carries over.
  */
-function DownloadStartedDialog({
-  open,
-  onOpenChange,
+function DownloadDialog({
+  phase,
+  onPhase,
+  onAccessSent,
   container,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  phase: DialogPhase;
+  onPhase: (phase: DialogPhase) => void;
+  onAccessSent: () => void;
   container: HTMLElement | null;
 }) {
+  const asking = phase === "ask";
+  const close = () => onPhase("closed");
+  const settled = (saved: boolean) => {
+    if (saved) onAccessSent();
+    if (asking) {
+      startDownload();
+      onPhase("started");
+    }
+  };
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={phase !== "closed"} onOpenChange={(open) => !open && close()}>
       {/* Portal inside .landing so the page's scoped styles and fonts apply. */}
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="dl-overlay" />
@@ -389,13 +430,19 @@ function DownloadStartedDialog({
               <path d="M5 5l10 10M15 5 5 15" />
             </svg>
           </Dialog.Close>
-          <Dialog.Title className="dl-title">Your download has started</Dialog.Title>
+          <Dialog.Title className="dl-title">
+            {asking ? "Download Beatuploader" : "Your download has started"}
+          </Dialog.Title>
           <Dialog.Description className="dl-text">
-            Didn't start? <a href={DOWNLOAD_URL}>Download it again</a>.
+            {asking ? (
+              "Free for Windows 10 and 11. BeatStars works as soon as you sign in."
+            ) : (
+              <>Didn't start? <a href={DOWNLOAD_URL}>Download it again</a>.</>
+            )}
           </Dialog.Description>
           {/* The installer isn't code-signed yet, so SmartScreen always warns.
               Saying so up front keeps it from reading as malware. */}
-          <ol className="install-steps">
+          {!asking && <ol className="install-steps">
             <li><span className="n" aria-hidden>1</span><span>Open <b>Beatuploader-setup.exe</b> when it finishes.</span></li>
             <li>
               <span className="n" aria-hidden>2</span>
@@ -406,21 +453,33 @@ function DownloadStartedDialog({
               </span>
             </li>
             <li><span className="n" aria-hidden>3</span><span>Sign in to BeatStars in the app, and you can upload your first beat.</span></li>
-          </ol>
-          <YouTubeAccessForm />
-          <div className="dl-actions">
-            {DONATE_URL && (
-              <span className="dl-text dl-small">
-                Free and ad-free.{" "}
-                <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" onClick={() => onOpenChange(false)}>
-                  Donate
-                </a>{" "}
-                if it saves you time.
-              </span>
-            )}
-            {/* Closing is the default action, so the asks never get in the way. */}
-            <Dialog.Close className="btn btn-quiet">Got it</Dialog.Close>
-          </div>
+          </ol>}
+          <YouTubeAccessForm
+            submitLabel={asking ? "Add my account and download" : "Add my account"}
+            onSettled={settled}
+          />
+          {asking ? (
+            <div className="dl-actions">
+              {/* The way past the ask is as plain as the ask: the download, at once. */}
+              <a className="btn btn-quiet" href={DOWNLOAD_URL} onClick={() => onPhase("started")}>
+                Skip, just download
+              </a>
+            </div>
+          ) : (
+            <div className="dl-actions">
+              {DONATE_URL && (
+                <span className="dl-text dl-small">
+                  Free and ad-free.{" "}
+                  <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" onClick={close}>
+                    Donate
+                  </a>{" "}
+                  if it saves you time.
+                </span>
+              )}
+              {/* Closing is the default action, so the asks never get in the way. */}
+              <Dialog.Close className="btn btn-quiet">Got it</Dialog.Close>
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -430,9 +489,17 @@ function DownloadStartedDialog({
 /**
  * Until Google approves the app, YouTube only works for Google accounts added to its
  * tester list by hand, so the download dialog asks for that account. The
- * backend emails the producer (and the owner) about it.
+ * backend emails the producer (and the owner) about it. `onSettled` runs once
+ * the request is done either way (saved or not), except for a mistyped
+ * address, which the producer can fix or skip.
  */
-function YouTubeAccessForm() {
+function YouTubeAccessForm({
+  submitLabel,
+  onSettled,
+}: {
+  submitLabel: string;
+  onSettled: (saved: boolean) => void;
+}) {
   const inputId = useId();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -444,13 +511,16 @@ function YouTubeAccessForm() {
     try {
       await api.waitlist.join(email.trim(), "download");
       setState("done");
+      onSettled(true);
     } catch (err) {
+      const mistyped = err instanceof ApiError && err.status === 422;
       setError(
-        err instanceof ApiError && err.status === 422
+        mistyped
           ? "That doesn't look like an email address."
           : "Couldn't save it. Email the Google account you use for YouTube to hello@beatuploader.app and we'll add you.",
       );
       setState("error");
+      if (!mistyped) onSettled(false);
     }
   };
 
@@ -485,7 +555,7 @@ function YouTubeAccessForm() {
           aria-invalid={state === "error" || undefined}
         />
         <button className="btn" type="submit" disabled={state === "sending"}>
-          {state === "sending" ? "Saving…" : "Add my account"}
+          {state === "sending" ? "Saving…" : submitLabel}
         </button>
       </div>
       {state === "error" && <p role="alert" className="yt-error">{error}</p>}
