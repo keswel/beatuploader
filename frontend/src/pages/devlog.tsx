@@ -15,10 +15,10 @@ const ENTRIES: Entry[] = [
     date: "2026-12-14",
     added: [
       "Your cover art shows on the Upload page as soon as you add it, and next to each beat in Library.",
-      "Library shows all your beats with a Load more button, instead of stopping at 50, and Overview counts all your uploads and beats.",
+      "Library shows all your beats with a Load more button, instead of stopping at 50. Overview counts all your uploads and beats.",
       "Library search finds beats by their tags as well as their titles.",
       "If Beatuploader's engine stops while the app is open, it says so and offers a Restart button.",
-      "Installing an update while an upload or FL Studio render is running asks first, and nothing stops if the download fails.",
+      "Installing an update while an upload or FL Studio render is running asks first. If the download fails, nothing stops.",
     ],
     changed: [
       "Rendering from FL Studio gets to the export sooner and no longer waits several seconds after FL Studio has finished. Options that are already on are no longer clicked off and on again.",
@@ -31,9 +31,10 @@ const ENTRIES: Entry[] = [
       "A YouTube upload interrupted right at the end, by a dropped connection or the app closing, could be posted twice when you retried. It now checks with YouTube first.",
       "If your saved draft couldn't be loaded, typing or starting an upload could overwrite or delete it. It's now left untouched until it loads.",
       "The draft could silently stop saving when a field was longer than allowed.",
-      "Render from FL Studio works with any FL Studio theme, finds FL Studio installed in a custom folder, and stops with a clear message if something covers its window or the render doesn't start.",
+      "Render from FL Studio works with any FL Studio theme and finds FL Studio installed in a custom folder. If something covers FL Studio's window or the render doesn't start, it stops and says why.",
       "A startup error could leave the loading screen spinning forever.",
-      "Settings counted platforms that can't be connected yet, and Library said \"No beats yet\" when a search just found nothing.",
+      "Settings counted platforms that can't be connected yet.",
+      "Library said \"No beats yet\" when a search just found nothing.",
     ],
   },
   {
@@ -52,9 +53,9 @@ const ENTRIES: Entry[] = [
     fixed: [
       "Retrying a BeatStars upload could publish the beat a second time or leave an extra draft. A retry now finishes the draft from the first attempt.",
       "Pressing Retry twice, or in two places at once, could upload a beat twice.",
-      "A finished upload could be marked as failed, inviting a Retry that posted it twice: when saving its progress or your BeatStars sign-in hit a problem, or when Windows briefly held the temporary YouTube video.",
+      "A finished upload could be marked as failed, and pressing Retry then posted it twice. This happened when saving its progress or your BeatStars sign-in hit a problem, or when Windows briefly held the temporary YouTube video.",
       "A YouTube upload that lost its connection right at the end failed even though YouTube had the video. It now checks with YouTube and finishes.",
-      "A network blip while renewing your BeatStars sign-in asked you to reconnect, which costs an SMS code. Now only a sign-in BeatStars actually refuses does.",
+      "A brief network drop while renewing your BeatStars sign-in asked you to reconnect, which costs an SMS code. Now only a sign-in BeatStars actually refuses does.",
       "A long upload could fail at the very end because the BeatStars sign-in ran out partway through.",
       "Entering a value the app couldn't accept turned the whole window white.",
       "The log file could contain temporary upload links. It no longer records them.",
@@ -95,10 +96,10 @@ const ENTRIES: Entry[] = [
     version: "0.2.0",
     date: "2026-12-05",
     added: [
-      "Light mode. The app follows the Windows setting until you choose one with the button at the bottom of the sidebar.",
+      "The app has a light mode. It follows the Windows setting until you choose one with the button at the bottom of the sidebar.",
       "The Upload page keeps your draft. Files and details stay when you switch pages, close the app or restart, and restored files are marked as saved copies.",
       "BeatStars and YouTube can be connected straight from the Upload page.",
-      "A warning before uploading a beat whose title is already up, since uploading again makes a new listing and video.",
+      "The app warns before you upload a beat whose title is already up, since uploading again makes a new listing and video.",
       "Render from FL Studio shows which project FL Studio has open.",
     ],
     changed: [
@@ -124,7 +125,7 @@ const ENTRIES: Entry[] = [
     version: "0.1.4",
     date: "2026-12-04",
     added: [
-      "Render from FL Studio on the Upload page. It renders the MP3, WAV and stems of a beat and adds them to the upload. If FL Studio is open, the open project is rendered; otherwise the app opens a chosen project.",
+      "The Upload page has Render from FL Studio. It renders the MP3, WAV and stems of a beat and adds them to the upload. If FL Studio is open, the open project is rendered; otherwise the app opens a chosen project.",
       "Rendered files are named after the beat, BPM and key, for example \"tascam [129bpm, E min]\". The stems and a copy of the WAV are zipped together.",
     ],
     changed: [
@@ -139,8 +140,8 @@ const ENTRIES: Entry[] = [
     version: "0.1.3",
     date: "2026-12-03",
     added: [
-      "A display name, editable under Settings → Profile. Connecting BeatStars fills it in from the BeatStars username.",
-      "A notice stating that the app is in early development, with a contact address for reporting issues.",
+      "You can set a display name in Settings, under Profile. Connecting BeatStars fills it in from the BeatStars username.",
+      "A notice says the app is in early development and gives an address for reporting problems.",
     ],
     changed: [
       "The Upload page was reworked to fit on one screen and is now the page the app opens on. Earlier uploads, with retry and remove, are listed under Overview.",
@@ -156,8 +157,8 @@ const ENTRIES: Entry[] = [
     version: "0.1.2",
     date: "2026-12-02",
     added: [
-      "Per-platform upload status, showing the current step for each platform and the error for any platform that fails.",
-      "Guidance when connecting YouTube during the beta, with a one-click request to be added to the tester list.",
+      "Each platform shows its own upload status: the current step, or the error if it fails.",
+      "Connecting YouTube during the beta shows guidance and a one-click request to join the tester list.",
     ],
     changed: [
       "Upload progress follows the bytes sent and covers all platforms, so the bar no longer restarts for each one.",
@@ -170,14 +171,14 @@ const ENTRIES: Entry[] = [
   {
     version: "0.1.1",
     date: "2026-10-05",
-    changed: ["New application icon."],
+    changed: ["The app has a new icon."],
   },
   {
     version: "0.1.0",
     date: "2026-10-02",
     added: [
-      "First release as a Windows desktop app. Uploads, files and platform sessions stay on the user's computer; nothing is stored on our servers.",
-      "Tray icon and automatic updates.",
+      "First release as a Windows desktop app. Uploads, files and platform sessions stay on your PC. Nothing is stored on our servers.",
+      "The app has a tray icon and updates itself.",
     ],
     changed: [
       "The BeatStars password is no longer stored. Only the session is kept, and the app asks to reconnect when it expires.",
@@ -192,8 +193,8 @@ const ENTRIES: Entry[] = [
     version: "Early development",
     date: "2026-05",
     added: [
-      "YouTube connection and upload, with upload progress.",
-      "BeatStars connection and upload without a browser, including SMS verification.",
+      "You can connect YouTube and upload to it, with upload progress.",
+      "You can connect BeatStars and upload to it without a browser, including SMS verification.",
     ],
   },
 ];

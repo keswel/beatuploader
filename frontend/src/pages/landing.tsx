@@ -29,7 +29,7 @@ const WITH_APP = [
 ];
 
 const FEATURES = [
-  { title: "Stems from FL Studio in one click", body: "It renders the project you have open into the MP3 and the WAV, named with the BPM and key, plus a stem for each mixer track, zipped for BeatStars. Your project is never saved over." },
+  { title: "Stems from FL Studio in one click", body: "It renders the project you have open into the MP3, the WAV and a stem for each mixer track. The files are named with the BPM and key, and the stems are zipped for BeatStars. Your project is never saved over." },
   { title: "BeatStars and YouTube at once", body: "One upload publishes the beat on BeatStars and posts it to your channel." },
   { title: "Licenses from your files", body: "Add a WAV and stems and the matching license tiers turn on, at your own BeatStars prices." },
   { title: "A YouTube video, made for you", body: "No video? It makes one from your cover art and the WAV." },
@@ -42,8 +42,8 @@ const FAQ = [
     q: "Why does Windows warn me when I install it?",
     a: (
       <>
-        Beatuploader isn't code-signed yet, so Windows shows a blue “Windows
-        protected your PC” screen, as it does for any new app like it. Click{" "}
+        Beatuploader isn't code-signed yet, so Windows shows a blue "Windows
+        protected your PC" screen, as it does for any new app like it. Click{" "}
         <b>More info</b>, then <b>Run anyway</b>. You only do this once;
         updates install without it.
       </>
@@ -110,7 +110,7 @@ export function LandingPage() {
                 <span className="release-dot" aria-hidden />
                 <span>
                   <b>1.0 is out now!</b> Thanks to everyone who tested the beta.
-                  Uploads are steadier than ever.{" "}
+                  Retrying an upload no longer posts a beat twice.{" "}
                   <span className="release-more">See what's new →</span>
                 </span>
               </Link>
@@ -120,15 +120,15 @@ export function LandingPage() {
               </h1>
               <div className="paper intro" id="download">
                 <p>
-                  Free for Windows. Beatuploader exports your beat from FL Studio
-                  for you, MP3, WAV and stems, and posts it to <b>BeatStars</b>{" "}
-                  and <b>YouTube</b> in one go.
+                  Free for Windows. Beatuploader exports the MP3, WAV and stems of
+                  your beat from FL Studio and posts it to BeatStars and YouTube
+                  in one go.
                 </p>
                 <DownloadButton onClick={started} />
               </div>
               <ul className="chips">
                 <li><MonitorIcon />Runs on your PC</li>
-                <li><LockIcon />Logins stay on your computer</li>
+                <li><LockIcon />Logins stay on your PC</li>
                 <li><UserOffIcon />No account to make</li>
               </ul>
             </div>
@@ -137,7 +137,7 @@ export function LandingPage() {
               <DemoVideo />
               <figcaption className="paper">
                 <b>This is the whole app.</b> Drop in the files, fill in the
-                details, press upload. Each platform shows what it's doing
+                details, press Upload. Each platform shows what it's doing
                 until it's live.
               </figcaption>
             </figure>
@@ -156,9 +156,9 @@ export function LandingPage() {
                 <span className="label">With Beatuploader</span>
                 <ol>{WITH_APP.map((s) => <li key={s}>{s}</li>)}</ol>
                 <p>
-                  Under a minute from finished beat to Upload. Licenses and the
-                  YouTube video are handled for you, and your description
-                  template can add the BeatStars link.
+                  It takes under a minute from finished beat to Upload.
+                  Beatuploader turns on the licenses and makes the YouTube
+                  video. Your description template can add the BeatStars link.
                 </p>
               </div>
             </div>
@@ -185,9 +185,9 @@ export function LandingPage() {
             <div className="privacy-copy">
               <h2>Your accounts stay yours.</h2>
               <p>
-                Beatuploader runs entirely on your PC. There's no Beatuploader
-                account and no server in between: it talks to BeatStars and
-                YouTube directly, from your computer.
+                Beatuploader runs on your PC. There's no Beatuploader account
+                and no server in between. The app talks to BeatStars and
+                YouTube directly from your PC.
               </p>
               <Link className="ghost" to="/devlog">See what's new in the devlog</Link>
             </div>
@@ -195,14 +195,14 @@ export function LandingPage() {
               <li className="paper">
                 <b>Your password is never stored</b>
                 <span>
-                  You sign in once. Only an encrypted session is kept, on your
-                  PC, locked with a key in Windows' own credential vault.
+                  You sign in once. Beatuploader keeps only an encrypted session
+                  on your PC, locked with a key in the Windows credential vault.
                 </span>
               </li>
               <li className="paper">
                 <b>Nothing is sent to us</b>
                 <span>
-                  No analytics, tracking or crash reports in the app. Your beats
+                  The app has no analytics, tracking or crash reports. Your beats
                   go from your PC to the platforms you pick.
                 </span>
               </li>
@@ -400,12 +400,12 @@ function DownloadStartedDialog({
             <li>
               <span className="n" aria-hidden>2</span>
               <span>
-                Windows says it “protected your PC”. That's expected for a new
+                Windows says it "protected your PC". That's expected for a new
                 app that isn't code-signed yet. Click <span className="key">More info</span>{" "}
                 then <span className="key">Run anyway</span>. Only this once.
               </span>
             </li>
-            <li><span className="n" aria-hidden>3</span><span>Sign in to BeatStars in the app, and your first upload is ready to go.</span></li>
+            <li><span className="n" aria-hidden>3</span><span>Sign in to BeatStars in the app, and you can upload your first beat.</span></li>
           </ol>
           <YouTubeAccessForm />
           <div className="dl-actions">
