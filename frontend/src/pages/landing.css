@@ -97,10 +97,13 @@
   line-height: 1.12;
   letter-spacing: -0.02em;
 }
-.landing .hero h1 { font-size: clamp(2.4rem, 3.5vw, 3.4rem); }
+/* Capped so "Post everywhere." fits the hero column (about 445px) on one line. */
+.landing .hero h1 { font-size: clamp(2.4rem, 3.5vw, 3rem); }
 .landing h1 .row { display: block; }
 .landing h1 .row + .row { margin-top: 0.16em; margin-left: clamp(0px, 10vw, 150px); font-style: italic; }
-.landing .hero h1 .row + .row { margin-left: 0; }
+/* Upright like the first line: the italic's swash w and y read as clutter at
+   this size, and its width broke "Post everywhere." over two lines. */
+.landing .hero h1 .row + .row { margin-left: 0; font-style: normal; }
 .landing .demo { grid-column: 6 / span 7; align-self: center; margin: 0; display: grid; gap: 14px; min-width: 0; scroll-margin-top: 24px; }
 .landing .demo figcaption { padding: 12px 16px; font-size: 14.5px; color: var(--ink-soft); }
 .landing .demo figcaption b { color: var(--ink); }
@@ -224,9 +227,9 @@
 /* ---------- download button + its meta line ---------- */
 .landing .dl { display: grid; justify-items: start; gap: 14px; }
 
-/* Trust chips under the hero card. */
-.landing .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-.landing .chips li { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; background: var(--cloud); border: 1px solid var(--ink); font-size: 14.5px; font-weight: 500; }
+/* Trust points under the download button, inside the hero card. */
+.landing .chips { list-style: none; margin: 0; padding: 16px 0 0; border-top: 1px dashed #c9d1e0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.landing .chips li { display: inline-flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 500; }
 .landing .chips svg { width: 16px; height: 16px; color: var(--sky-deep); flex: none; }
 
 /* ---------- by hand vs with the app ---------- */
@@ -248,8 +251,9 @@
 .landing section.features { border-block: 1px solid var(--ink); }
 .landing .features .wrap { padding-block: clamp(72px, 10vw, 120px); display: grid; gap: clamp(28px, 4vw, 44px); }
 .landing .features h2 .strip { line-height: 1.25; }
-.landing .feature-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
-.landing .feature-grid li { padding: 24px 26px; display: grid; align-content: start; gap: 8px; }
+/* One panel over the sky, not a card per feature. */
+.landing .feature-grid { list-style: none; margin: 0; padding: clamp(24px, 3vw, 40px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: clamp(24px, 3vw, 36px) clamp(28px, 3.4vw, 48px); }
+.landing .feature-grid li { display: grid; align-content: start; gap: 8px; }
 .landing .feature-grid b { font-size: 18.5px; }
 .landing .feature-grid span { color: var(--ink-soft); }
 
@@ -259,8 +263,10 @@
 .landing .privacy-copy p { margin: 0; font-size: 18px; color: var(--ink-soft); max-width: 44ch; }
 .landing .ghost { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: #fff; font-weight: 700; font-size: 15px; }
 .landing .ghost:hover { box-shadow: 3px 3px 0 var(--lilac); }
-.landing .privacy-points { flex: 1 1 440px; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.landing .privacy-points li { padding: 20px 24px; display: grid; gap: 4px; }
+/* Ruled like the FAQ: the section is plain paper, so no card per point. */
+.landing .privacy-points { flex: 1 1 440px; min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; }
+.landing .privacy-points li { padding: 20px 2px; display: grid; gap: 4px; border-top: 1px solid var(--ink); }
+.landing .privacy-points li:last-child { border-bottom: 1px solid var(--ink); }
 .landing .privacy-points b { font-size: 17.5px; }
 .landing .privacy-points span { color: var(--ink-soft); }
 .landing .privacy-points a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--lilac); text-decoration-thickness: 2px; }
