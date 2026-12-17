@@ -125,12 +125,12 @@ export function LandingPage() {
                   in one go.
                 </p>
                 <DownloadButton onClick={started} />
+                <ul className="chips">
+                  <li><MonitorIcon />Runs on your PC</li>
+                  <li><LockIcon />Logins stay on your PC</li>
+                  <li><UserOffIcon />No account to make</li>
+                </ul>
               </div>
-              <ul className="chips">
-                <li><MonitorIcon />Runs on your PC</li>
-                <li><LockIcon />Logins stay on your PC</li>
-                <li><UserOffIcon />No account to make</li>
-              </ul>
             </div>
 
             <figure className="demo" id="demo">
@@ -169,9 +169,9 @@ export function LandingPage() {
           <HolidaySnow />
           <div className="wrap">
             <h2><span className="strip">What it does for you</span></h2>
-            <ul className="feature-grid">
+            <ul className="feature-grid paper">
               {FEATURES.map((f) => (
-                <li key={f.title} className="paper">
+                <li key={f.title}>
                   <b>{f.title}</b>
                   <span>{f.body}</span>
                 </li>
@@ -192,21 +192,21 @@ export function LandingPage() {
               <Link className="ghost" to="/devlog">See what's new in the devlog</Link>
             </div>
             <ul className="privacy-points">
-              <li className="paper">
+              <li>
                 <b>Your password is never stored</b>
                 <span>
                   You sign in once. Beatuploader keeps only an encrypted session
                   on your PC, locked with a key in the Windows credential vault.
                 </span>
               </li>
-              <li className="paper">
+              <li>
                 <b>Nothing is sent to us</b>
                 <span>
                   The app has no analytics, tracking or crash reports. Your beats
                   go from your PC to the platforms you pick.
                 </span>
               </li>
-              <li className="paper">
+              <li>
                 <b>Free, without ads</b>
                 <span>
                   Uploading to BeatStars and YouTube is free and always will be.{" "}
