@@ -180,12 +180,12 @@ export function LandingPage() {
           <div className="wrap">
             <div className="companion">
               <div className="companion-copy">
-                <h2><span className="strip">Upload right from FL&nbsp;Studio.</span></h2>
+                <h2><span className="strip">Your companion in FL&nbsp;Studio.</span></h2>
                 <div className="paper">
                   <p>
-                    <b>Open the companion.</b> Hover over the Beatuploader bubble
-                    in FL Studio to see which project is open. Click it to add
-                    your cover art, BPM and key.
+                    <b>Look in the bottom-right corner of FL Studio.</b> With
+                    Beatuploader running, hover over its bubble to see the open
+                    project. Click it to add your cover art, BPM and key.
                   </p>
                   <img src="/companion-hover.png" width="174" height="56" loading="lazy"
                     alt="The companion bubble shows OSAKA and the Upload action" />
