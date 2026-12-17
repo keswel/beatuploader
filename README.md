@@ -16,7 +16,7 @@ The app runs on the producer's PC, and nothing is stored on our servers. There i
 ## Status
 
 - YouTube works. The app uploads each beat as a private video. Without a video file, it makes one from the cover art, or a black frame, over the audio. While the Google app is in Testing mode, only listed test users can connect, so the app asks other producers for their Google account first.
-- BeatStars works. The producer signs in with email, password and an SMS code in the app's own dialog. The upload sends the audio, stems and cover art, sets the licenses and price, and publishes the beat.
+- BeatStars works. The producer signs in with email, password and an SMS code in the app's own dialog. The upload sends the audio, stems and cover art, turns on the licenses that match the files, at the producer's own BeatStars prices, and publishes the beat.
 - On the Upload page, "Render from FL Studio" renders the open project, or an `.flp` the producer picks, and fills the MP3, Master and Stems slots.
 - SoundCloud is built but not live. It needs app credentials, which need an Artist Pro account.
 - Spotify, Audiomack and Bandcamp are names only.
