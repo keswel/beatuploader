@@ -504,10 +504,14 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   as the website; both mock `lib/api.ts` (`lib/api.test.tsx`, which tests it,
   stubs `fetch`), never the network.
 - CI (`.github/workflows/ci.yml`) runs the backend, frontend and desktop jobs
-  on every PR, each one group of `tools/check_all.py` (ruff and pytest; ESLint,
-  Vitest, both builds and no analytics in the desktop bundle; `cargo check`);
-  the `main` ruleset requires all three. `npm run check` runs the same script
-  locally, so a green run there means CI's checks passed.
+  on Windows on every PR, each one group of `tools/check_all.py` (ruff and
+  pytest; ESLint, Vitest, both builds and no analytics in the desktop bundle;
+  `cargo check`); the `main` ruleset requires all three. A `backend-linux` job
+  runs the backend group on Ubuntu too, so a Windows-only test without its
+  `skipif` fails there instead of in an agent's Linux run. `npm run check`
+  runs the same script locally, so a green run there means CI's checks
+  passed. Off Windows it reports `cargo check` as not run (the shell's crate
+  only builds for Windows) without failing.
   `protected-paths.yml` labels a PR `touches-rules` when it changes a path in
   `.github/protected-paths.txt`, deletes a test, or leaves a test file with
   fewer assertions; the same path list is an "ask" rule in the checked-in

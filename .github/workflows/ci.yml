@@ -27,6 +27,23 @@ jobs:
       - name: Checks
         run: python tools/check_all.py backend
 
+  # Agents also run the checks on Linux (cloud sessions, WSL). A Windows-only
+  # test without its skipif turns their run red for nothing; this catches it.
+  backend-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install
+        working-directory: backend
+        run: python -m pip install -e ".[dev]"
+      - name: Checks
+        run: python tools/check_all.py backend
+
   frontend:
     runs-on: windows-latest
     steps:

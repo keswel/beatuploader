@@ -24,7 +24,7 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +98,8 @@ def _uninstaller_folder(command: str) -> Path | None:
     else:
         m = re.match(r"(.+?\.exe)\b", command, re.IGNORECASE)
         exe = m.group(1) if m else command
-    return Path(exe).parent if exe else None
+    # A registry value is a Windows path whatever the host, so the tests can run anywhere.
+    return Path(PureWindowsPath(exe).parent) if exe else None
 
 
 def find_install(program_files: Path | None = None) -> FlInstall | None:

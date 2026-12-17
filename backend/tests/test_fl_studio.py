@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import sys
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -154,7 +154,7 @@ def test_find_install_finds_a_custom_folder_through_the_uninstall_list(tmp_path,
     ],
 )
 def test_uninstaller_folder(command, folder):
-    assert fl_render._uninstaller_folder(command) == Path(folder)
+    assert PureWindowsPath(fl_render._uninstaller_folder(command)) == PureWindowsPath(folder)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows registry")
@@ -343,6 +343,7 @@ def test_ensure_on_reads_the_led_once_the_dialog_has_painted_it(monkeypatch):
     assert led.on
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing")
 def test_closed_is_false_while_a_file_is_open(tmp_path):
     f = tmp_path / "beat_Master.wav"
     f.write_bytes(b"RIFF")
