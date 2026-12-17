@@ -5,7 +5,8 @@
 
 CI's jobs call this same script, one group each, so a green run here means
 the same checks passed. A check whose tool isn't installed is reported as not
-run, never as passed.
+run, never as passed. A Windows-only check off Windows is reported as not run
+there and doesn't fail the run: CI runs it on Windows.
 """
 
 import shutil
@@ -39,8 +40,15 @@ GROUPS = {
     ],
 }
 
+# The shell is a Windows app: off Windows its crate needs GTK and then fails on
+# `cfg(windows)` code, so a red there would say nothing about the change.
+WINDOWS_ONLY = {"cargo check"}
+
 
 def run(name: str, cwd: Path, command: list[str]) -> tuple[str, float]:
+    if name in WINDOWS_ONLY and sys.platform != "win32":
+        print(f"  {name}: NOT RUN (Windows-only; CI runs it on Windows)", flush=True)
+        return "windows only", 0.0
     tool = shutil.which(command[0]) or (command[0] if Path(command[0]).exists() else None)
     if tool is None:
         print(f"  {name}: NOT RUN ({command[0]} isn't installed)", flush=True)
@@ -67,10 +75,14 @@ def main(groups: list[str]) -> int:
     for group in groups or list(GROUPS):
         print(f"{group}:", flush=True)
         results += [(f"{group}: {name}", *run(name, cwd, cmd)) for name, cwd, cmd in GROUPS[group]]
-    bad = [(name, status) for name, status, _ in results if status != "ok"]
+    bad = [(name, status) for name, status, _ in results if status not in ("ok", "windows only")]
+    elsewhere = [name for name, status, _ in results if status == "windows only"]
     print()
     if not bad:
-        print(f"All {len(results)} checks passed." if len(results) > 1 else "The check passed.")
+        ran = len(results) - len(elsewhere)
+        print(f"All {ran} checks passed." if ran > 1 else "The check passed." if ran else "No check ran.")
+        if elsewhere:
+            print(f"Not run here (Windows-only): {', '.join(elsewhere)}.")
         return 0
     print(f"{len(bad)} of {len(results)} checks didn't pass:")
     for name, status in bad:

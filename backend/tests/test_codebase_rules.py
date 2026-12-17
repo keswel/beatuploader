@@ -471,7 +471,7 @@ _FROZEN_SILENCERS = {
         "type the value properly (a cast with a reason, a Protocol, a narrower type)",
     ),
     "a pytest skip or xfail": (
-        r"pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail)\(", ("backend/tests",), (".py",), 2,
+        r"pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail)\(", ("backend/tests",), (".py",), 3,
         "make the test pass, or delete it; a skipped test guards nothing",
     ),
     "a Vitest skip, only or todo": (

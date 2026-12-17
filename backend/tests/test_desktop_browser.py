@@ -3,7 +3,16 @@ quitting or updating Beatuploader never closes the producer's browser."""
 import subprocess
 import webbrowser
 
+import pytest
+
 from app import desktop
+
+
+@pytest.fixture(autouse=True)
+def _windows_creation_flags(monkeypatch):
+    # Windows-only constants; their real values let these tests run on any OS.
+    monkeypatch.setattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000, raising=False)
+    monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
 
 
 def test_the_browser_is_opened_outside_the_shells_job(monkeypatch):
