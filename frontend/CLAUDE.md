@@ -108,7 +108,10 @@ what to do.
 - A new page goes in `WEBSITE_PAGES` in `App.tsx` (title and prerender list)
   and in `public/sitemap.xml`, or crawlers won't see it.
 - Every release gets a `pages/devlog.tsx` entry (see the `release` skill).
-- The Download button is a plain link to the installer, never behind a form.
+- The Download button is a real link to the installer (it works without
+  JavaScript and for "save link"). A click may ask for the YouTube-access
+  email first, but the ask always has a Skip that downloads at once: the
+  email is never required.
   The site doesn't link to the GitHub repo.
 
 ---
