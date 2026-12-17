@@ -251,6 +251,24 @@
 .landing section.features { border-block: 1px solid var(--ink); }
 .landing .features .wrap { padding-block: clamp(72px, 10vw, 120px); display: grid; gap: clamp(28px, 4vw, 44px); }
 .landing .features h2 .strip { line-height: 1.25; }
+.landing .companion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 38%);
+  align-items: center;
+  gap: clamp(24px, 6vw, 80px);
+  margin-bottom: clamp(16px, 3vw, 40px);
+}
+.landing .companion-copy h2 { text-wrap: balance; }
+.landing .companion-copy { display: grid; gap: 28px; }
+.landing .companion-copy .paper { display: grid; gap: 16px; padding: clamp(20px, 3vw, 36px); font-size: 17px; }
+.landing .companion-copy p { margin: 0; }
+.landing .companion-copy img + p { border-top: 1px dashed #c9d1e0; padding-top: 20px; }
+.landing .companion img { max-width: 100%; height: auto; }
+.landing .companion-panel { justify-self: center; }
+@media (max-width: 760px) {
+  .landing .companion { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* One panel over the sky, not a card per feature. */
 .landing .feature-grid { list-style: none; margin: 0; padding: clamp(24px, 3vw, 40px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: clamp(24px, 3vw, 36px) clamp(28px, 3.4vw, 48px); }
 .landing .feature-grid li { display: grid; align-content: start; gap: 8px; }
