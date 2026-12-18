@@ -45,6 +45,27 @@ build-time feature flags are also checked, in
   A supporter build would also need its own updater feed, or updating from the
   public `latest.json` would replace it.
 
+## Sandbox (`sandbox.rs`)
+
+`--sandbox [--sandbox-dir <folder>] [--sandbox-fail <modes>]`: fake platforms
+in a data folder of its own. How it works, for people: `ARCHITECTURE.md`,
+"Sandbox".
+
+- **A sandbox never touches the producer's real app.** Refuse the real data
+  folder (or one around or inside it) and any folder with files in it that
+  the sandbox didn't make (`.sandbox`), before anything starts. The backend
+  checks too; don't drop either side.
+- **Everything the real app does on its own is off in a sandbox**: the
+  single-instance plugin (it would hand the launch to the real app), the
+  updater, "Start with Windows", the compiled-in YouTube credentials and
+  the file log (it logs to the console). A new such behaviour gets the same
+  check on `sandbox::active()`.
+- **A sandbox that can't start says why and ends**: stderr, `report_failure`'s
+  file in `%TEMP%` (a release build has no console) and exit code 2 (flags) or
+  3 (startup), because no one is at the splash to press Restart.
+- FL Studio rendering stays real in a sandbox (it opens the producer's FL), so
+  "never touches the real app" covers data, accounts and updates, not FL.
+
 ## Releases
 
 Use the `release` skill (`.claude/skills/release/SKILL.md`). In short:

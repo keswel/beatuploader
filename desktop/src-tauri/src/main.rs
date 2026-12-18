@@ -16,6 +16,7 @@
 mod companion;
 mod features;
 mod job;
+mod sandbox;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -104,11 +105,22 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Sidecar, S
     // Google "Desktop app" OAuth client, baked in at build time (see
     // desktop/README.md). For desktop clients Google doesn't treat the
     // secret as confidential. In dev, the backend reads them from the env.
-    if let Some(id) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_ID") {
-        cmd.env("YOUTUBE_CLIENT_ID", id);
-    }
-    if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
-        cmd.env("YOUTUBE_CLIENT_SECRET", secret);
+    // Not in the sandbox: its fake platforms need no credentials.
+    let sandbox = sandbox::active();
+    match sandbox {
+        Some(sandbox) => {
+            cmd.env("SANDBOX", "1")
+                .env("DATA_DIR", &sandbox.dir)
+                .env("SANDBOX_FAIL", &sandbox.fail);
+        }
+        None => {
+            if let Some(id) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_ID") {
+                cmd.env("YOUTUBE_CLIENT_ID", id);
+            }
+            if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
+                cmd.env("YOUTUBE_CLIENT_SECRET", secret);
+            }
+        }
     }
     // The page asks the sidecar which features this build has.
     cmd.env("FEATURES", serde_json::to_string(features::all()).unwrap_or_default());
@@ -116,13 +128,17 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Sidecar, S
     // Suspended until it's in its job, so nothing it starts can escape it.
     let mut flags = CREATE_SUSPENDED;
     if !cfg!(debug_assertions) {
-        // For "Start with Windows" (backend/app/services/autostart.py). Not
-        // in dev builds, so they never register themselves.
-        if let Ok(exe) = std::env::current_exe() {
-            cmd.env("BEATUPLOADER_SHELL_EXE", exe);
+        // No console window. The sandbox keeps its output, so a refusal reaches
+        // whoever launched it; it also never registers "Start with Windows".
+        if sandbox.is_none() {
+            // For "Start with Windows" (backend/app/services/autostart.py). Not
+            // in dev builds, so they never register themselves.
+            if let Ok(exe) = std::env::current_exe() {
+                cmd.env("BEATUPLOADER_SHELL_EXE", exe);
+            }
+            // Backend logs to %APPDATA%\Beatuploader\logs.
+            cmd.stdout(Stdio::null()).stderr(Stdio::null());
         }
-        // Backend logs to %APPDATA%\Beatuploader\logs; no console window.
-        cmd.stdout(Stdio::null()).stderr(Stdio::null());
         flags |= CREATE_NO_WINDOW;
     }
     cmd.creation_flags(flags);
@@ -239,6 +255,12 @@ fn show_error_js(message: &str) -> String {
 
 fn show_startup_error(app: &AppHandle, message: &str) {
     log::error!("{message}");
+    if sandbox::active().is_some() {
+        // Nobody is at the splash to press Restart: end the launch, with why.
+        sandbox::report_failure(message);
+        app.exit(3);
+        return;
+    }
     let loaded = {
         let state = app.state::<Splash>();
         let mut splash = state.0.lock().unwrap();
@@ -348,6 +370,10 @@ fn start_backend(app: AppHandle, first_launch: bool) {
 }
 
 async fn check_for_updates(app: AppHandle, user_initiated: bool) {
+    // A sandbox must never install over the app it runs from.
+    if sandbox::active().is_some() {
+        return;
+    }
     let result = match app.updater() {
         Ok(updater) => updater.check().await,
         Err(e) => Err(e),
@@ -510,21 +536,35 @@ fn main() {
         default_hook(info);
     }));
 
+    if let Err(e) = sandbox::init() {
+        sandbox::report_failure(&e);
+        std::process::exit(2);
+    }
+    let sandboxed = sandbox::active().is_some();
+
     let mut logger = tauri_plugin_log::Builder::new()
         .clear_targets()
-        .target(Target::new(log_target()))
         .level(log::LevelFilter::Info)
         .max_file_size(1_000_000)
         .rotation_strategy(RotationStrategy::KeepSome(3));
-    if cfg!(debug_assertions) {
+    // The sandbox's folder isn't made yet, and the real logs stay the
+    // producer's: it logs to the console only.
+    if !sandboxed {
+        logger = logger.target(Target::new(log_target()));
+    }
+    if cfg!(debug_assertions) || sandboxed {
         logger = logger.target(Target::new(TargetKind::Stdout));
     }
 
-    tauri::Builder::default()
-        // Must be first: a second launch just focuses the running instance.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    if !sandboxed {
+        // Must be first: a second launch just focuses the running instance. A
+        // sandbox is its own instance, beside the real app.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
-        }))
+        }));
+    }
+    builder
         .plugin(logger.build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -538,6 +578,10 @@ fn main() {
         })
         .setup(|app| {
             log::info!("Beatuploader {} starting", app.package_info().version);
+            if let (Some(sandbox), Some(window)) = (sandbox::active(), app.get_webview_window("main")) {
+                log::info!("Sandbox: fake platforms, data in {}", sandbox.dir.display());
+                let _ = window.set_title("Beatuploader (sandbox)");
+            }
             build_tray(app.handle())?;
             // Started with Windows: stay in the tray (the window starts hidden).
             if !std::env::args().any(|a| a == "--hidden") {

@@ -9,6 +9,7 @@ from app.api import (
     library,
     local_state,
     platforms,
+    sandbox,
     stats,
     uploads,
     waitlist,
@@ -36,6 +37,9 @@ if get_settings().local_mode:
     api_router.include_router(local_state.router)
     # Whether an upload or render is running, for the shell's update prompt.
     api_router.include_router(activity.router)
+    if get_settings().sandbox:
+        # What the fake platforms published, and what they do next.
+        api_router.include_router(sandbox.router)
 else:
     api_router.include_router(auth.router)
     # The one shared signup and tester list. The desktop app posts to the

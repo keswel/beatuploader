@@ -25,6 +25,7 @@ from app.models.platform import PlatformProvider
 from app.services.artwork_cleanup import clear_old_artwork
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
+from app.services.platforms import sandbox
 
 # uvicorn only configures its own loggers; without this the app's INFO lines
 # ("Sent email to …") never reach the hosted logs. On desktop, app/desktop.py
@@ -93,6 +94,9 @@ async def lifespan(_: FastAPI):
             await ensure_local_user()
         except Exception:
             log.exception("creating the local user failed at startup")
+    if settings.sandbox:
+        log.warning("SANDBOX: fake platforms; no real platform is contacted.")
+        await sandbox.connect_all()
     # Best-effort: keep going if the prune fails.
     try:
         prune_diagnostics()
@@ -234,6 +238,8 @@ if settings.local_mode and settings.frontend_dist_dir:
         tags = f'<meta name="beatuploader-session" content="{settings.local_session_token}">'
         if prefs.theme:
             tags += f'<meta name="beatuploader-theme" content="{prefs.theme}">'
+        if settings.sandbox:
+            tags += '<meta name="beatuploader-sandbox" content="1">'
         if prefs.dev_notice_dismissed:
             tags += '<meta name="beatuploader-dev-notice" content="dismissed">'
         return _index_html.replace("</head>", tags + "</head>", 1)

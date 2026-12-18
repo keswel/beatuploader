@@ -42,6 +42,10 @@ entry in `registry.py`. How they fit into an upload: `ARCHITECTURE.md`,
     before the schema checked them.
   - The draft (`/api/draft/meta`, `schemas/local_state.py`) must never be
     stricter than the form.
+- **A new connector gets a fake in the sandbox** (`sandbox.py`): the registry
+  swaps every connector, so it already does, but anything it adds to the
+  contract (a new callback, a new outcome) must be added to the fake too, or
+  `beatuploader --sandbox` stops matching the real pipeline.
 - Tests use an httpx `MockTransport` (see `tests/test_beatstars_http.py`).
   **Never hit a live platform API in tests.**
 - The repo is public. Docs and comments about an integration cover the rules

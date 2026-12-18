@@ -97,6 +97,13 @@ class Settings(BaseSettings):
     # X-Beatuploader-Session. Stops other websites in the user's browser from
     # driving the local API (CSRF / DNS rebinding).
     local_session_token: str = ""
+    # Sandbox mode (`beatuploader --sandbox`, set by the shell): the platform
+    # connectors are fakes that never leave the PC, so agents and tests can run
+    # the whole upload pipeline. See app/sandbox.py.
+    sandbox: bool = False
+    # What the fakes do at launch, e.g. "beatstars=expired,youtube=slow"
+    # (services/platforms/sandbox.py has the modes).
+    sandbox_fail: str = ""
     # The build's feature flags, e.g. {"companion": false}. Set by the shell
     # (FEATURES, JSON) from desktop/features.json; see desktop features.rs.
     # Served at GET /api/features. Empty means every feature is off.
@@ -112,6 +119,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
+    if s.sandbox and not s.local_mode:
+        raise RuntimeError("SANDBOX only runs in the desktop app's local mode.")
     if s.local_mode:
         _apply_local_mode(s)
     _validate_secrets(s)
@@ -134,13 +143,19 @@ def _apply_local_mode(s: Settings) -> None:
     """
     from app.local_secrets import get_or_create_encryption_key
 
-    data_dir = Path(s.data_dir) if s.data_dir else default_data_dir()
-    data_dir.mkdir(parents=True, exist_ok=True)
+    if s.sandbox:
+        from app.sandbox import claim_data_dir
+
+        # Never the default: that is the producer's real data.
+        data_dir = claim_data_dir(s.data_dir, default_data_dir())
+    else:
+        data_dir = Path(s.data_dir) if s.data_dir else default_data_dir()
+        data_dir.mkdir(parents=True, exist_ok=True)
     s.data_dir = str(data_dir)
     s.database_url = f"sqlite+aiosqlite:///{(data_dir / 'beatuploader.db').as_posix()}"
     s.storage_dir = str(data_dir / "storage")
     s.jwt_secret = secrets.token_urlsafe(48)
-    s.token_encryption_key = get_or_create_encryption_key(data_dir)
+    s.token_encryption_key = get_or_create_encryption_key(data_dir, use_vault=not s.sandbox)
     s.run_migrations_on_boot = True
 
     base = f"http://127.0.0.1:{s.local_port}"

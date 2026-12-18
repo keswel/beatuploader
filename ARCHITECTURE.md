@@ -128,6 +128,55 @@ off until it loads. A supporter build would be the same code with a feature
 on, plus its own update feed (otherwise updating from the public feed would
 replace it with the public build).
 
+### Sandbox
+
+`beatuploader --sandbox` runs the whole app against fake BeatStars and
+YouTube, so an agent or a test can run the real upload pipeline without an
+account or a publish. No platform is contacted and nothing is sent to us (the
+page itself still loads its web fonts from Google, as the app always does).
+Other flags: `--sandbox-dir
+<folder>` (the data folder; the default is a new one in `%TEMP%`, and reusing
+a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
+`--hidden` for no window. It runs beside the real app, not instead of it.
+
+- **It can't touch real data.** The shell and the backend each refuse the
+  real data folder, a folder around or inside it, and any other folder that
+  already has files, unless the sandbox made it (a `.sandbox` marker). The
+  encryption key lives in that folder, never in Credential Manager. The shell
+  skips the single-instance check, the updater, "Start with Windows" and the
+  YouTube credentials.
+- **No real connector is reachable.** In the sandbox the registry holds only
+  fakes (`services/platforms/sandbox.py`), and the routes that would sign in
+  or send something (connecting YouTube, the BeatStars login, the YouTube
+  tester request) answer from the sandbox instead. A rule test lists every
+  backend file that can reach the network, so a new one has to answer for it.
+  Fake publish links end in `.invalid`.
+- **Both platforms start connected.** Each fake has a mode: `ok`, `slow`,
+  `expired` (the connection is flagged for reconnecting), `unreachable` (the
+  target fails, the connection stays), `refused` (fails after the draft
+  exists, so a retry finishes it) or `crash` (the generic error). Set them at
+  launch (`--sandbox-fail beatstars=expired,youtube=slow`) or at any time with
+  `PUT /api/sandbox/mode`. `GET /api/sandbox` lists what was "published" with
+  its files' sizes, and `POST /api/sandbox/reset` puts every platform back to
+  `ok` and connected and clears that list; uploads and the library stay, so
+  relaunch with a new folder for a clean slate. These routes exist only in the
+  sandbox.
+- **Finding it.** The sidecar writes `sandbox.json` (URL, session secret,
+  folder, pid) into the data folder and removes it when the shell ends (a
+  killed process leaves it behind, so check the pid). The
+  window title and a banner in the app say it's a sandbox.
+- **Launching it from a script**: pass `--sandbox-dir <folder>` so the folder
+  is known, then poll `<folder>/sandbox.json` and `GET /health` (the file is
+  written before the server answers; check its pid). A refused or failed
+  launch ends the shell with the reason on stderr and in
+  `%TEMP%\Beatuploader-sandbox-error.txt` (a release build has no console, so
+  stderr only helps when the launcher redirects it): exit code 2 for bad
+  flags or folder, 3 when the app couldn't start.
+- **FL Studio is the exception**: a render is not faked. It runs on this PC and
+  publishes nothing, but it opens the real FL Studio, and rendering a project
+  FL has closed temporarily changes FL's saved export settings (see "FL
+  Studio"). Don't render in a sandbox unless that is what's being tested.
+
 ### Updates and releases
 
 The app checks for updates on launch and from tray → "Check for updates",
@@ -524,6 +573,8 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
 - `tools/harness_metrics.py` prints merged PRs, reverts, escaped bugs (issues
   labelled `escaped-bug`) and review catches (`review-catch`) per week; both
   labels have an issue template.
+- `beatuploader --sandbox` is how to run the app without real accounts (see
+  "Sandbox"); the `verify` skill uses it.
 - `GET /health` is a liveness check; `/health/ready` also checks the
   database.
 - Outside debug mode the backend refuses to start with weak secrets; in debug

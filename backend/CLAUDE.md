@@ -81,6 +81,25 @@ strategy biased toward the input that broke it.
   (`POST /platforms/youtube/access-request`, forwarded to the hosted
   waitlist). No analytics, telemetry or crash reports.
 
+## Sandbox (`beatuploader --sandbox`)
+
+The app against fake platforms: `settings.sandbox`, `app/sandbox.py`,
+`services/platforms/sandbox.py`. How it works: `ARCHITECTURE.md`, "Sandbox".
+
+- **Nothing in the sandbox reaches the network.** In the registry every
+  connector is a fake; a route that signs in, sends or opens a browser branches
+  on `get_settings().sandbox` before the call. `test_codebase_rules.py`
+  lists every file that can reach the network: a new one is swapped for a fake
+  or guarded, then listed, with a test in `tests/test_sandbox.py`.
+- **A sandbox never reads or writes the real key or data.** `DATA_DIR` is
+  required and checked (`claim_data_dir`), and the key stays in that folder,
+  never the vault.
+- **A fake keeps the connector contract**, so the real pipeline runs against
+  it: progress, the draft reported before the files, a retry finishing
+  `meta.draft_id`. A new connector rule gets the same in the fake.
+- Routes that exist only in the sandbox (`api/sandbox.py`) are mounted only
+  when `settings.sandbox` is on.
+
 ## Security (desktop)
 
 - Bind 127.0.0.1 only. `LocalSessionMiddleware` rejects any `Host` other than

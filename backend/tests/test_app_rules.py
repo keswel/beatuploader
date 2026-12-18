@@ -172,8 +172,7 @@ print(json.dumps({
 """
 
 
-@pytest.fixture(scope="module")
-def local_app(tmp_path_factory):
+def _local_report(tmp_path_factory, **extra_env):
     env = {
         **os.environ,
         "LOCAL_MODE": "true",
@@ -184,6 +183,7 @@ def local_app(tmp_path_factory):
         # Never touch the developer's real key in the OS vault: with the vault
         # failing, local mode keeps a key file in the throwaway data dir.
         "PYTHON_KEYRING_BACKEND": "keyring.backends.fail.Keyring",
+        **extra_env,
     }
     out = subprocess.run(
         [sys.executable, "-c", _LOCAL_REPORT],
@@ -195,6 +195,17 @@ def local_app(tmp_path_factory):
     # let every check below pass over an empty list.
     assert len(report["routes"]) > 30, f"found only {len(report['routes'])} desktop routes"
     return report
+
+
+@pytest.fixture(scope="module")
+def local_app(tmp_path_factory):
+    return _local_report(tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def sandbox_app(tmp_path_factory):
+    """The desktop app launched with `--sandbox`, which mounts routes of its own."""
+    return _local_report(tmp_path_factory, SANDBOX="1")
 
 
 def _hosted_routes():
@@ -214,8 +225,12 @@ def _calls(route):
 # --- routers -----------------------------------------------------------------
 
 
-def test_every_router_in_app_api_is_mounted(local_app):
-    mounted = {_name(r) for r in _hosted_routes()} | {r["endpoint"] for r in local_app["routes"]}
+def test_every_router_in_app_api_is_mounted(local_app, sandbox_app):
+    mounted = (
+        {_name(r) for r in _hosted_routes()}
+        | {r["endpoint"] for r in local_app["routes"]}
+        | {r["endpoint"] for r in sandbox_app["routes"]}
+    )
     unmounted = []
     for path in sorted((BACKEND / "app" / "api").glob("*.py")):
         router = getattr(importlib.import_module(f"app.api.{path.stem}"), "router", None)

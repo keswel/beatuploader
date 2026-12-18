@@ -25,7 +25,7 @@ from app.schemas.platform import (
     YouTubeAccessRequest,
 )
 from app.services import local_state
-from app.services.platforms import AuthMethod, get_connector, list_connectors
+from app.services.platforms import AuthMethod, get_connector, list_connectors, sandbox
 from app.services.platforms._beatstars_http import BeatStarsApiError
 from app.services.platforms._challenges import (
     cancel_challenge as cancel_bs_challenge,
@@ -132,6 +132,10 @@ async def list_user_platforms(user: CurrentUser, db: DbSession) -> list[Platform
 async def start_connect(provider: PlatformProvider, user: CurrentUser) -> dict:
     """Start an OAuth connect. On the website the frontend redirects to
     ``authorize_url``; on desktop it opens in the system browser."""
+    if get_settings().sandbox:
+        # No sign-in page and no browser: the fake platform is connected at once.
+        await sandbox.connect(provider)
+        return {"authorize_url": "", "state": "", "external": True}
     connector = get_connector(provider)
     try:
         redirect = await connector.start_authorize(user_id=user.id)
@@ -183,7 +187,8 @@ async def request_youtube_access(_: CurrentUser) -> Response:
     """
     if not get_settings().local_mode:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    webbrowser.open(_YOUTUBE_ACCESS_EMAIL_URL)
+    if not get_settings().sandbox:
+        webbrowser.open(_YOUTUBE_ACCESS_EMAIL_URL)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -211,6 +216,13 @@ async def youtube_access_request(
     if not get_settings().local_mode:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     email = str(payload.email).strip().lower()
+    if get_settings().sandbox:
+        # Never sent: the sandbox doesn't reach the waitlist.
+        requested_at = datetime.now(UTC)
+        local_state.update_prefs(
+            youtube_access_email=email, youtube_access_requested_at=requested_at
+        )
+        return YouTubeAccessOut(email=email, requested_at=requested_at)
     try:
         async with httpx.AsyncClient(
             transport=_waitlist_transport, timeout=_WAITLIST_TIMEOUT_S
@@ -369,6 +381,10 @@ async def beatstars_credentials(
     ``{"status": "sms_required", "challenge_id": ...}`` and the login waits
     server-side for the code. Send it with POST /beatstars/sms.
     """
+    if get_settings().sandbox:
+        # The login is never attempted, so these credentials go nowhere.
+        await sandbox.connect(PlatformProvider.beatstars)
+        return {"status": "connected", "account_label": "sandbox beatstars"}
     challenge = create_bs_challenge(user_id=user.id)
     loop = asyncio.get_running_loop()
 

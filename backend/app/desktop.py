@@ -8,6 +8,8 @@ with:
   BEATUPLOADER_SESSION  per-launch API secret (see main.LocalSessionMiddleware)
   YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET   Google "Desktop app" OAuth client,
                         baked into the shell at build time
+  SANDBOX=1, DATA_DIR, SANDBOX_FAIL   `beatuploader --sandbox`: fake platforms
+                        in their own data folder (app/sandbox.py)
 
 and keeps our stdin open. When the shell exits — even if it crashes — stdin
 hits EOF and we exit too, so a backend is never orphaned holding the port or
@@ -16,6 +18,7 @@ the install dir's file locks (which would break the auto-updater).
 
 from __future__ import annotations
 
+import json
 import logging
 import logging.handlers
 import os
@@ -73,13 +76,34 @@ def _configure_logging(data_dir: Path) -> None:
 _URL_LOGGERS = ("httpx", "httpcore", "googleapiclient", "google_auth_httplib2")
 
 
-def _exit_when_parent_dies() -> None:
+def _write_sandbox_info(settings) -> Path:
+    """Where an agent finds the sandbox's port and session secret, in its own
+    folder. Removed when the shell goes, so a stale one never points at
+    another program on that port."""
+    path = Path(settings.data_dir) / "sandbox.json"
+    path.write_text(
+        json.dumps(
+            {
+                "url": f"http://127.0.0.1:{settings.local_port}",
+                "session": settings.local_session_token,
+                "data_dir": settings.data_dir,
+                "pid": os.getpid(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _exit_when_parent_dies(cleanup: Path | None = None) -> None:
     def watch() -> None:
         # However the read ends (EOF, a closed or broken pipe), end the process.
         try:
             while sys.stdin.read(1024):
                 pass
         finally:
+            if cleanup is not None:
+                cleanup.unlink(missing_ok=True)
             os._exit(0)
 
     if sys.stdin is not None:
@@ -124,10 +148,18 @@ def main() -> None:
     _configure_env()
 
     from app.config import get_settings
+    from app.sandbox import SandboxRefused
 
-    settings = get_settings()
+    try:
+        settings = get_settings()
+        if settings.sandbox:
+            from app.services.platforms import sandbox
+
+            sandbox.load_modes(settings.sandbox_fail)
+    except (SandboxRefused, ValueError) as exc:
+        sys.exit(f"Beatuploader sandbox: {exc}")
     _configure_logging(Path(settings.data_dir))
-    _exit_when_parent_dies()
+    _exit_when_parent_dies(_write_sandbox_info(settings) if settings.sandbox else None)
     _open_browsers_outside_the_job()
 
     import uvicorn

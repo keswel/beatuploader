@@ -467,7 +467,7 @@ def test_strengthened_or_unrelated_changes_are_not_flagged():
 # down: a new one fails, and removing one asks to lower the number here.
 _FROZEN_SILENCERS = {
     "`# type: ignore`": (
-        r"#\s*type:\s*ignore", ("backend/app", "backend/tests", "backend/alembic"), (".py",), 10,
+        r"#\s*type:\s*ignore", ("backend/app", "backend/tests", "backend/alembic"), (".py",), 9,
         "type the value properly (a cast with a reason, a Protocol, a narrower type)",
     ),
     "a pytest skip or xfail": (
@@ -674,3 +674,47 @@ def test_types_ts_declares_no_field_the_backend_lacks():
     assert not problems, (
         "lib/types.ts must match the Pydantic schemas (frontend/CLAUDE.md):\n" + "\n".join(problems)
     )
+
+
+# Backend files that can reach the network or open a browser, and why none of
+# them is a way out of the sandbox (`beatuploader --sandbox` must send nothing
+# anywhere). A new file here needs the same answer.
+_OUTBOUND = {
+    # The five real connectors, which the sandbox replaces with fakes.
+    "app/services/platforms/_beatstars_http.py": "connector",
+    "app/services/platforms/_browser.py": "connector",
+    "app/services/platforms/beatstars.py": "connector",
+    "app/services/platforms/soundcloud.py": "connector",
+    "app/services/platforms/youtube.py": "connector",
+    # The routes that sign in or send, each with a `settings.sandbox` branch
+    # before the call (tests/test_sandbox.py).
+    "app/api/platforms.py": "sandbox branches",
+    # Hosted only: not mounted in local mode.
+    "app/services/email.py": "hosted only",
+    "app/services/google_signin.py": "hosted only",
+    # Only opens the system browser for a URL a route above chose.
+    "app/desktop.py": "browser launcher",
+}
+_OUTBOUND_IMPORT = re.compile(
+    r"^\s*(import|from) (httpx|requests|urllib\.request|googleapiclient|google\.auth|"
+    r"google_auth|playwright|webbrowser|socket|smtplib|aiohttp|websockets)\b"
+    r"|webbrowser\.open|os\.startfile",
+    re.MULTILINE,
+)
+
+
+def test_code_that_reaches_the_network_is_known_to_the_sandbox():
+    found = {
+        path.relative_to(BACKEND).as_posix()
+        for path in (BACKEND / "app").rglob("*.py")
+        if _OUTBOUND_IMPORT.search(path.read_text(encoding="utf-8"))
+    }
+    new = sorted(found - set(_OUTBOUND))
+    gone = sorted(set(_OUTBOUND) - found)
+    assert not new, (
+        "These files reach the network or open a browser. The sandbox must stay closed: "
+        "swap them for a fake in services/platforms/sandbox.py, or branch on "
+        "`get_settings().sandbox` before the call and test that, then add the file to "
+        f"_OUTBOUND with the reason: {new}"
+    )
+    assert not gone, f"Remove these from _OUTBOUND, they no longer reach the network: {gone}"
