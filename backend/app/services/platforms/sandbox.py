@@ -115,6 +115,12 @@ class SandboxConnector(PlatformConnector):
         self.provider = real.provider
         self.method = real.method
         self.display_name = real.display_name
+        self._real = real
+
+    def is_configured(self) -> bool:
+        # The platforms the sandbox fakes need no credentials; the rest show
+        # as the real app shows them.
+        return self.provider in CONNECTABLE or self._real.is_configured()
 
     async def start_authorize(self, *, user_id: int):
         # The connect routes sign in at once in the sandbox and never get here.

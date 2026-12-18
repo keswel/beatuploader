@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "@/components/sidebar";
 import { DevNotice } from "@/components/dev-notice";
+import { SandboxBanner } from "@/components/sandbox-banner";
 import { WelcomeDialog } from "@/components/welcome-dialog";
 import { PageBarContext } from "@/components/page-bar";
 import { UploadDraftProvider } from "@/lib/upload-draft";
@@ -20,6 +21,7 @@ export function Layout() {
         <PageBarContext.Provider value={barSlot}>
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-5">
+              <SandboxBanner />
               <DevNotice />
               <AnimatePresence mode="wait">
                 <motion.div
