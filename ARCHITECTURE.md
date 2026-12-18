@@ -35,6 +35,7 @@ beatuploader.exe (Tauri shell)            window, tray, single instance, updater
 | `.github/workflows/desktop-release.yml` | Builds and publishes a release when a `v*` tag is pushed. |
 | `render.yaml`, `DEPLOY.md`, `neon.ts` | The hosted (legacy) infrastructure. |
 | `tools/demo/` | Renders the website's demo video from the real UI. |
+| `tools/screens/` | How the website's FL companion screenshots are taken. |
 
 ## The desktop app
 
@@ -481,6 +482,10 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
 - **The demo video** (`public/demo.{webm,mp4}`) is rendered, not recorded:
   `tools/demo` drives the real UI with mocked data on a virtual clock, then
   encodes AV1 and H.264 at 1920×1080, 60 fps.
+- **The FL companion block** on the landing page (`public/companion-*`)
+  shows a real run (`tools/screens/README.md`). The companion is a
+  supporter feature that isn't in the free download, so the block says
+  "Supporter only"; a test checks the note stays.
 
 ## Developing
 

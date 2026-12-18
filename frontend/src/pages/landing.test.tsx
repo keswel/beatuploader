@@ -124,3 +124,16 @@ test("A modified click (new tab, save link) is left to the browser", () => {
   expect(fireEvent.click(button, { button: 0, ctrlKey: true })).toBe(true);
   expect(screen.queryByRole("dialog", { name: "Download Beatuploader" })).toBeNull();
 });
+
+test("The FL companion block says it is supporter only, and describes each image", () => {
+  renderPage();
+  const block = document.querySelector(".companion")!;
+  expect(block.textContent).toContain("Supporter only.");
+  const images = block.querySelectorAll("img");
+  expect(images.length).toBeGreaterThan(0);
+  for (const img of images) {
+    expect(img.getAttribute("alt")).toBeTruthy();
+    expect(img.getAttribute("width")).toBeTruthy();
+    expect(img.getAttribute("height")).toBeTruthy();
+  }
+});

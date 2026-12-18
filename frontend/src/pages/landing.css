@@ -251,23 +251,21 @@
 .landing section.features { border-block: 1px solid var(--ink); }
 .landing .features .wrap { padding-block: clamp(72px, 10vw, 120px); display: grid; gap: clamp(28px, 4vw, 44px); }
 .landing .features h2 .strip { line-height: 1.25; }
-.landing .companion {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 38%);
-  align-items: center;
-  gap: clamp(24px, 6vw, 80px);
-  margin-bottom: clamp(16px, 3vw, 40px);
-}
+.landing .companion { display: grid; gap: clamp(24px, 4vw, 48px); margin-bottom: clamp(16px, 3vw, 40px); }
 .landing .companion-copy h2 { text-wrap: balance; }
-.landing .companion-copy { display: grid; gap: 28px; }
+.landing .companion-copy { display: grid; gap: 28px; max-width: 640px; }
 .landing .companion-copy .paper { display: grid; gap: 16px; padding: clamp(20px, 3vw, 36px); font-size: 17px; }
 .landing .companion-copy p { margin: 0; }
+.landing .companion-copy .companion-note { justify-self: start; padding: 8px 14px; background: var(--cloud); border: 1px solid var(--ink); color: var(--ink-soft); }
+.landing .companion-note b { color: var(--ink); }
 .landing .companion-copy img + p { border-top: 1px dashed #c9d1e0; padding-top: 20px; }
 .landing .companion img { max-width: 100%; height: auto; }
-.landing .companion-panel { justify-self: center; }
-@media (max-width: 760px) {
-  .landing .companion { grid-template-columns: minmax(0, 1fr); }
-}
+/* In-FL shots: the whole FL window, so it's plain the companion lives inside it. */
+.landing .companion-shots { display: grid; gap: 24px; max-width: 1000px; }
+.landing .companion-shots figure { margin: 0; display: grid; overflow: hidden; }
+.landing .companion-shots img { display: block; width: 100%; border-bottom: 1px solid var(--ink); }
+.landing .companion-shots figcaption { padding: 14px 18px 18px; color: var(--ink-soft); font-size: 15px; }
+.landing .companion-shots figcaption b { color: var(--ink); }
 
 /* One panel over the sky, not a card per feature. */
 .landing .feature-grid { list-style: none; margin: 0; padding: clamp(24px, 3vw, 40px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: clamp(24px, 3vw, 36px) clamp(28px, 3.4vw, 48px); }
