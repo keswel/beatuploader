@@ -22,6 +22,17 @@ cd ..\desktop; npm install; npm run dev  # spawns backend\.venv python -m app.de
 Debug builds run the backend from the repo venv with a visible console. Set
 `YOUTUBE_CLIENT_ID`/`YOUTUBE_CLIENT_SECRET` in your shell to test YouTube.
 
+## Sandbox
+
+`beatuploader.exe --sandbox` runs the app against fake BeatStars and YouTube
+that are always connected, in a throwaway data folder: no accounts, nothing
+sent anywhere. Flags: `--sandbox-dir <folder>` (keep and reuse its data),
+`--sandbox-fail beatstars=expired,youtube=slow` (what the fakes do; modes in
+`ARCHITECTURE.md`, "Sandbox") and `--hidden` (no window). The URL and session
+secret are in `sandbox.json` in the data folder, which is in `%TEMP%` unless
+you pass one. It runs next to the real app. In dev:
+`npm run dev -- -- --sandbox` (arguments after the second `--` reach the app).
+
 ## Release build (local)
 
 ```powershell

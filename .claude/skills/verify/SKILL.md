@@ -14,9 +14,13 @@ description: How to run the Beatuploader desktop app headlessly and drive its UI
    - `BEATUPLOADER_PORT=<free port>`, `BEATUPLOADER_SESSION=<random>`;
    - `DATA_DIR=<mkdtemp>`. **Always.** The default is the user's real
      `%APPDATA%\Beatuploader` (their DB and connected accounts);
-   - `YOUTUBE_CLIENT_ID=dummy.apps.googleusercontent.com`,
-     `YOUTUBE_CLIENT_SECRET=x`. Without them YouTube is "not configured" and
-     simple mode hides it;
+   - `SANDBOX=1` (the sidecar side of `beatuploader --sandbox`): BeatStars
+     and YouTube are fakes, already connected, and nothing is sent anywhere.
+     Prefer it to everything below that fakes platforms. Without it, set
+     `YOUTUBE_CLIENT_ID=dummy.apps.googleusercontent.com`,
+     `YOUTUBE_CLIENT_SECRET=x`, or YouTube is "not configured" and simple
+     mode hides it. `SANDBOX_FAIL=beatstars=expired,youtube=slow` sets what
+     the fakes do (`ARCHITECTURE.md`, "Sandbox");
    - `BROWSER=powershell -NoProfile -ExecutionPolicy Bypass -File "<dir>/logurl.ps1" %s`
      with `logurl.ps1` = `param($u) Add-Content -LiteralPath $env:URL_LOG -Value $u`
      and `URL_LOG=<file>`. The sidecar's `webbrowser.open` (OAuth connect,
@@ -33,10 +37,16 @@ description: How to run the Beatuploader desktop app headlessly and drive its UI
 - Open `http://127.0.0.1:<port>/dashboard`, `/upload`, `/platforms`,
   `/library`. The session meta tag is injected into the page; raw API calls
   need the `X-Beatuploader-Session` header.
-- Upload pipeline without publishing: `page.route("**/api/platforms", ...)`
-  to report platforms as connected, so Start upload enables. The real job
-  runner sees no connections and fails each target with "Platform not
-  connected".
+- Upload pipeline without publishing: run with `SANDBOX=1`. The real job
+  runner uploads to the fakes, so the page shows real progress, results and
+  errors. Change what they do with `PUT /api/sandbox/mode` (`{"provider":
+  "beatstars", "mode": "expired"}`; modes: `ok`, `slow`, `expired`,
+  `unreachable`, `refused`, `crash`), read what was published with
+  `GET /api/sandbox`, and start over with `POST /api/sandbox/reset`. Don't
+  mock `/api/platforms` or insert connection rows by hand.
+- To run the whole app instead of the sidecar: `beatuploader --sandbox
+  [--hidden]` (the shell picks the port and writes `sandbox.json` with the
+  URL and session secret in its data folder).
 - The dashboard scrolls inside a layout container, so `full_page`
   screenshots miss content below the fold. Screenshot the element instead.
 
