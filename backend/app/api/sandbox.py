@@ -30,10 +30,11 @@ async def get_sandbox() -> SandboxOut:
 @router.put("/mode", response_model=SandboxOut)
 async def set_mode(payload: SandboxMode) -> SandboxOut:
     """What this platform's next uploads do (``ok`` clears it)."""
-    try:
-        sandbox.set_mode(payload.provider, payload.mode)
-    except ValueError as exc:  # the message is ours
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    if payload.provider not in sandbox.CONNECTABLE:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail="The sandbox fakes only BeatStars and YouTube."
+        )
+    sandbox.set_mode(payload.provider, payload.mode)
     return _state()
 
 
