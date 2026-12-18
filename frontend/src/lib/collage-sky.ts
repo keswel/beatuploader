@@ -2,6 +2,10 @@
 // generated from seeded noise at paint time, so no photos or third-party art
 // ship with the site. Rendered at 1/3 resolution and scaled up with
 // `image-rendering: pixelated` for the jagged, cut-out cloud edges.
+//
+// The noise is about a second of work, so it runs in a worker (sky.worker.ts)
+// and the page only copies the finished pixels in: computing it on the main
+// thread held up the fonts, the video and every click for that second.
 
 export type SkyPreset = {
   seed: number;
@@ -65,18 +69,15 @@ const EDGE = hex("#4a5268");
 const FRINGE_PINK: RGB = [235, 120, 170];
 const FRINGE_CYAN: RGB = [110, 200, 235];
 
-/** Paint `p` into `canvas` at 1/3 of the given CSS size. */
-export function paintSky(canvas: HTMLCanvasElement, cssW: number, cssH: number, p: SkyPreset) {
+export type SkyPixels = { w: number; h: number; pixels: Uint8ClampedArray<ArrayBuffer> };
+
+/** The sky for `p` at 1/3 of the given CSS size, as RGBA pixels. Pure
+ * computation, so it runs in a worker as well as on the main thread. */
+export function renderSky(cssW: number, cssH: number, p: SkyPreset): SkyPixels {
   const k = 3;
   const w = Math.max(2, Math.round(cssW / k));
   const hgt = Math.max(2, Math.round(cssH / k));
-  canvas.width = w;
-  canvas.height = hgt;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const img = ctx.createImageData(w, hgt);
-  const d = img.data;
+  const d = new Uint8ClampedArray(w * hgt * 4);
   const n = makeNoise(p.seed), r = rng(p.seed * 31 + 7);
   const top = hex(p.top), bot = hex(p.bot);
   const sc = 1 / 70;
@@ -115,5 +116,64 @@ export function paintSky(canvas: HTMLCanvasElement, cssW: number, cssH: number, 
       d[o + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
+  return { w, h: hgt, pixels: d };
+}
+
+function putSky(canvas: HTMLCanvasElement, sky: SkyPixels) {
+  canvas.width = sky.w;
+  canvas.height = sky.h;
+  canvas.getContext("2d")?.putImageData(new ImageData(sky.pixels, sky.w, sky.h), 0, 0);
+}
+
+/** Paint `p` into `canvas` on the main thread. The fallback when there is no
+ * worker; the page uses `paintSkyInWorker`. */
+export function paintSky(canvas: HTMLCanvasElement, cssW: number, cssH: number, p: SkyPreset) {
+  putSky(canvas, renderSky(cssW, cssH, p));
+}
+
+type Reply = { id: number } & SkyPixels;
+
+let worker: Worker | null | undefined; // undefined: not started; null: unusable
+let nextId = 0;
+const waiting = new Map<number, { canvas: HTMLCanvasElement; ask: () => void }>();
+const latest = new WeakMap<HTMLCanvasElement, number>();
+
+function startWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  if (typeof Worker === "undefined") return (worker = null);
+  try {
+    const w = new Worker(new URL("./sky.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (e: MessageEvent<Reply>) => {
+      const job = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      // Only the newest ask for a canvas counts: the section may have resized.
+      if (job && latest.get(job.canvas) === e.data.id) putSky(job.canvas, e.data);
+    };
+    w.onerror = () => {
+      // A browser that can't run it: do what is waiting here, and from now on.
+      worker = null;
+      for (const job of waiting.values()) job.ask();
+      waiting.clear();
+    };
+    return (worker = w);
+  } catch {
+    return (worker = null);
+  }
+}
+
+/** Like `paintSky`, but computed off the main thread. The canvas stays empty
+ * (the section's own colour shows) until the pixels arrive. */
+export function paintSkyInWorker(
+  canvas: HTMLCanvasElement,
+  cssW: number,
+  cssH: number,
+  preset: SkyPreset,
+) {
+  const sync = () => paintSky(canvas, cssW, cssH, preset);
+  const w = startWorker();
+  if (!w) return sync();
+  const id = ++nextId;
+  latest.set(canvas, id);
+  waiting.set(id, { canvas, ask: sync });
+  w.postMessage({ id, cssW, cssH, preset });
 }

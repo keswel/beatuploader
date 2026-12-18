@@ -8,6 +8,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthProvider } from "@/lib/auth";
 import { IS_DESKTOP } from "@/lib/target";
 import { initTheme } from "@/lib/theme";
+import "@/fonts.css";
 import "@/index.css";
 
 // The website keeps its own look; only the app has light and dark modes.

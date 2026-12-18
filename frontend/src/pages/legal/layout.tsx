@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Collage, SiteFonts, SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { Collage, SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 interface Props {
   title: string;
@@ -11,7 +11,6 @@ interface Props {
 export function LegalLayout({ title, updated, children }: Props) {
   return (
     <div className="landing legal">
-      <SiteFonts />
       <SiteHeader>
         <a href="/#download">Download</a>
       </SiteHeader>

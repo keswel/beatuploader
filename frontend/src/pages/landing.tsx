@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent, type MouseEvent } from "rea
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import Snowfall from "react-snowfall";
-import { Collage, SiteFonts, SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { Collage, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { EarlyReleaseSignup } from "@/components/early-release-signup";
 import { ApiError, api } from "@/lib/api";
 import { DONATE_URL, DOWNLOAD_URL } from "@/lib/target";
@@ -103,7 +103,6 @@ export function LandingPage() {
 
   return (
     <div className="landing" ref={setRoot}>
-      <SiteFonts />
       <SiteHeader>
         <a href="#features">What it does</a>
         <a href="#privacy">Privacy</a>

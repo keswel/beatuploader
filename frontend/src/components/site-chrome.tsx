@@ -1,18 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
-import { paintSky, SKY_PRESETS } from "@/lib/collage-sky";
+import { paintSkyInWorker, SKY_PRESETS } from "@/lib/collage-sky";
 import "@/pages/landing.css";
 
-// Shared pieces of every public website page: fonts, header,
-// footer and the generated-sky section. Styles live in pages/landing.css.
-
-const FONTS_URL =
-  "https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap";
-
-/** React 19 hoists this into <head>; only the website needs these faces. */
-export function SiteFonts() {
-  return <link rel="stylesheet" href={FONTS_URL} precedence="default" />;
-}
+// Shared pieces of every public website page: header, footer and the
+// generated-sky section. Styles live in pages/landing.css; the fonts are ours
+// (src/fonts.css).
 
 export function SiteHeader({ children }: { children?: ReactNode }) {
   return (
@@ -60,7 +53,10 @@ export function ScrollOnNavigate() {
   return null;
 }
 
-/** A section whose background is a generated sky, repainted when its size changes. */
+/** A section whose background is a generated sky, repainted when its size
+ * changes. Until the sky arrives (it is computed off the main thread, and only
+ * once the section is about to scroll into view) the sky's own colours show as
+ * a plain gradient. */
 export function Collage({
   preset,
   className,
@@ -80,21 +76,44 @@ export function Collage({
     const canvas = canvasRef.current;
     if (!section || !canvas) return;
     let last = { w: 0, h: 0 };
+    let near = typeof IntersectionObserver === "undefined";
     const paint = () => {
+      if (!near) return;
       const w = section.offsetWidth, h = section.offsetHeight;
       // Skip small changes (mobile URL bar) so the noise isn't recomputed constantly.
       if (Math.abs(w - last.w) < 40 && Math.abs(h - last.h) < 40) return;
       last = { w, h };
-      paintSky(canvas, w * 1.12, h, SKY_PRESETS[preset]); // canvas is 112% wide for the drift
+      paintSkyInWorker(canvas, w * 1.12, h, SKY_PRESETS[preset]); // canvas is 112% wide for the drift
     };
     paint();
     const ro = new ResizeObserver(paint);
     ro.observe(section);
-    return () => ro.disconnect();
+    // A sky below the fold waits until it is about to scroll in.
+    const io =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            ([entry]) => {
+              near = entry.isIntersecting;
+              paint();
+            },
+            { rootMargin: "1200px 0px" },
+          );
+    io?.observe(section);
+    return () => {
+      ro.disconnect();
+      io?.disconnect();
+    };
   }, [preset]);
 
+  const { top, bot } = SKY_PRESETS[preset];
   return (
-    <section ref={sectionRef} id={id} className={`collage ${className}`}>
+    <section
+      ref={sectionRef}
+      id={id}
+      className={`collage ${className}`}
+      style={{ backgroundImage: `linear-gradient(${top}, ${bot})` }}
+    >
       <canvas ref={canvasRef} className="sky" aria-hidden />
       {children}
     </section>

@@ -19,6 +19,17 @@ const { render, WEBSITE_PAGES } = await import(
 const description = template.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1];
 if (!description) throw new Error("prerender: meta description not found in index.html");
 
+// The faces the first screen of every page draws with, fetched in parallel with
+// the stylesheet instead of after it has been parsed.
+const assets = fs.readdirSync(path.join(dist, "assets"));
+const fontPreloads = ["bodoni-moda-latin-opsz-normal", "zen-kaku-gothic-new-latin-400-normal", "zen-kaku-gothic-new-latin-700-normal"]
+  .map((name) => {
+    const file = assets.find((f) => f.startsWith(`${name}-`) && f.endsWith(".woff2"));
+    if (!file) throw new Error(`prerender: no built font file for ${name}`);
+    return `<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${file}" />`;
+  })
+  .join("\n    ");
+
 // Home page only: what the app is, for search engines and AI assistants.
 const software = {
   "@context": "https://schema.org",
@@ -32,7 +43,7 @@ const software = {
 };
 
 for (const [route, title] of Object.entries(WEBSITE_PAGES)) {
-  let head = `<link rel="canonical" href="${SITE}${route}" />`;
+  let head = `${fontPreloads}\n    <link rel="canonical" href="${SITE}${route}" />`;
   if (route === "/") {
     head += `\n    <script type="application/ld+json">${JSON.stringify(software)}</script>`;
   }
