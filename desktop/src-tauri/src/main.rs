@@ -253,7 +253,7 @@ fn show_startup_error(app: &AppHandle, message: &str) {
     log::error!("{message}");
     if sandbox::active().is_some() {
         // Nobody is at the splash to press Restart: end the launch, with why.
-        eprintln!("Beatuploader sandbox: {message}");
+        sandbox::report_failure(message);
         app.exit(3);
         return;
     }
@@ -533,7 +533,7 @@ fn main() {
     }));
 
     if let Err(e) = sandbox::init() {
-        eprintln!("Beatuploader sandbox: {e}");
+        sandbox::report_failure(&e);
         std::process::exit(2);
     }
     let sandboxed = sandbox::active().is_some();

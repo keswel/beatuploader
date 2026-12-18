@@ -45,8 +45,9 @@ description: How to run the Beatuploader desktop app headlessly and drive its UI
   `GET /api/sandbox`, and start over with `POST /api/sandbox/reset`. Don't
   mock `/api/platforms` or insert connection rows by hand.
 - To run the whole app instead of the sidecar: `beatuploader --sandbox
-  [--hidden]` (the shell picks the port and writes `sandbox.json` with the
-  URL and session secret in its data folder).
+  [--hidden]` (the shell picks the port, and the sidecar writes `sandbox.json`
+  with the URL and session secret in its data folder; pass `--sandbox-dir` to
+  know where, and poll `/health`). In dev: `npm run dev -- -- -- --sandbox`.
 - The dashboard scrolls inside a layout container, so `full_page`
   screenshots miss content below the fold. Screenshot the element instead.
 

@@ -9,7 +9,7 @@ Each platform has a mode that decides what its next uploads do, and each mode
 takes one of the paths the job runner has for an outcome:
 
 - ok: publishes.
-- slow: publishes, over ~15 s, for watching progress or cancelling.
+- slow: publishes, over ~12 s, for watching progress or cancelling.
 - expired: the sign-in no longer works. The connection is flagged "reconnect".
 - unreachable: a network blip. The target fails, the connection stays.
 - refused: the platform rejects the beat after its draft exists. A retry
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,7 +74,6 @@ class Published:
 class _State:
     modes: dict[str, str] = field(default_factory=dict)
     published: list[Published] = field(default_factory=list)
-    drafts: int = 0
 
     def mode(self, provider: PlatformProvider) -> str:
         return self.modes.get(provider.value, "ok")
@@ -162,8 +162,9 @@ class SandboxConnector(PlatformConnector):
 
         draft = meta.draft_id
         if draft is None:
-            STATE.drafts += 1
-            draft = f"sandbox-{self.provider.value}-{STATE.drafts}"
+            # Unique across launches: a reused folder keeps old jobs, and a
+            # repeated id would hide a new beat from `published`.
+            draft = f"sandbox-{self.provider.value}-{uuid.uuid4().hex[:8]}"
             if meta.draft_cb is not None:
                 await meta.draft_cb(draft)
 

@@ -31,7 +31,7 @@ sent anywhere. Flags: `--sandbox-dir <folder>` (keep and reuse its data),
 `ARCHITECTURE.md`, "Sandbox") and `--hidden` (no window). The URL and session
 secret are in `sandbox.json` in the data folder, which is in `%TEMP%` unless
 you pass one. It runs next to the real app. In dev:
-`npm run dev -- -- --sandbox` (arguments after the second `--` reach the app).
+`npm run dev -- -- -- --sandbox` (arguments after the third `--` reach the app).
 
 ## Release build (local)
 

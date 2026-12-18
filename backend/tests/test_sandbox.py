@@ -23,6 +23,7 @@ from app.models.platform import PlatformConnection, PlatformProvider, PlatformSt
 from app.sandbox import MARKER, SandboxRefused, claim_data_dir
 from app.services import jobs, local_state
 from app.services.platforms import get_connector, list_connectors, sandbox as fake
+from app.services.platforms.base import BeatMetadata
 from app.services.platforms.beatstars import BeatStarsConnector
 from app.services.platforms.sandbox import SandboxConnector
 from app.services.platforms.soundcloud import SoundCloudConnector
@@ -404,3 +405,38 @@ def test_the_shell_leaves_an_agent_the_url_and_session(tmp_path, monkeypatch):
         "pid": info["pid"],
     }
     assert isinstance(info["pid"], int) and info["pid"] > 0
+
+
+def test_a_file_where_the_folder_should_be_is_refused_cleanly(tmp_path):
+    not_a_folder = tmp_path / "notes.txt"
+    not_a_folder.write_text("x", encoding="utf-8")
+    with pytest.raises(SandboxRefused):
+        claim_data_dir(str(not_a_folder), tmp_path / "real")
+
+
+def test_the_api_offers_exactly_the_modes_the_fakes_have():
+    from typing import get_args
+
+    from app.schemas.sandbox import SandboxMode
+
+    assert set(get_args(SandboxMode.model_fields["mode"].annotation)) == set(fake.MODES)
+
+
+async def test_a_new_beat_after_a_relaunch_never_reuses_an_old_draft_id(sandboxed, tmp_path):
+    # A reused sandbox folder keeps its old jobs, and a relaunch starts the
+    # fakes' state over. A repeated id would hide the new beat from `published`.
+    beat = tmp_path / "beat.mp3"
+    beat.write_bytes(b"x")
+    seen: list[str] = []
+
+    async def remember(draft_id: str) -> None:
+        seen.append(draft_id)
+
+    for _ in range(2):
+        fake.reset()  # what a relaunch does to the fakes' state
+        meta = BeatMetadata(
+            title="t", tags=[], bpm=None, music_key=None, price_cents=None,
+            tagged_path=beat, draft_cb=remember,
+        )
+        await get_connector(PlatformProvider.youtube).upload(None, file_path=beat, meta=meta)
+    assert len(set(seen)) == 2

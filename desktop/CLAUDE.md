@@ -60,9 +60,11 @@ in a data folder of its own. How it works, for people: `ARCHITECTURE.md`,
   updater, "Start with Windows", the compiled-in YouTube credentials and
   the file log (it logs to the console). A new such behaviour gets the same
   check on `sandbox::active()`.
-- **A sandbox that can't start says why and ends**: stderr and exit code 2
-  (flags) or 3 (the sidecar), because no one is at the splash to press
-  Restart.
+- **A sandbox that can't start says why and ends**: stderr, `report_failure`'s
+  file in `%TEMP%` (a release build has no console) and exit code 2 (flags) or
+  3 (startup), because no one is at the splash to press Restart.
+- FL Studio rendering stays real in a sandbox (it opens the producer's FL), so
+  "never touches the real app" covers data, accounts and updates, not FL.
 
 ## Releases
 

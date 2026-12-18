@@ -38,6 +38,8 @@ def claim_data_dir(requested: str, real_dir: Path) -> Path:
             f"{folder} is, or holds, the real Beatuploader data folder. "
             "Pick another folder for the sandbox."
         )
+    if folder.exists() and not folder.is_dir():
+        raise SandboxRefused(f"{folder} is a file, not a folder. Pick a folder.")
     marked = (folder / MARKER).is_file()
     if folder.exists() and not marked and any(folder.iterdir()):
         raise SandboxRefused(

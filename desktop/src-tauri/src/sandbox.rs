@@ -9,6 +9,8 @@
 //!   --sandbox-fail <modes>    what the fakes do, e.g. beatstars=expired,youtube=slow
 //!
 //! The sidecar writes `sandbox.json` (URL, session secret) into the folder.
+//! A launch that can't start says why on stderr and in `report_failure`'s file,
+//! because the release exe has no console to show it on.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -53,10 +55,11 @@ fn parse(
             None => (arg.as_str(), None),
         };
         match name {
-            "--sandbox" => on = true,
+            "--sandbox" if inline.is_none() => on = true,
             "--sandbox-dir" | "--sandbox-fail" => {
                 let value = inline
                     .or_else(|| it.next().cloned())
+                    .filter(|v| !v.starts_with("--"))
                     .ok_or(format!("{name} needs a value."))?;
                 if name == "--sandbox-dir" {
                     dir = Some(PathBuf::from(value));
@@ -84,6 +87,18 @@ fn parse(
     };
     check_dir(&dir, real_data)?;
     Ok(Some(Sandbox { dir, fail }))
+}
+
+/// Where a launch that can't start leaves its reason, since a release build has
+/// no console and an agent may not have redirected its output.
+pub fn failure_file() -> PathBuf {
+    std::env::temp_dir().join("Beatuploader-sandbox-error.txt")
+}
+
+/// Say why the sandbox can't start: stderr, and `failure_file`.
+pub fn report_failure(message: &str) {
+    eprintln!("Beatuploader sandbox: {message}");
+    let _ = std::fs::write(failure_file(), format!("{message}\n"));
 }
 
 /// The backend checks this too; refusing here says why before anything starts.
@@ -148,6 +163,13 @@ mod tests {
         .unwrap();
         assert_eq!(sandbox.dir, dir);
         assert_eq!(sandbox.fail, "beatstars=expired");
+    }
+
+    #[test]
+    fn only_the_bare_flag_turns_it_on_and_a_value_is_not_another_flag() {
+        assert_eq!(run(&["--sandbox=0"], None), Ok(None));
+        assert!(run(&["--sandbox", "--sandbox-dir", "--hidden"], None).is_err());
+        assert!(run(&["--sandbox", "--sandbox-fail"], None).is_err());
     }
 
     #[test]

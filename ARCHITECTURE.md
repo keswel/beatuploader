@@ -132,7 +132,9 @@ replace it with the public build).
 
 `beatuploader --sandbox` runs the whole app against fake BeatStars and
 YouTube, so an agent or a test can run the real upload pipeline without an
-account or a publish. Nothing is sent anywhere. Other flags: `--sandbox-dir
+account or a publish. No platform is contacted and nothing is sent to us (the
+page itself still loads its web fonts from Google, as the app always does).
+Other flags: `--sandbox-dir
 <folder>` (the data folder; the default is a new one in `%TEMP%`, and reusing
 a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
 `--hidden` for no window. It runs beside the real app, not instead of it.
@@ -156,14 +158,24 @@ a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
   launch (`--sandbox-fail beatstars=expired,youtube=slow`) or at any time with
   `PUT /api/sandbox/mode`. `GET /api/sandbox` lists what was "published" with
   its files' sizes, and `POST /api/sandbox/reset` puts every platform back to
-  `ok` and connected. These routes exist only in the sandbox.
+  `ok` and connected and clears that list; uploads and the library stay, so
+  relaunch with a new folder for a clean slate. These routes exist only in the
+  sandbox.
 - **Finding it.** The sidecar writes `sandbox.json` (URL, session secret,
   folder, pid) into the data folder and removes it when the shell ends (a
   killed process leaves it behind, so check the pid). The
   window title and a banner in the app say it's a sandbox.
-- A refused launch ends with a message on stderr: exit code 2 (the shell) or
-  3 (the sidecar didn't start).
-- FL Studio rendering is not faked: it runs locally and publishes nothing.
+- **Launching it from a script**: pass `--sandbox-dir <folder>` so the folder
+  is known, then poll `<folder>/sandbox.json` and `GET /health` (the file is
+  written before the server answers; check its pid). A refused or failed
+  launch ends the shell with the reason on stderr and in
+  `%TEMP%\Beatuploader-sandbox-error.txt` (a release build has no console, so
+  stderr only helps when the launcher redirects it): exit code 2 for bad
+  flags or folder, 3 when the app couldn't start.
+- **FL Studio is the exception**: a render is not faked. It runs on this PC and
+  publishes nothing, but it opens the real FL Studio, and rendering a project
+  FL has closed temporarily changes FL's saved export settings (see "FL
+  Studio"). Don't render in a sandbox unless that is what's being tested.
 
 ### Updates and releases
 
