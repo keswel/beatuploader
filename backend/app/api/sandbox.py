@@ -1,0 +1,46 @@
+"""Sandbox mode only (`beatuploader --sandbox`): see what the fake platforms
+were asked to publish, and change what they do next. Mounted only in the
+sandbox; the page never calls it."""
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException, status
+
+from app.config import get_settings
+from app.schemas.sandbox import SandboxMode, SandboxOut
+from app.services.platforms import sandbox
+
+router = APIRouter(prefix="/sandbox", tags=["sandbox"])
+
+
+def _state() -> SandboxOut:
+    return SandboxOut(
+        data_dir=get_settings().data_dir,
+        modes=dict(sandbox.STATE.modes),
+        published=[asdict(p) for p in sandbox.STATE.published],
+    )
+
+
+@router.get("", response_model=SandboxOut)
+async def get_sandbox() -> SandboxOut:
+    return _state()
+
+
+@router.put("/mode", response_model=SandboxOut)
+async def set_mode(payload: SandboxMode) -> SandboxOut:
+    """What this platform's next uploads do (``ok`` clears it)."""
+    try:
+        sandbox.set_mode(payload.provider, payload.mode)
+    except ValueError as exc:  # the message is ours
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return _state()
+
+
+@router.post("/reset", response_model=SandboxOut)
+async def reset() -> SandboxOut:
+    """Every platform back to "ok" and connected, and the published list
+    cleared. Uploads and the library stay: a launch makes a fresh folder."""
+    sandbox.reset()
+    await sandbox.connect_all()
+    return _state()

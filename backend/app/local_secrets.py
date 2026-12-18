@@ -31,13 +31,15 @@ def _valid(key: str | None) -> bool:
     return True
 
 
-def get_or_create_encryption_key(data_dir: Path) -> str:
+def _vault_key() -> str | None:
+    """The key from the OS credential vault (made there if missing), or None
+    when the vault is unavailable."""
     try:
         import keyring
 
         key = keyring.get_password(_SERVICE, _KEY_NAME)
         if _valid(key):
-            return key  # type: ignore[return-value]
+            return key
         key = Fernet.generate_key().decode()
         keyring.set_password(_SERVICE, _KEY_NAME, key)
         return key
@@ -46,7 +48,15 @@ def get_or_create_encryption_key(data_dir: Path) -> str:
             "OS credential vault unavailable — storing the encryption key in the data dir",
             exc_info=True,
         )
+        return None
 
+
+def get_or_create_encryption_key(data_dir: Path, *, use_vault: bool = True) -> str:
+    """``use_vault=False`` (the sandbox) keeps the key in the data dir only, so
+    it never reads or writes the producer's real key."""
+    key = _vault_key() if use_vault else None
+    if key is not None:
+        return key
     path = data_dir / _FALLBACK_FILE
     if path.exists():
         key = path.read_text(encoding="utf-8").strip()
