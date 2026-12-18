@@ -20,7 +20,6 @@ takes one of the paths the job runner has for an outcome:
 from __future__ import annotations
 
 import asyncio
-import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -40,8 +39,6 @@ from app.services.platforms.base import (
     SessionCallback,
     UploadHandle,
 )
-
-log = logging.getLogger(__name__)
 
 MODES = ("ok", "slow", "expired", "unreachable", "refused", "crash")
 
@@ -111,6 +108,8 @@ def reset() -> None:
 
 
 class SandboxConnector(PlatformConnector):
+    """Stands in for a real connector: same provider and name, no network."""
+
     def __init__(self, real: PlatformConnector) -> None:
         self.provider = real.provider
         self.method = real.method

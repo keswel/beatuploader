@@ -106,18 +106,21 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Sidecar, S
     // desktop/README.md). For desktop clients Google doesn't treat the
     // secret as confidential. In dev, the backend reads them from the env.
     // Not in the sandbox: its fake platforms need no credentials.
-    if sandbox::active().is_none() {
-        if let Some(id) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_ID") {
-            cmd.env("YOUTUBE_CLIENT_ID", id);
+    let sandbox = sandbox::active();
+    match sandbox {
+        Some(sandbox) => {
+            cmd.env("SANDBOX", "1")
+                .env("DATA_DIR", &sandbox.dir)
+                .env("SANDBOX_FAIL", &sandbox.fail);
         }
-        if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
-            cmd.env("YOUTUBE_CLIENT_SECRET", secret);
+        None => {
+            if let Some(id) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_ID") {
+                cmd.env("YOUTUBE_CLIENT_ID", id);
+            }
+            if let Some(secret) = option_env!("BEATUPLOADER_YOUTUBE_CLIENT_SECRET") {
+                cmd.env("YOUTUBE_CLIENT_SECRET", secret);
+            }
         }
-    }
-    if let Some(sandbox) = sandbox::active() {
-        cmd.env("SANDBOX", "1")
-            .env("DATA_DIR", &sandbox.dir)
-            .env("SANDBOX_FAIL", &sandbox.fail);
     }
     // The page asks the sidecar which features this build has.
     cmd.env("FEATURES", serde_json::to_string(features::all()).unwrap_or_default());
@@ -125,14 +128,15 @@ fn spawn_backend(app: &AppHandle, port: u16, session: &str) -> Result<Sidecar, S
     // Suspended until it's in its job, so nothing it starts can escape it.
     let mut flags = CREATE_SUSPENDED;
     if !cfg!(debug_assertions) {
-        // For "Start with Windows" (backend/app/services/autostart.py). Not
-        // in dev builds or the sandbox, so they never register themselves.
-        if let (Ok(exe), None) = (std::env::current_exe(), sandbox::active()) {
-            cmd.env("BEATUPLOADER_SHELL_EXE", exe);
-        }
-        // Backend logs to %APPDATA%\Beatuploader\logs; no console window. The
-        // sandbox keeps its output, so a refusal reaches whoever launched it.
-        if sandbox::active().is_none() {
+        // No console window. The sandbox keeps its output, so a refusal reaches
+        // whoever launched it; it also never registers "Start with Windows".
+        if sandbox.is_none() {
+            // For "Start with Windows" (backend/app/services/autostart.py). Not
+            // in dev builds, so they never register themselves.
+            if let Ok(exe) = std::env::current_exe() {
+                cmd.env("BEATUPLOADER_SHELL_EXE", exe);
+            }
+            // Backend logs to %APPDATA%\Beatuploader\logs.
             cmd.stdout(Stdio::null()).stderr(Stdio::null());
         }
         flags |= CREATE_NO_WINDOW;

@@ -95,7 +95,7 @@ async def lifespan(_: FastAPI):
         except Exception:
             log.exception("creating the local user failed at startup")
     if settings.sandbox:
-        log.warning("SANDBOX: fake BeatStars and YouTube; nothing is sent anywhere.")
+        log.warning("SANDBOX: fake platforms; no real platform is contacted.")
         await sandbox.connect_all()
     # Best-effort: keep going if the prune fails.
     try:
