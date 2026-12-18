@@ -146,7 +146,7 @@ export function LandingPage() {
             <figure className="demo" id="demo">
               <DemoVideo />
               <figcaption className="paper">
-                <b>This is the whole app.</b> Drop in the files, fill in the
+                <b>Watch an upload.</b> Drop in the files, fill in the
                 details, press Upload. Each platform shows what it's doing
                 until it's live.
               </figcaption>
@@ -178,6 +178,49 @@ export function LandingPage() {
         <Collage preset="pale" className="features" id="features">
           <HolidaySnow />
           <div className="wrap">
+            <div className="companion">
+              <div className="companion-copy">
+                <h2><span className="strip">Your companion in FL&nbsp;Studio.</span></h2>
+                <p className="companion-note">
+                  <b>Supporter only.</b> The companion isn't in the free
+                  download yet.
+                </p>
+                <div className="paper">
+                  <p>
+                    <b>Look in the bottom-right corner of FL Studio.</b> With
+                    Beatuploader running, hover over its bubble to see the open
+                    project. Click it to add your cover art, BPM and key.
+                  </p>
+                  <img src="/companion-hover.png" width="174" height="56" loading="lazy"
+                    alt="The companion bubble shows OSAKA and the Upload action" />
+                  <p>
+                    <b>Press Render &amp; upload.</b> The banner shows when FL Studio
+                    is exporting your beat. Beatuploader sends the finished files
+                    to the platforms you picked.
+                  </p>
+                  <img src="/companion-banner.png" width="366" height="56" loading="lazy"
+                    alt="Export progress for OSAKA in FL Studio" />
+                </div>
+              </div>
+              <div className="companion-shots">
+                <figure className="paper">
+                  <img src="/companion-fl-panel.webp" width="1600" height="955" loading="lazy"
+                    alt="FL Studio with the Beatuploader panel open in its bottom-right corner, title, BPM, key and tags filled in, and YouTube and BeatStars ticked" />
+                  <figcaption>
+                    <b>It opens inside FL Studio.</b> The panel sits over your
+                    project, so you never switch windows.
+                  </figcaption>
+                </figure>
+                <figure className="paper">
+                  <img src="/companion-fl-export.webp" width="1600" height="955" loading="lazy"
+                    alt="FL Studio's own export window with a Beatuploader banner above it reading Exporting demo2.flp" />
+                  <figcaption>
+                    <b>It exports through FL's own window.</b> Beatuploader sets
+                    up the MP3, WAV and stems, and starts the export.
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
             <h2><span className="strip">What it does for you</span></h2>
             <ul className="feature-grid paper">
               {FEATURES.map((f) => (
