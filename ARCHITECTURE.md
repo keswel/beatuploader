@@ -132,8 +132,7 @@ replace it with the public build).
 
 `beatuploader --sandbox` runs the whole app against fake BeatStars and
 YouTube, so an agent or a test can run the real upload pipeline without an
-account or a publish. No platform is contacted and nothing is sent to us (the
-page itself still loads its web fonts from Google, as the app always does).
+account or a publish. No platform is contacted and nothing is sent to us.
 Other flags: `--sandbox-dir
 <folder>` (the data folder; the default is a new one in `%TEMP%`, and reusing
 a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
@@ -525,6 +524,12 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   waitlist with `source="download"`). The page ends with an early-release
   signup (`EarlyReleaseSignup`) for visitors not ready to download. The site
   doesn't link to the GitHub repo.
+- **Fast first paint.** The typefaces are files in `src/fonts/` (`src/fonts.css`),
+  not Google Fonts, so no page load contacts a third party; the prerender
+  preloads the first screen's faces. The skies take about a second of noise
+  maths each, so `paintSkyInWorker` computes them in `lib/sky.worker.ts`, only
+  once a section is within 1200px of the screen, and the section shows its
+  sky's two colours as a gradient until then.
 - `VITE_DOWNLOAD_URL` overrides the installer link; without
   `VITE_DONATE_URL` the donate ask is hidden.
 - **The devlog** gets an entry with every release.

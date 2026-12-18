@@ -2,7 +2,7 @@ import { LegalLayout } from "@/pages/legal/layout";
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy" updated="2026-12-10">
+    <LegalLayout title="Privacy policy" updated="2026-12-18">
       <p>
         Beatuploader is a desktop app that runs on your own computer. It has
         no accounts and no servers of ours in the middle: your files, your
@@ -65,9 +65,6 @@ export function PrivacyPage() {
           them. GitHub sees your IP address and the app version, like any
           download.
         </li>
-        <li>
-          <strong>Google Fonts</strong>, to load the app's typeface.
-        </li>
       </ul>
 
       <h2>Google user data</h2>
@@ -120,8 +117,8 @@ export function PrivacyPage() {
         the site. We use Vercel Web Analytics to count visits and see which
         pages are viewed and where visitors come from. It uses no cookies,
         doesn't identify you or follow you across sites, and we only see
-        totals. The site's typefaces load from Google Fonts, so Google
-        sees your IP address when you visit. Emails left on the download or
+        totals. The site's typefaces are served from the site itself, so no
+        font company sees your visit. Emails left on the download or
         early-release forms, or sent from the app's YouTube access request,
         are stored in our database (hosted by Render and
         Neon), emailed through Resend, and never shared or sold. To give a

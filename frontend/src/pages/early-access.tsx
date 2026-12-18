@@ -1,5 +1,5 @@
 import { EarlyReleaseSignup } from "@/components/early-release-signup";
-import { Collage, SiteFonts, SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { Collage, SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 // /early-access: why to join the early-release list. The first 50 signups are
 // founding members (Premium free for life; terms on /terms#founding-members).
@@ -23,7 +23,6 @@ const PERKS = [
 export function EarlyAccessPage() {
   return (
     <div className="landing">
-      <SiteFonts />
       <SiteHeader>
         <a href="#signup">Sign up</a>
         <a href="/#download">Download</a>
