@@ -690,6 +690,7 @@ _OUTBOUND = {
     # before the call (tests/test_sandbox.py).
     "app/api/platforms.py": "sandbox branches",
     # Hosted only: not mounted in local mode.
+    "app/services/downloads.py": "production host only (tests/test_downloads.py)",
     "app/services/email.py": "hosted only",
     "app/services/google_signin.py": "hosted only",
     # Only opens the system browser for a URL a route above chose.

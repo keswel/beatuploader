@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "Beatuploader <noreply@example.com>"
-    # Where new waitlist/download signups are announced. Empty = no notice.
+    # Recipient for signups and website installer downloads. Empty = no notice.
     waitlist_notify_to: str = ""
     # Desktop: where a YouTube tester request is sent (the hosted waitlist).
     waitlist_url: str = "https://api.beatuploader.app/api/waitlist"
