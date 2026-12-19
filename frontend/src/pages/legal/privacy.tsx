@@ -2,7 +2,7 @@ import { LegalLayout } from "@/pages/legal/layout";
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy" updated="2026-12-18">
+    <LegalLayout title="Privacy policy" updated="2026-12-19">
       <p>
         Beatuploader is a desktop app that runs on your own computer. It has
         no accounts and no servers of ours in the middle: your files, your
@@ -111,6 +111,13 @@ export function PrivacyPage() {
       </ul>
 
       <h2>This website</h2>
+      <p>
+        When you click the installer link, the website asks our server to email
+        us a download notice, even if you skip the form. The notice contains no
+        email address or other visitor details. We use the request's IP address
+        in memory to limit repeated alerts. We don't store clicks in a database
+        or check whether you finished installing the app.
+      </p>
       <p>
         beatuploader.app sets no cookies. It's hosted on Vercel, whose
         servers keep standard request logs (such as IP addresses) to operate

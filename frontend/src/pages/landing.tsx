@@ -94,6 +94,7 @@ export function LandingPage() {
     // A modified click (new tab, save link) is the link doing its job, and
     // someone who already left their account isn't asked twice.
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || accessSent) {
+      notifyDownload();
       setPhase("started");
       return;
     }
@@ -345,7 +346,7 @@ function HolidaySnow() {
 function DownloadButton({ onClick }: { onClick: (e: MouseEvent<HTMLAnchorElement>) => void }) {
   return (
     <div className="dl">
-      <a className="btn" href={DOWNLOAD_URL} onClick={onClick}>
+      <a className="btn" href={DOWNLOAD_URL} onClick={onClick} onAuxClick={onAuxDownload}>
         <DownloadIcon />
         Download for Windows
       </a>
@@ -425,11 +426,21 @@ function DemoVideo() {
 
 type DialogPhase = "closed" | "ask" | "started";
 
+// Never wait for the notification or interrupt a download if the API is down.
+function notifyDownload() {
+  void api.downloadClick().catch(() => {});
+}
+
+function onAuxDownload(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.button === 1) notifyDownload();
+}
+
 /** Starts the download the way the Download link itself would. */
 function startDownload() {
   const link = document.createElement("a");
   link.href = DOWNLOAD_URL;
   document.body.append(link);
+  notifyDownload();
   link.click();
   link.remove();
 }
@@ -479,7 +490,7 @@ function DownloadDialog({
             {asking ? (
               "Free for Windows 10 and 11. BeatStars works as soon as you sign in."
             ) : (
-              <>Didn't start? <a href={DOWNLOAD_URL}>Download it again</a>.</>
+              <>Didn't start? <a href={DOWNLOAD_URL} onClick={notifyDownload} onAuxClick={onAuxDownload}>Download it again</a>.</>
             )}
           </Dialog.Description>
           {/* The installer isn't code-signed yet, so SmartScreen always warns.
@@ -503,7 +514,15 @@ function DownloadDialog({
           {asking ? (
             <div className="dl-actions">
               {/* The way past the ask is as plain as the ask: the download, at once. */}
-              <a className="btn btn-quiet" href={DOWNLOAD_URL} onClick={() => onPhase("started")}>
+              <a
+                className="btn btn-quiet"
+                href={DOWNLOAD_URL}
+                onClick={() => {
+                  notifyDownload();
+                  onPhase("started");
+                }}
+                onAuxClick={onAuxDownload}
+              >
                 Skip, just download
               </a>
             </div>

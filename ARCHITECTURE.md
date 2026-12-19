@@ -16,8 +16,7 @@ and YouTube once, then upload each beat to every platform in one go.
 It's a **Windows desktop app**. Everything runs on the producer's machine and
 **nothing is stored on our servers**: no credentials, no files, no accounts.
 `beatuploader.app` only markets the app and serves the installer. An older
-hosted multi-user backend still runs, but the only part of it in use is the
-waitlist (see [Hosted mode](#hosted-mode-legacy)).
+hosted backend handles the waitlist and download notifications (see [Hosted mode](#hosted-mode-legacy)).
 
 ## The pieces
 
@@ -518,10 +517,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `www.beatuploader.app`; the home page also has `SoftwareApplication`
   structured data.
 - **The landing page is a download funnel.** The Download button is a plain
-  link to the installer. Clicking it opens a "Download started" dialog with
-  install steps (warning about SmartScreen before it appears, since the
-  installer is unsigned) and the YouTube-access request (posted to the
-  waitlist with `source="download"`). The page ends with an early-release
+  link to the installer. With JavaScript, a click offers YouTube access
+  first. Skip starts the download immediately. Submitting the form posts
+  to the waitlist with `source="download"`. The page ends with an early-release
   signup (`EarlyReleaseSignup`) for visitors not ready to download. The site
   doesn't link to the GitHub repo.
 - **Fast first paint.** The typefaces are files in `src/fonts/` (`src/fonts.css`),
@@ -634,12 +632,12 @@ the beta it's also the list of people waiting for YouTube tester access.
 - Render deploys `main` automatically, so a new `source` must be merged before
   a desktop release that sends it.
 
-Separately, the production API checks GitHub every five minutes while awake.
-It emails `WAITLIST_NOTIFY_TO` once per new download of the website installer
-(`Beatuploader-setup.exe`), including skips and repeats. It ignores the versioned
-updater file. The first check records a baseline. Later checks catch up after
-sleep or failed sends using asset IDs and counts in `installer_counts`. No
-visitor details are involved. A download count does not confirm installation.
+The website sends a bodyless `POST /api/downloads/click` when it requests
+the installer, including Skip and retry clicks. The hosted API checks the
+origin and limits notices to five per IP every five minutes. It emails
+`WAITLIST_NOTIFY_TO` in the background. The notification is independent of
+signups and cannot block the installer. Direct GitHub downloads, updates and
+browsers without JavaScript send no notice.
 
 Google Cloud: the YouTube Data API v3, with scopes `youtube.upload` and
 `youtube.readonly` (plus `openid email profile` for hosted sign-in). The

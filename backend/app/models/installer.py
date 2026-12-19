@@ -5,7 +5,7 @@ from app.db import Base
 
 
 class InstallerCounts(Base):
-    """One durable snapshot keyed by asset ID, including retired installers."""
+    """Historical GitHub counts retained for existing installations."""
 
     __tablename__ = "installer_counts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

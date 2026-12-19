@@ -118,6 +118,8 @@ email_verify_limiter = RateLimiter(max_requests=10, window_seconds=300, name="em
 # a few retries fit, a script replaying callbacks doesn't.
 oauth_callback_limiter = RateLimiter(max_requests=20, window_seconds=60, name="oauth_callback")
 
+# Download alerts must never use up the signup quota.
+download_click_limiter = RateLimiter(max_requests=5, window_seconds=300, name="download_click")
 # Early-release signup on the public landing page. Unauthenticated, but it
 # only writes one row per address, so this just blunts scripted spam.
 waitlist_limiter = RateLimiter(max_requests=5, window_seconds=300, name="waitlist")
