@@ -28,17 +28,18 @@ RESEND_API_URL = "https://api.resend.com/emails"
 _resend_transport: httpx.AsyncBaseTransport | None = None
 
 
-async def _send_resend(*, to: str, subject: str, body: str, reply_to: str | None) -> None:
+async def _send_resend(
+    *, to: str, subject: str, body: str, reply_to: str | None, idempotency_key: str | None
+) -> None:
     s = get_settings()
     payload: dict = {"from": s.smtp_from, "to": [to], "subject": subject, "text": body}
     if reply_to:
         payload["reply_to"] = reply_to
+    headers = {"Authorization": f"Bearer {s.smtp_password}"}
+    if idempotency_key:
+        headers["Idempotency-Key"] = idempotency_key
     async with httpx.AsyncClient(transport=_resend_transport, timeout=15) as client:
-        res = await client.post(
-            RESEND_API_URL,
-            json=payload,
-            headers={"Authorization": f"Bearer {s.smtp_password}"},
-        )
+        res = await client.post(RESEND_API_URL, json=payload, headers=headers)
     if res.status_code >= 400:
         # Resend's error body names the problem (bad key, unverified domain…)
         # and never echoes the key, so it's safe to log.
@@ -68,14 +69,14 @@ def _send_sync(*, to: str, subject: str, body: str, reply_to: str | None) -> Non
 
 
 async def send_email(
-    *, to: str, subject: str, body: str, reply_to: str | None = None
-) -> None:
-    """Send a plaintext email. Never raises; failures are logged.
-
-    Email is a side effect of a user action (password reset, etc.), and a mail
-    outage mustn't fail that action. So it may arrive late or never: don't
-    rely on it for security guarantees.
-    """
+    *,
+    to: str,
+    subject: str,
+    body: str,
+    reply_to: str | None = None,
+    idempotency_key: str | None = None,
+) -> bool:
+    """Return False on failure so callers can retry without losing the original action."""
     s = get_settings()
     if not s.smtp_host:
         # Dev: log the whole body so reset links can be copied from it.
@@ -85,15 +86,23 @@ async def send_email(
             subject,
             body,
         )
-        return
+        return False
 
     try:
         if s.smtp_host == RESEND_SMTP_HOST:
-            await _send_resend(to=to, subject=subject, body=body, reply_to=reply_to)
+            await _send_resend(
+                to=to,
+                subject=subject,
+                body=body,
+                reply_to=reply_to,
+                idempotency_key=idempotency_key,
+            )
         else:
             await asyncio.to_thread(
                 _send_sync, to=to, subject=subject, body=body, reply_to=reply_to
             )
         log.info("Sent email to %s (%s)", to, subject)
+        return True
     except Exception:
         log.exception("Failed to send email to %s (%s)", to, subject)
+        return False

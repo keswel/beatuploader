@@ -620,7 +620,7 @@ Step-by-step deployment: `DEPLOY.md`.
 When `LOCAL_MODE` isn't set, the backend is a multi-user API with accounts on
 Postgres, Google sign-in and email. **New features don't build on it.**
 
-The one part in use is the **waitlist** (`POST /api/waitlist`,
+The hosted API handles the **waitlist** (`POST /api/waitlist`,
 `GET /api/waitlist/count`). It's fed by the website's download dialog, the
 app's YouTube access request (`source="app"`) and `/early-access`, and during
 the beta it's also the list of people waiting for YouTube tester access.
@@ -633,6 +633,13 @@ the beta it's also the list of people waiting for YouTube tester access.
   out in the background.
 - Render deploys `main` automatically, so a new `source` must be merged before
   a desktop release that sends it.
+
+Separately, the production API checks GitHub every five minutes while awake.
+It emails `WAITLIST_NOTIFY_TO` once per new download of the website installer
+(`Beatuploader-setup.exe`), including skips and repeats. It ignores the versioned
+updater file. The first check records a baseline. Later checks catch up after
+sleep or failed sends using asset IDs and counts in `installer_counts`. No
+visitor details are involved. A download count does not confirm installation.
 
 Google Cloud: the YouTube Data API v3, with scopes `youtube.upload` and
 `youtube.readonly` (plus `openid email profile` for hosted sign-in). The

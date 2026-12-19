@@ -1,4 +1,5 @@
 from app.models.beat import Beat, BeatPlatformStatus
+from app.models.installer import InstallerCounts
 from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
 from app.models.upload import UploadJob, UploadStatus
 from app.models.user import User
@@ -7,6 +8,7 @@ from app.models.waitlist import WaitlistSignup
 __all__ = [
     "Beat",
     "BeatPlatformStatus",
+    "InstallerCounts",
     "PlatformConnection",
     "PlatformProvider",
     "PlatformStatus",

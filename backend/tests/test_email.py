@@ -68,3 +68,18 @@ async def test_resend_error_is_logged_not_raised(resend, caplog) -> None:
     await email.send_email(to="a@example.com", subject="Hi", body="Body")
     assert "Resend API 401" in caplog.text
     assert "re_test_key" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_download_retry_uses_same_provider_key(resend, db_session):
+    from app.services.downloads import notify_downloads
+
+    calls, status = resend
+    owner = "owner@example.com"
+    await notify_downloads(db_session, {"52": ("v1", 4)}, owner)
+    status["code"] = 429
+    assert not await notify_downloads(db_session, {"52": ("v1", 5)}, owner)
+    status["code"] = 200
+    assert await notify_downloads(db_session, {"52": ("v1", 5)}, owner)
+    assert [r.headers["Idempotency-Key"] for r in calls] == ["installer/52/5"] * 2
+    assert json.loads(calls[1].content)["to"] == [owner]
