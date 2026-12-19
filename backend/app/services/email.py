@@ -39,11 +39,7 @@ async def _send_resend(
     if idempotency_key:
         headers["Idempotency-Key"] = idempotency_key
     async with httpx.AsyncClient(transport=_resend_transport, timeout=15) as client:
-        res = await client.post(
-            RESEND_API_URL,
-            json=payload,
-            headers=headers,
-        )
+        res = await client.post(RESEND_API_URL, json=payload, headers=headers)
     if res.status_code >= 400:
         # Resend's error body names the problem (bad key, unverified domain…)
         # and never echoes the key, so it's safe to log.
@@ -80,12 +76,7 @@ async def send_email(
     reply_to: str | None = None,
     idempotency_key: str | None = None,
 ) -> bool:
-    """Send a plaintext email. Return whether the provider accepted it.
-
-    Email is a side effect of a user action (password reset, etc.), and a mail
-    outage mustn't fail that action. So it may arrive late or never: don't
-    rely on it for security guarantees.
-    """
+    """Return False on failure so callers can retry without losing the original action."""
     s = get_settings()
     if not s.smtp_host:
         # Dev: log the whole body so reset links can be copied from it.

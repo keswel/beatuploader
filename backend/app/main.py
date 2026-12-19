@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import sys
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 
 # On Windows, set the Proactor event loop policy BEFORE importing anything that
 # might create a loop. Playwright launches Chromium as a subprocess, and the
@@ -24,7 +24,7 @@ from app.deps import ensure_local_user
 from app.models.platform import PlatformProvider
 from app.services.artwork_cleanup import clear_old_artwork
 from app.services.diagnostics_cleanup import prune_diagnostics
-from app.services.downloads import watch_downloads
+from app.services.downloads import download_notifications
 from app.services.jobs import recover_interrupted_jobs
 from app.services.platforms import sandbox
 
@@ -113,21 +113,8 @@ async def lifespan(_: FastAPI):
         await clear_old_artwork()
     except Exception:
         log.exception("artwork cleanup failed at startup")
-    watcher = None
-    if (
-        not settings.local_mode
-        and not settings.debug
-        and settings.smtp_host
-        and settings.waitlist_notify_to
-    ):
-        watcher = asyncio.create_task(watch_downloads(settings.waitlist_notify_to))
-    try:
+    async with download_notifications(settings):
         yield
-    finally:
-        if watcher:
-            watcher.cancel()
-            with suppress(asyncio.CancelledError):
-                await watcher
 
 
 app = FastAPI(
