@@ -24,7 +24,6 @@ from app.deps import ensure_local_user
 from app.models.platform import PlatformProvider
 from app.services.artwork_cleanup import clear_old_artwork
 from app.services.diagnostics_cleanup import prune_diagnostics
-from app.services.downloads import download_notifications
 from app.services.jobs import recover_interrupted_jobs
 from app.services.platforms import sandbox
 
@@ -113,8 +112,7 @@ async def lifespan(_: FastAPI):
         await clear_old_artwork()
     except Exception:
         log.exception("artwork cleanup failed at startup")
-    async with download_notifications(settings):
-        yield
+    yield
 
 
 app = FastAPI(

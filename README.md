@@ -9,7 +9,7 @@ The app runs on the producer's PC, and nothing is stored on our servers. There i
 - The shell is Tauri v2, written in Rust. It runs the backend as a local sidecar and shows the UI in its window.
 - The backend is FastAPI with async SQLAlchemy 2.0 and Pydantic v2. In the app it serves the UI on `127.0.0.1` and keeps its SQLite database, files and logs in `%APPDATA%\Beatuploader`.
 - The frontend is Vite, React 19, TypeScript, Tailwind v4, motion and TanStack Query. It builds twice, once as the website and once as the app's UI.
-- The older hosted multi-user API runs on Render with Postgres on Neon. It handles waitlist signups and emails the owner when GitHub counts a website installer download.
+- The older hosted multi-user API runs on Render with Postgres on Neon. It handles waitlist signups and emails the owner when someone clicks the website installer link.
 
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) explains how the pieces fit, the security model and the known gaps. [`AGENTS.md`](./AGENTS.md) has the rules for changing the code.
 

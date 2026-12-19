@@ -9,7 +9,7 @@ import { LandingPage } from "@/pages/landing";
 // is never required: Skip downloads at once, and a failed save still
 // downloads. Only a mistyped address holds the download, so it can be fixed.
 
-const api = vi.hoisted(() => ({ waitlist: { join: vi.fn(), count: vi.fn() } }));
+const api = vi.hoisted(() => ({ downloadClick: vi.fn(), waitlist: { join: vi.fn(), count: vi.fn() } }));
 const ApiError = vi.hoisted(
   () =>
     class ApiError extends Error {
@@ -24,6 +24,7 @@ let downloads: string[];
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.downloadClick.mockResolvedValue(undefined);
   // jsdom has no matchMedia; "reduce" also keeps the holiday snow off.
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
   // Nor ResizeObserver, which sizes the collage skies.
@@ -72,7 +73,9 @@ test("Download asks for the account first, with a Skip that is the download link
   expect(screen.getByRole("dialog", { name: "Download Beatuploader" })).toBeTruthy();
   const skip = screen.getByRole("link", { name: "Skip, just download" });
   expect(skip.getAttribute("href")).toBe(DOWNLOAD_URL);
+  expect(api.downloadClick).not.toHaveBeenCalled();
   fireEvent.click(skip);
+  expect(api.downloadClick).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("dialog", { name: "Your download has started" })).toBeTruthy();
   expect(api.waitlist.join).not.toHaveBeenCalled();
 });
@@ -84,6 +87,7 @@ test("Leaving the account saves it, starts the download, and shows the install s
   await submit("producer@gmail.com");
   expect(api.waitlist.join).toHaveBeenCalledWith("producer@gmail.com", "download");
   expect(downloads).toEqual([DOWNLOAD_URL]);
+  expect(api.downloadClick).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("dialog", { name: "Your download has started" })).toBeTruthy();
   expect(screen.getByText("You're on the list.")).toBeTruthy();
 });
@@ -94,6 +98,7 @@ test("A failed save still downloads, and says how to get YouTube access", async 
   clickDownload();
   await submit("producer@gmail.com");
   expect(downloads).toEqual([DOWNLOAD_URL]);
+  expect(api.downloadClick).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("dialog", { name: "Your download has started" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toContain("hello@beatuploader.app");
 });
@@ -104,6 +109,7 @@ test("A mistyped address holds the download so it can be fixed, and Skip still w
   clickDownload();
   await submit("producer@gmail");
   expect(downloads).toEqual([]);
+  expect(api.downloadClick).not.toHaveBeenCalled();
   expect(screen.getByRole("alert").textContent).toContain("doesn't look like an email address");
   expect(screen.getByRole("link", { name: "Skip, just download" })).toBeTruthy();
 });
@@ -115,6 +121,7 @@ test("Once the account is sent, Download downloads without asking again", async 
   await submit("producer@gmail.com");
   fireEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(clickDownload()).toBe(true);
+  expect(api.downloadClick).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("dialog", { name: "Your download has started" })).toBeTruthy();
 });
 
@@ -122,6 +129,7 @@ test("A modified click (new tab, save link) is left to the browser", () => {
   renderPage();
   const [button] = screen.getAllByRole("link", { name: /Download for Windows/ });
   expect(fireEvent.click(button, { button: 0, ctrlKey: true })).toBe(true);
+  expect(api.downloadClick).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("dialog", { name: "Download Beatuploader" })).toBeNull();
 });
 
@@ -132,4 +140,13 @@ test("The FL companion block says it is supporter only, and describes each image
     expect(img.getAttribute("width")).toBeTruthy();
     expect(img.getAttribute("height")).toBeTruthy();
   }
+});
+
+test("Skip and retry follow the installer link even if notifications fail", () => {
+  api.downloadClick.mockRejectedValue(new Error("offline"));
+  renderPage();
+  clickDownload();
+  expect(fireEvent.click(screen.getByText("Skip, just download"))).toBe(true);
+  expect(fireEvent.click(screen.getByText("Download it again"))).toBe(true);
+  expect(api.downloadClick).toHaveBeenCalledTimes(2);
 });

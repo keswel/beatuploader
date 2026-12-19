@@ -71,15 +71,19 @@ async def test_resend_error_is_logged_not_raised(resend, caplog) -> None:
 
 
 @pytest.mark.asyncio
-async def test_download_retry_uses_same_provider_key(resend, db_session):
-    from app.services.downloads import notify_downloads
-
+async def test_download_retry_uses_same_provider_key(resend, client, monkeypatch):
     calls, status = resend
     owner = "owner@example.com"
-    await notify_downloads(db_session, {"52": ("v1", 4)}, owner)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "waitlist_notify_to", owner)
+    headers = {"Origin": settings.cors_origin_list[0]}
     status["code"] = 429
-    assert not await notify_downloads(db_session, {"52": ("v1", 5)}, owner)
-    status["code"] = 200
-    assert await notify_downloads(db_session, {"52": ("v1", 5)}, owner)
-    assert [r.headers["Idempotency-Key"] for r in calls] == ["installer/52/5"] * 2
+    response = await client.post("/api/downloads/click", headers=headers)
+    assert response.status_code == 204
+    assert len(calls) == 2
+    assert calls[0].headers["Idempotency-Key"] == calls[1].headers["Idempotency-Key"]
     assert json.loads(calls[1].content)["to"] == [owner]
+    status["code"] = 200
+    await client.post("/api/downloads/click", headers=headers)
+    assert len(calls) == 3
+    assert calls[2].headers["Idempotency-Key"] != calls[0].headers["Idempotency-Key"]
