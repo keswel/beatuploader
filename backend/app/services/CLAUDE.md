@@ -68,9 +68,11 @@ Local mode only. Renders run one at a time.
   skips the click for an LED in a remembered lit colour, and falls back to
   clicking for any colour it doesn't recognise (a new theme) or that two
   remembered themes disagree on. A missing output forgets them all.
-- Dialog positions are measured on FL 2025 (433 x 611) and **scaled to the
-  dialog's real width**. Never use raw pixel offsets. A dialog of another
-  shape is another layout: stop (`_check_layout`), don't click blind.
+- Dialog positions are measured per FL version (`_LAYOUTS`: FL 2025 433 x
+  611, FL 2026 433 x 632) and **scaled to the dialog's real width**. Never
+  use raw pixel offsets. The dialog's shape picks the layout; any other
+  shape is an unknown layout: stop (`_check_layout`), don't click blind. A
+  new FL version gets its own measured entry, so older ones keep working.
 - **Check nothing covers a point before reading or clicking it**
   (`_check_uncovered`): the screen, not the dialog, gets the read or click.
 - Match Save As by class (`#32770`), not by its localised title. Set the file
@@ -86,7 +88,8 @@ Local mode only. Renders run one at a time.
   (only WAV, MP3 and Split mixer tracks are clicked), and **FL is left open**.
   A lingering render window gets `WM_CLOSE`.
 - In the dialog, WAV, MP3 and Split mixer tracks are clicked: MP3 and Split
-  don't follow the saved settings.
+  don't follow the saved settings. On FL 2026 "Include: Master" is clicked
+  too, after Split (greyed out until then): off, there's no `_Master.wav`.
 - **Check that each step happened; never wait a guessed time.** Read an LED
   once it has held still (`_settled_patch`), wait for a click to change it,
   wait for FL to go idle (`_wait_idle`) after opening a project.
@@ -104,7 +107,7 @@ Local mode only. Renders run one at a time.
   go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 
 Known limits (also in `ARCHITECTURE.md`, Known gaps): FL's window titles are
-matched in English, and the dialog is measured on FL 2025 only.
+matched in English, and the dialog is measured on FL 2025 and FL 2026 only.
 
 ---
 

@@ -376,9 +376,11 @@ export dialog the way a producer would:
    64-point sinc), to be put back afterwards. Start FL with the project and
    dismiss "Problems loading the project" (missing plugins).
 2. Press Ctrl+R, and put the output path into the Save As box.
-3. In "Rendering to…", tick WAV, MP3 and Split mixer tracks. The dialog's
-   positions were measured on FL 2025 and are scaled to its real size (a
-   dialog of another shape stops the render rather than clicking blind, and
+3. In "Rendering to…", tick WAV, MP3 and Split mixer tracks, and on FL 2026
+   its "Include: Master" (off, a split render has no master). The dialog's
+   positions were measured on FL 2025 and FL 2026, whose dialog is taller by
+   that row, and are scaled to its real size (the dialog's shape picks the
+   version; any other shape stops the render rather than clicking blind, and
    so does a window covering it); each option is checked by whether its light
    **changed** when clicked, since FL's themes colour them differently.
    That click also teaches the app the theme's on and off colours, so later
@@ -661,9 +663,9 @@ Roughly by impact.
 - **macOS build**: possible, but the shell's dev path assumes `.venv/Scripts`.
 - **FL Studio render**: it uses the project's own Mode and Tail, and on the
   open-project path the producer's own bit depth and resampling. The dialog
-  is measured on FL 2025 (other versions may need re-measuring), and FL's
-  window titles are matched in English. The companion finds FL's window by
-  its class name, seen on FL 2025 only.
+  is measured on FL 2025 and FL 2026 (other versions may need re-measuring),
+  and FL's window titles are matched in English. The companion finds FL's
+  window by its class name, seen on FL 2025 and FL 2026.
 - **The re-upload title check** sees only the latest 100 uploads (`GET
   /uploads` is capped), so an older duplicate title isn't flagged.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't
