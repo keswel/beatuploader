@@ -640,13 +640,31 @@ def _dpi_aware() -> None:
 # ------------------------------------------------------------- render
 
 # Positions in FL's render dialog, measured from its visible top-left corner
-# on a 433 x 611 px dialog (FL Studio 2025, 100% scale). Scaled to the real size.
+# on a 433 px wide dialog at 100% scale. Scaled to the real size.
 _DIALOG_WIDTH = 433
-_DIALOG_HEIGHT = 611
 _WAV_LED = (17, 134)
 _MP3_LED = (71, 134)
 _SPLIT_LED = (196, 423)
-_START_BUTTON = (391, 587)
+
+
+@dataclass(frozen=True)
+class _Layout:
+    start: tuple[int, int]
+    # FL 2026's "Include: Master" under Split mixer tracks: off, a split
+    # render has no _Master.wav.
+    include_master: tuple[int, int] | None = None
+
+
+# The dialog's height, by FL version. FL 2026 added the "Include: Master /
+# Current" row (shown whether Split is on or off), so its dialog is 21 px
+# taller and Start is lower.
+_LAYOUTS = {
+    611: _Layout(start=(391, 587)),  # FL Studio 2025
+    632: _Layout(start=(391, 608), include_master=(257, 442)),  # FL Studio 2026
+}
+# Scaling only rounds, so a measured dialog keeps its shape to well within
+# this; the closest two known shapes differ by 3.4%.
+_SHAPE_TOLERANCE = 0.015
 
 
 def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, int]:
@@ -655,17 +673,19 @@ def _at(frame: tuple[int, int, int, int], point: tuple[int, int]) -> tuple[int, 
     return left + round(point[0] * scale), top + round(point[1] * scale)
 
 
-def _check_layout(dialog: int) -> None:
-    """The positions only fit the dialog they were measured on. Scaling keeps
-    its shape, so another shape means another layout (another FL version):
-    stop rather than click blind."""
+def _check_layout(dialog: int) -> _Layout:
+    """The positions only fit the dialogs they were measured on. Scaling keeps
+    a dialog's shape, so an unknown shape means an unknown layout (another FL
+    version): stop rather than click blind."""
     left, top, right, bottom = _frame(dialog)
     ratio = (bottom - top) / max(right - left, 1)
-    if abs(ratio / (_DIALOG_HEIGHT / _DIALOG_WIDTH) - 1) > 0.03:
-        raise FlRenderError(
-            "FL Studio's render window isn't laid out the way Beatuploader knows "
-            "(another FL version?), so it stopped instead of clicking blind."
-        )
+    for height, layout in _LAYOUTS.items():
+        if abs(ratio / (height / _DIALOG_WIDTH) - 1) <= _SHAPE_TOLERANCE:
+            return layout
+    raise FlRenderError(
+        "FL Studio's render window isn't laid out the way Beatuploader knows "
+        "(another FL version?), so it stopped instead of clicking blind."
+    )
 
 
 def _check_uncovered(dialog: int, x: int, y: int) -> None:
@@ -922,7 +942,7 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     dialog = _wait_window(pid, lambda t, _cls: t.startswith("Rendering to"), 20)
     if not dialog:
         raise FlRenderError("FL Studio's render window didn't open. Check its window.")
-    _check_layout(dialog)
+    layout = _check_layout(dialog)
     # The dialog paints its options after it appears: read them once settled.
     frame = _frame(dialog)
     for point in (_WAV_LED, _MP3_LED, _SPLIT_LED):
@@ -930,8 +950,11 @@ def _export(pid: int, main: int, out_dir: Path, stem: str, on_status: StatusCall
     _ensure_on(dialog, _WAV_LED, "WAV")
     _ensure_on(dialog, _MP3_LED, "MP3")
     _ensure_on(dialog, _SPLIT_LED, "Split mixer tracks")
+    if layout.include_master:
+        # Greyed out while Split is off, so only after Split is on.
+        _ensure_on(dialog, layout.include_master, "Include: Master")
     _focus(dialog)
-    start = _at(_frame(dialog), _START_BUTTON)
+    start = _at(_frame(dialog), layout.start)
     _check_uncovered(dialog, *start)
     _click(*start)
 

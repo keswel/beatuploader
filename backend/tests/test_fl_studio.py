@@ -428,6 +428,26 @@ def test_the_measured_dialog_passes_at_any_scale(monkeypatch):
         fl_render._check_layout(DIALOG)
 
 
+def test_each_fl_versions_dialog_gets_its_own_layout(monkeypatch):
+    # FL 2026's "Include: Master / Current" row makes its dialog 21 px taller,
+    # and that Master LED must be on for a split render to have a master.
+    for (w, h), start, include_master in (
+        ((433, 611), (391, 587), None),  # FL 2025
+        ((433, 632), (391, 608), (257, 442)),  # FL 2026
+        ((650, 948), (391, 608), (257, 442)),  # FL 2026 at 150%
+    ):
+        _screen(monkeypatch, (100, 50, 100 + w, 50 + h), lambda x, y: DIALOG)
+        layout = fl_render._check_layout(DIALOG)
+        assert layout.start == start
+        assert layout.include_master == include_master
+
+
+def test_a_dialog_between_two_known_shapes_stops(monkeypatch):
+    _screen(monkeypatch, (100, 50, 533, 671), lambda x, y: DIALOG)  # 433 x 621
+    with pytest.raises(fl_render.FlRenderError, match="laid out"):
+        fl_render._check_layout(DIALOG)
+
+
 def test_a_differently_shaped_dialog_stops_instead_of_clicking_blind(monkeypatch):
     _screen(monkeypatch, (100, 50, 533, 561), lambda x, y: DIALOG)  # 433 x 511
     with pytest.raises(fl_render.FlRenderError, match="laid out"):
