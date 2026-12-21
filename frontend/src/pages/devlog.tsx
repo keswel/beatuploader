@@ -11,6 +11,17 @@ interface Entry {
 // Newest first. One entry per desktop release; only features, reworks and fixes.
 const ENTRIES: Entry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-20",
+    added: [
+      "A Beatuploader bubble in FL Studio's bottom-right corner. Hover to see the open project, click to add cover art, BPM and key, then press Render & upload: a banner shows FL Studio's export, and the finished files go to the platforms you picked.",
+      "Settings → FL Studio turns the bubble on or off (also in the tray menu), and can start Beatuploader with Windows so the bubble is there when you open FL Studio.",
+    ],
+    fixed: [
+      "Render from FL Studio works with FL Studio 2026, which stopped with \"isn't laid out the way Beatuploader knows\". It also turns on FL Studio 2026's \"Include: Master\", which the master WAV needs.",
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-12-14",
     added: [

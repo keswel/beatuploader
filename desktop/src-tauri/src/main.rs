@@ -39,8 +39,8 @@ use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
 const BACKEND_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The FL companion (the bubble over FL Studio, its export banner and its tray
-/// item): the `companion` feature flag (see features.rs), off in releases for
-/// now. The Upload page's own "Render from FL Studio" is unaffected.
+/// item): the `companion` feature flag (see features.rs), on in releases. The
+/// Upload page's own "Render from FL Studio" is unaffected.
 fn companion_on() -> bool {
     features::enabled("companion")
 }

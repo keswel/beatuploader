@@ -1,6 +1,6 @@
 [package]
 name = "beatuploader"
-version = "1.1.0"
+version = "1.2.0"
 description = "Beatuploader desktop shell"
 edition = "2021"
 

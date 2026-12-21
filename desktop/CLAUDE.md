@@ -77,7 +77,7 @@ tag counts as a push.
 
 ## FL companion windows (`companion.rs`)
 
-Behind the `companion` flag (off in releases). The page side is
+Behind the `companion` flag (on in releases). The page side is
 `frontend/src/pages/companion.tsx`.
 
 - Show the bubble only while `enabled`, not `driving`, FL's main window

@@ -256,8 +256,6 @@
 .landing .companion-copy { display: grid; gap: 28px; max-width: 640px; }
 .landing .companion-copy .paper { display: grid; gap: 16px; padding: clamp(20px, 3vw, 36px); font-size: 17px; }
 .landing .companion-copy p { margin: 0; }
-.landing .companion-copy .companion-note { justify-self: start; padding: 8px 14px; background: var(--cloud); border: 1px solid var(--ink); color: var(--ink-soft); }
-.landing .companion-note b { color: var(--ink); }
 .landing .companion-copy img + p { border-top: 1px dashed #c9d1e0; padding-top: 20px; }
 .landing .companion img { max-width: 100%; height: auto; }
 /* In-FL shots: the whole FL window, so it's plain the companion lives inside it. */

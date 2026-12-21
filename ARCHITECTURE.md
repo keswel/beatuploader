@@ -406,11 +406,10 @@ project and uploads it, without opening the main window. Code:
 `desktop/src-tauri/src/companion.rs` (the window), `api/companion.py`,
 `frontend/src/pages/companion.tsx`.
 
-**Off in releases for now.** It's meant to become a supporter feature,
-behind the `companion` feature flag. Without the flag there's no bubble, no
-banner and no tray item, and Settings hides its switches. The Upload page's
-own "Render from FL Studio" works either way. To try it in a dev build:
-`BEATUPLOADER_FEATURES=companion`.
+It's behind the `companion` feature flag, on in releases. Without the flag
+there's no bubble, no banner and no tray item, and Settings hides its
+switches. The Upload page's own "Render from FL Studio" works either way. To
+try a build without it: `BEATUPLOADER_FEATURES=-companion`.
 
 **The window** is a second, borderless, transparent, always-on-top window,
 hidden from the taskbar and Alt+Tab. It shows the `/companion` page, which
@@ -537,9 +536,9 @@ by `lib/collage-sky.ts`). It uses Vercel Web Analytics; the app doesn't.
   `tools/demo` drives the real UI with mocked data on a virtual clock, then
   encodes AV1 and H.264 at 1920×1080, 60 fps.
 - **The FL companion block** on the landing page (`public/companion-*`)
-  shows a real run (`tools/screens/README.md`). The companion is a
-  supporter feature that isn't in the free download, so the block says
-  "Supporter only"; a test checks the note stays.
+  shows a real run (`tools/screens/README.md`). The companion is in the free
+  download, so the block has no "Supporter only" note; a test checks it
+  stays out.
 
 ## Developing
 
