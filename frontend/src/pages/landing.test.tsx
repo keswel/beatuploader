@@ -133,9 +133,10 @@ test("A modified click (new tab, save link) is left to the browser", () => {
   expect(screen.queryByRole("dialog", { name: "Download Beatuploader" })).toBeNull();
 });
 
-test("The FL companion block says it is supporter only, and describes each image", () => {
+test("The FL companion block doesn't say it is held back, and describes each image", () => {
   renderPage();
-  expect(screen.getByText("Supporter only.")).toBeTruthy();
+  // The companion is in the free download: a "Supporter only" note would be false.
+  expect(screen.queryByText("Supporter only.")).toBeNull();
   for (const img of screen.getAllByAltText(/companion|FL Studio/)) {
     expect(img.getAttribute("width")).toBeTruthy();
     expect(img.getAttribute("height")).toBeTruthy();

@@ -4,12 +4,12 @@ Re-take `frontend/public/companion-*` with the steps below when the
 companion's panel or banner changes visibly. They come from a real run, not
 mock-ups.
 
-The companion is off in releases, so it needs a local build with the flag on
+It needs a local build (the companion flag is on in `desktop/features.json`)
 and a real FL Studio. Everything below uses a throwaway data folder: the
 default one is the producer's real `%APPDATA%\Beatuploader`.
 
 1. `cd frontend; npm run build:desktop`.
-2. In `desktop/`, set `BEATUPLOADER_FEATURES=companion`, `DATA_DIR=<empty
+2. In `desktop/`, set `DATA_DIR=<empty
    folder>` and dummy `YOUTUBE_CLIENT_ID`/`YOUTUBE_CLIENT_SECRET`, then
    `npm run dev`. Quit any installed Beatuploader first.
 3. Open a project in FL Studio and make FL the active window: the bubble

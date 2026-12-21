@@ -181,10 +181,6 @@ export function LandingPage() {
             <div className="companion">
               <div className="companion-copy">
                 <h2><span className="strip">Your companion in FL&nbsp;Studio.</span></h2>
-                <p className="companion-note">
-                  <b>Supporter only.</b> The companion isn't in the free
-                  download yet.
-                </p>
                 <div className="paper">
                   <p>
                     <b>Look in the bottom-right corner of FL Studio.</b> With
