@@ -34,6 +34,7 @@ from app.services.platforms._challenges import (
     is_cancel_sentinel,
     remove_challenge as remove_bs_challenge,
 )
+from app.services.platforms._connections import upsert_connection as _upsert_connection
 from app.services.platforms._oauth_state import read_state
 from app.services.platforms.beatstars import (
     SmsCancelled,
@@ -253,29 +254,6 @@ async def youtube_access_request(
         youtube_access_email=email, youtube_access_requested_at=requested_at
     )
     return YouTubeAccessOut(email=email, requested_at=requested_at)
-
-
-async def _upsert_connection(
-    db, *, user_id: int, provider: PlatformProvider, **fields
-) -> PlatformConnection:
-    """Create or update the user's connection to ``provider`` as connected,
-    with ``fields`` (encrypted tokens, session, label) set on it. The caller
-    commits."""
-    connection = await db.scalar(
-        select(PlatformConnection).where(
-            PlatformConnection.user_id == user_id,
-            PlatformConnection.provider == provider,
-        )
-    )
-    if connection is None:
-        connection = PlatformConnection(user_id=user_id, provider=provider)
-        db.add(connection)
-    for name, value in fields.items():
-        setattr(connection, name, value)
-    connection.status = PlatformStatus.connected
-    connection.last_error = None
-    connection.connected_at = datetime.now(UTC)
-    return connection
 
 
 @router.get(
