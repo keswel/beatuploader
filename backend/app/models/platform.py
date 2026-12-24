@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -28,6 +28,11 @@ class PlatformStatus(str, enum.Enum):
 
 class PlatformConnection(Base):
     __tablename__ = "platform_connections"
+    # One row per platform: with two, readers would pick either (maybe the
+    # one with dead tokens). services/platforms/_connections.py relies on it.
+    __table_args__ = (
+        Index("uq_platform_connections_user_provider", "user_id", "provider", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(

@@ -58,7 +58,12 @@ def find_render_outputs(render_dir: Path, stem: str) -> tuple[Path, Path, list[P
         if p.name.startswith(prefix) and p != master and p.stat().st_size > 0
     )
     if not stems:
-        raise PackageError("FL Studio didn't produce any stems")
+        # Split mixer tracks writes a file per mixer track, so a sound routed
+        # straight to the Master has none.
+        raise PackageError(
+            "FL Studio didn't make any stems. In FL Studio, route each sound you want "
+            "as a stem to its own mixer track, then render again."
+        )
     return mp3, master, stems
 
 

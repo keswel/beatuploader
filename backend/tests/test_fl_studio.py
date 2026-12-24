@@ -88,7 +88,9 @@ def test_outputs_require_mp3_and_master(tmp_path, missing):
 
 def test_outputs_require_stems(tmp_path):
     _fake_render(tmp_path, {})
-    with pytest.raises(PackageError, match="stems"):
+    # What to do about it, not only what happened: FL leaves out sounds that
+    # aren't on a mixer track (#174).
+    with pytest.raises(PackageError, match="didn't make any stems.*mixer track.*render again"):
         find_render_outputs(tmp_path, STEM)
 
 
