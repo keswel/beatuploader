@@ -20,9 +20,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
+from app.models.platform import PlatformProvider
 from app.models.user import User
 from app.security import encrypt_token
+from app.services.platforms._connections import upsert_connection
 from app.services.platforms.youtube import (
     YOUTUBE_AUTH_URL,
     YOUTUBE_SCOPES,
@@ -180,16 +181,6 @@ async def upsert_youtube_connection(
     refresh_token: str | None,
     expires_in: int,
 ) -> None:
-    existing = await db.scalar(
-        select(PlatformConnection).where(
-            PlatformConnection.user_id == user.id,
-            PlatformConnection.provider == PlatformProvider.youtube,
-        )
-    )
-    if existing is None:
-        existing = PlatformConnection(user_id=user.id, provider=PlatformProvider.youtube)
-        db.add(existing)
-
     label: str | None = None
     async with httpx.AsyncClient() as client:
         ch = await client.get(
@@ -203,12 +194,15 @@ async def upsert_youtube_connection(
         if items:
             label = items[0].get("snippet", {}).get("title")
 
-    existing.access_token_encrypted = encrypt_token(access_token)
-    if refresh_token:
-        existing.refresh_token_encrypted = encrypt_token(refresh_token)
-    existing.expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
-    existing.account_label = label or "YouTube channel"
-    existing.status = PlatformStatus.connected
-    existing.last_error = None
-    existing.connected_at = datetime.now(UTC)
+    # Google only sends a refresh token on first consent: without one, keep ours.
+    renewed = {"refresh_token_encrypted": encrypt_token(refresh_token)} if refresh_token else {}
+    await upsert_connection(
+        db,
+        user_id=user.id,
+        provider=PlatformProvider.youtube,
+        access_token_encrypted=encrypt_token(access_token),
+        expires_at=datetime.now(UTC) + timedelta(seconds=expires_in),
+        account_label=label or "YouTube channel",
+        **renewed,
+    )
     await db.commit()

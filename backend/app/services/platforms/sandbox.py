@@ -25,12 +25,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
-
 from app.db import AsyncSessionLocal
 from app.deps import get_local_user
-from app.models.platform import PlatformConnection, PlatformProvider, PlatformStatus
+from app.models.platform import PlatformConnection, PlatformProvider
 from app.security import encrypt_token
+from app.services.platforms._connections import upsert_connection
 from app.services.platforms.base import (
     BeatMetadata,
     PlatformConnector,
@@ -205,22 +204,15 @@ async def connect(provider: PlatformProvider) -> None:
     flagged or disconnected one."""
     async with AsyncSessionLocal() as db:
         user = await get_local_user(db)
-        row = await db.scalar(
-            select(PlatformConnection).where(
-                PlatformConnection.user_id == user.id,
-                PlatformConnection.provider == provider,
-            )
+        await upsert_connection(
+            db,
+            user_id=user.id,
+            provider=provider,
+            account_label=f"sandbox {provider.value}",
+            # Opaque stand-ins. Nothing reads them, and no real token is stored.
+            access_token_encrypted=encrypt_token("sandbox"),
+            session_data_encrypted=encrypt_token("{}"),
         )
-        if row is None:
-            row = PlatformConnection(user_id=user.id, provider=provider)
-            db.add(row)
-        row.status = PlatformStatus.connected
-        row.last_error = None
-        row.account_label = f"sandbox {provider.value}"
-        row.connected_at = datetime.now(UTC)
-        # Opaque stand-ins. Nothing reads them, and no real token is stored.
-        row.access_token_encrypted = encrypt_token("sandbox")
-        row.session_data_encrypted = encrypt_token("{}")
         await db.commit()
 
 
