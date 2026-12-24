@@ -438,8 +438,12 @@ def _fill_focused_field(dialog: int, text: str) -> None:
 def _click(x: int, y: int) -> None:
     _user32.SetCursorPos(x, y)
     time.sleep(0.1)
-    down = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=0x0002)))
-    up = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=0x0004)))
+    # SendInput presses the physical button, so with the buttons swapped (a
+    # left-handed mouse) the left one would right-click.
+    swapped = _user32.GetSystemMetrics(23)  # SM_SWAPBUTTON
+    press, release = (0x0008, 0x0010) if swapped else (0x0002, 0x0004)
+    down = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=press)))
+    up = _INPUT(type=0, u=_INPUTUNION(mi=_MOUSEINPUT(dwFlags=release)))
     _send(down)
     time.sleep(0.05)
     _send(up)

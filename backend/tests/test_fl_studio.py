@@ -513,3 +513,24 @@ def test_a_missing_output_forgets_the_learned_colours(tmp_path, monkeypatch):
     with pytest.raises(fl_render.FlRenderError, match="MP3"):
         fl_render._wait_for_render(tmp_path, "beat", lambda: True, timeout=1800)
     assert forgot
+
+
+@pytest.mark.parametrize(("swapped", "flags"), [(0, [0x0002, 0x0004]), (1, [0x0008, 0x0010])])
+def test_a_click_is_a_left_click_for_left_handed_mice_too(monkeypatch, swapped, flags):
+    from types import SimpleNamespace
+
+    fakes = {
+        "_send": lambda sent: clicks.append(sent),
+        "_INPUT": lambda type, u: u,
+        "_INPUTUNION": lambda mi: mi,
+        "_MOUSEINPUT": lambda dwFlags: dwFlags,
+        "_user32": SimpleNamespace(
+            SetCursorPos=lambda _x, _y: None,
+            GetSystemMetrics=lambda index: swapped if index == 23 else 0,
+        ),
+    }
+    for name, fake in fakes.items():
+        monkeypatch.setattr(fl_render, name, fake, raising=False)
+    clicks: list[int] = []
+    fl_render._click(1, 1)
+    assert clicks == flags
