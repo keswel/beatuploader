@@ -104,13 +104,13 @@ class UploadCreate(BaseModel):
     targets: list[PlatformProvider] = Field(default_factory=list, min_length=1)
     title: BeatTitle | None = None
     tags: BeatTags | None = None
-    bpm: int | None = Field(default=None, ge=20, le=400)
-    music_key: str | None = Field(default=None, max_length=16)
+    bpm: int | None = Field(default=None, ge=limits.BPM_MIN, le=limits.BPM_MAX)
+    music_key: str | None = Field(default=None, max_length=limits.KEY_MAX_CHARS)
     price_cents: int | None = Field(default=None, ge=0)
     # See UploadJob.license_type.
     license_type: str | None = Field(default="AUTO", max_length=32)
     # See UploadJob.genre.
-    genre: str | None = Field(default=None, max_length=64)
+    genre: str | None = Field(default=None, max_length=limits.GENRE_MAX_CHARS)
     # The YouTube description. "" = none; None = the user's template.
     description: BeatDescription | None = None
 

@@ -1,5 +1,6 @@
 /**
- * What YouTube and BeatStars accept for a beat's title, tags and description.
+ * What YouTube and BeatStars accept for a beat's title, tags and description,
+ * and our own limits on the fields the app shares with the backend.
  * A hand-kept mirror of backend/app/schemas/limits.py, which the upload schema
  * enforces: change both together.
  */
@@ -8,9 +9,13 @@ export const YOUTUBE_DESCRIPTION_MAX_BYTES = 5000;
 
 // One title goes to every platform, so it has to fit the strictest (BeatStars).
 export const TITLE_MAX_CHARS = 60;
-// Ours, not a platform's (UploadCreate in backend/app/schemas/upload.py).
+// Ours, not a platform's.
+export const BPM_MIN = 20;
+export const BPM_MAX = 400;
 export const KEY_MAX_CHARS = 16;
 export const GENRE_MAX_CHARS = 64;
+export const NAME_MAX_CHARS = 64;
+export const NOTE_MAX_CHARS = 500;
 
 const BEATSTARS_MAX_TAGS = 3;
 const BEATSTARS_TAG_MIN_CHARS = 2;

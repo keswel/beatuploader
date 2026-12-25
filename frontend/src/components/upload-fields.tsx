@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { COMMON_GENRES } from "@/lib/genres";
-import { GENRE_MAX_CHARS } from "@/lib/limits";
+import { BPM_MAX, BPM_MIN, GENRE_MAX_CHARS } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 
 /**
@@ -114,9 +114,9 @@ export function PlatformCheck({
   );
 }
 
-/** The BPM the upload accepts (the backend's UploadCreate: 20 to 400). */
+/** Why the upload won't accept this BPM, or null when it will. */
 export function bpmProblem(bpm: number): string | null {
-  return Number.isInteger(bpm) && bpm >= 20 && bpm <= 400
+  return Number.isInteger(bpm) && bpm >= BPM_MIN && bpm <= BPM_MAX
     ? null
-    : "BPM must be a whole number from 20 to 400.";
+    : `BPM must be a whole number from ${BPM_MIN} to ${BPM_MAX}.`;
 }

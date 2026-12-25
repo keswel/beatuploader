@@ -17,11 +17,15 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
 
+from app.schemas import limits
 from app.services.storage import safe_filename
 
 PeerId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$", max_length=64)]
 RecordId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$", max_length=32)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=limits.NAME_MAX_CHARS),
+]
 
 MAX_MEMBERS = 50
 MAX_FILE_BYTES = 4 * 1024**3
@@ -47,7 +51,7 @@ class TrackBody(BaseModel):
 
     kind: Literal["track"] = "track"
     id: RecordId
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=limits.TITLE_INPUT_MAX_CHARS)
     rev: int = Field(ge=1)
     members: list[Member] = Field(min_length=1, max_length=MAX_MEMBERS)
 
@@ -86,9 +90,9 @@ class VersionBody(BaseModel):
     number: int = Field(ge=1, le=100_000)
     author_name: Name
     created_at: int = Field(ge=0, le=2**53)
-    note: str = Field(default="", max_length=500)
-    bpm: int = Field(ge=20, le=400)
-    music_key: str = Field(min_length=1, max_length=16)
+    note: str = Field(default="", max_length=limits.NOTE_MAX_CHARS)
+    bpm: int = Field(ge=limits.BPM_MIN, le=limits.BPM_MAX)
+    music_key: str = Field(min_length=1, max_length=limits.KEY_MAX_CHARS)
     files: list[SharedFile] = Field(min_length=1, max_length=600)
 
     @field_validator("files")

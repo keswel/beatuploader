@@ -45,6 +45,7 @@ import {
   descriptionOverBy,
   tagNote,
   youtubeTagsLength,
+  YOUTUBE_DESCRIPTION_MAX_BYTES,
 } from "@/lib/limits";
 import { usePlatforms } from "@/lib/platforms";
 import { SHOW_UNFINISHED } from "@/lib/target";
@@ -830,7 +831,7 @@ export function UploadPage() {
                 value={meta.description ?? ""}
                 onChange={(e) => setMeta({ ...meta, description: e.target.value })}
                 rows={5}
-                maxLength={5000}
+                maxLength={YOUTUBE_DESCRIPTION_MAX_BYTES}
                 className={cn("flex w-full resize-y px-3 py-2", fieldClass)}
               />
               <div className="text-[11px] leading-relaxed text-zinc-500">

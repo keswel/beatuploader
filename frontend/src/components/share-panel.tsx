@@ -5,6 +5,7 @@ import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/input";
 import { bpmProblem, Field } from "@/components/upload-fields";
+import { NOTE_MAX_CHARS } from "@/lib/limits";
 import { api, ApiError } from "@/lib/api";
 import { useCollab } from "@/lib/collab";
 import { cn } from "@/lib/utils";
@@ -150,7 +151,7 @@ export function SharePanel({
           <textarea
             id="s-note"
             rows={2}
-            maxLength={500}
+            maxLength={NOTE_MAX_CHARS}
             placeholder="New drums, needs a melody"
             value={note}
             onChange={(e) => setNote(e.target.value)}
