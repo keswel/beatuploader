@@ -370,6 +370,19 @@ def test_folders_leave_room_for_long_stem_names(tmp_path):
     assert node_module._new_folder(tmp_path, "T" * 200) != track
 
 
+@pytest.mark.parametrize("steps", range(6))
+async def test_sharing_stops_when_something_changes_at_that_moment(pcs, monkeypatch, steps):
+    """asyncio.wait_for (Python 3.11) drops a cancel that lands just as what
+    it waits for finishes: the loop ran on, and turning sharing off hung."""
+    node = pcs[0].node
+    monkeypatch.setattr(node_module, "TICK", 60)
+    await asyncio.sleep(0.2)  # the loop is waiting
+    node._wake.set()
+    for _ in range(steps):
+        await asyncio.sleep(0)
+    await asyncio.wait_for(node.stop(), 5)
+
+
 # -------------------------------------------------------------- downloads
 
 
