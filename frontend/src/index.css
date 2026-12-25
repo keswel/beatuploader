@@ -67,6 +67,10 @@
   --shadow-pop:
     inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.07),
     0 16px 36px -12px rgb(0 0 0 / 0.6);
+  /* Over FL Studio (the companion): its busy grid hides raised's edge. */
+  --shadow-over-fl:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 2px 3px 1px rgb(0 0 0 / 0.6);
   --shadow-lilac:
     inset 0 1px 0 rgb(255 255 255 / 0.45), 0 0 0 1px rgb(60 30 110 / 0.25),
     0 1px 2px rgb(40 20 80 / 0.25);
@@ -121,6 +125,9 @@
   --shadow-pop:
     inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(24 18 40 / 0.09),
     0 16px 36px -12px rgb(24 18 40 / 0.28);
+  --shadow-over-fl:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(24 18 40 / 0.3),
+    0 2px 3px 1px rgb(24 18 40 / 0.45);
 
   /* Neutral scale flipped: zinc-50 is the darkest text, zinc-950 the lightest
      surface, so "text-zinc-400 on bg-zinc-900" means the same thing in both. */

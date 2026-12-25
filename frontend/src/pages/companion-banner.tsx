@@ -82,7 +82,7 @@ export function CompanionBannerPage() {
     <div className="fixed inset-0 flex items-start justify-center p-1.5">
       <div
         role="status"
-        className="relative flex h-11 min-w-0 max-w-full items-center overflow-hidden rounded-full bg-raised shadow-raised"
+        className="relative flex h-11 min-w-0 max-w-full items-center overflow-hidden rounded-full bg-raised shadow-over-fl"
       >
         <div
           aria-hidden
