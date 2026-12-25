@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas import limits
+
 FlFileRole = Literal["tagged", "master", "stems"]
 
 
@@ -24,9 +26,9 @@ class FlPickOut(BaseModel):
 class FlRenderCreate(BaseModel):
     # None renders the project open in FL Studio right now.
     project_path: str | None = Field(default=None, min_length=1, max_length=1024)
-    title: str = Field(min_length=1, max_length=200)
-    bpm: int = Field(ge=20, le=400)
-    music_key: str = Field(min_length=1, max_length=16)
+    title: str = Field(min_length=1, max_length=limits.TITLE_INPUT_MAX_CHARS)
+    bpm: int = Field(ge=limits.BPM_MIN, le=limits.BPM_MAX)
+    music_key: str = Field(min_length=1, max_length=limits.KEY_MAX_CHARS)
 
 
 class FlRenderFile(BaseModel):

@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.models.platform import PlatformProvider
+from app.schemas import limits
 
 DraftRole = Literal["tagged", "master", "stems", "artwork", "video"]
 
@@ -12,15 +13,15 @@ class DraftMeta(BaseModel):
     """The Upload form as typed, before validation: BPM is still text, tags
     still the comma-separated string, so a half-filled form round-trips."""
 
-    title: str = Field(default="", max_length=200)
-    tags: str = Field(default="", max_length=2000)
+    title: str = Field(default="", max_length=limits.TITLE_INPUT_MAX_CHARS)
+    tags: str = Field(default="", max_length=limits.TAGS_INPUT_MAX_CHARS)
     bpm: str = Field(default="", max_length=8)
-    music_key: str = Field(default="", max_length=16)
+    music_key: str = Field(default="", max_length=limits.KEY_MAX_CHARS)
     price: str = Field(default="", max_length=16)
     license_type: str = Field(default="AUTO", max_length=32)
-    genre: str = Field(default="", max_length=64)
+    genre: str = Field(default="", max_length=limits.GENRE_MAX_CHARS)
     # None until the form fills in the producer's template; "" is an emptied field.
-    description: str | None = Field(default=None, max_length=5000)
+    description: str | None = Field(default=None, max_length=limits.YOUTUBE_DESCRIPTION_MAX_BYTES)
     targets: list[PlatformProvider] = Field(default_factory=list, max_length=10)
 
 

@@ -1,4 +1,5 @@
-"""What YouTube and BeatStars accept for a beat's title, tags and description.
+"""What YouTube and BeatStars accept for a beat's title, tags and description,
+and our own limits on fields that more than one schema has.
 
 The one place these rules live: the upload schema rejects what a platform
 would refuse or cut, so the producer finds out before uploading, and the
@@ -25,6 +26,19 @@ TITLE_MAX_CHARS = min(YOUTUBE_TITLE_MAX_CHARS, BEATSTARS_TITLE_MAX_CHARS)
 # only known once BeatStars has published. A track URL is the site plus a
 # slug of the (60-character) title, so this is comfortably enough.
 BEATSTARS_LINK_RESERVE_CHARS = 128
+
+# Ours, not a platform's.
+BPM_MIN = 20
+BPM_MAX = 400
+KEY_MAX_CHARS = 16
+GENRE_MAX_CHARS = 64
+PROJECT_MAX_CHARS = 255  # an FL project's name
+NAME_MAX_CHARS = 64  # what friends see you as
+NOTE_MAX_CHARS = 500  # on a shared version
+# Fields saved or rendered as typed: looser than the upload's rules, so a
+# draft that breaks one can still be saved and fixed.
+TITLE_INPUT_MAX_CHARS = 200
+TAGS_INPUT_MAX_CHARS = 2000
 
 _PLACEHOLDER = re.compile(r"\{(title|bpm|key|tags|beatstars_link)\}")
 

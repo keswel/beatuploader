@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Field, PlatformCheck } from "@/components/upload-fields";
+import { NAME_MAX_CHARS } from "@/lib/limits";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useCollabAction } from "@/lib/collab";
@@ -44,7 +45,7 @@ export function SharingSetup({ name }: { name: string }) {
         <Input
           id="collab-name"
           required
-          maxLength={64}
+          maxLength={NAME_MAX_CHARS}
           value={value}
           onChange={(e) => setTyped(e.target.value)}
         />

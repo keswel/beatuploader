@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.schemas import limits
+
 # Password policy, enforced on register, change-password and reset.
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -70,7 +72,7 @@ class UserUpdate(BaseModel):
     # name; hosted accounts still can't use them (checked in api/auth.update_me).
     handle: str | None = Field(default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_. -]+$")
     # Omit the key to leave unchanged. Include the key with null or "" to clear.
-    youtube_description_template: str | None = Field(default=None, max_length=5000)
+    youtube_description_template: str | None = Field(default=None, max_length=limits.YOUTUBE_DESCRIPTION_MAX_BYTES)
 
     @field_validator("handle", mode="before")
     @classmethod

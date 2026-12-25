@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas import limits
 from app.services.collab.records import MAX_MEMBERS, Name, PeerId, RecordId
 
 FriendIds = Annotated[list[PeerId], Field(max_length=MAX_MEMBERS)]
@@ -29,12 +30,12 @@ class CollabShareCreate(BaseModel):
     # A new version of this track; without it, a new track for `friends`.
     track_id: RecordId | None = None
     friends: FriendIds = Field(default_factory=list)
-    title: str = Field(min_length=1, max_length=200)
-    bpm: int = Field(ge=20, le=400)
-    music_key: str = Field(min_length=1, max_length=16)
-    note: str = Field(default="", max_length=500)
+    title: str = Field(min_length=1, max_length=limits.TITLE_INPUT_MAX_CHARS)
+    bpm: int = Field(ge=limits.BPM_MIN, le=limits.BPM_MAX)
+    music_key: str = Field(min_length=1, max_length=limits.KEY_MAX_CHARS)
+    note: str = Field(default="", max_length=limits.NOTE_MAX_CHARS)
     # The project open in FL, to suggest this track for it next time.
-    project: str | None = Field(default=None, max_length=255)
+    project: str | None = Field(default=None, max_length=limits.PROJECT_MAX_CHARS)
 
 
 class CollabShareOut(BaseModel):

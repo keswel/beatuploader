@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 from app.models.platform import PlatformProvider
+from app.schemas import limits
 from app.schemas.upload import BeatDescription, BeatTags, BeatTitle, description_fits
 
 # collapsed: the logo; hover: the logo with the project name; expanded: the
@@ -16,15 +17,15 @@ class CompanionForm(BaseModel):
 
     # The FL project the per-beat fields (title, BPM, key, description) were
     # typed for. The page resets those when FL has another project open.
-    project: str | None = Field(default=None, max_length=255)
-    title: str = Field(default="", max_length=200)
+    project: str | None = Field(default=None, max_length=limits.PROJECT_MAX_CHARS)
+    title: str = Field(default="", max_length=limits.TITLE_INPUT_MAX_CHARS)
     bpm: str = Field(default="", max_length=8)
-    music_key: str = Field(default="", max_length=16)
-    tags: str = Field(default="", max_length=2000)
+    music_key: str = Field(default="", max_length=limits.KEY_MAX_CHARS)
+    tags: str = Field(default="", max_length=limits.TAGS_INPUT_MAX_CHARS)
     targets: list[PlatformProvider] = Field(default_factory=list, max_length=10)
-    genre: str = Field(default="", max_length=64)
+    genre: str = Field(default="", max_length=limits.GENRE_MAX_CHARS)
     # None until the page fills in the Settings template; "" is an emptied field.
-    description: str | None = Field(default=None, max_length=5000)
+    description: str | None = Field(default=None, max_length=limits.YOUTUBE_DESCRIPTION_MAX_BYTES)
 
 
 class CompanionArtworkOut(BaseModel):
@@ -72,11 +73,11 @@ class CompanionRunCreate(BaseModel):
     # The upload's own rules (schemas/upload.py), checked here so a title or
     # tags a platform won't take fail before FL renders, not after.
     title: Annotated[BeatTitle, Field(min_length=1)]
-    bpm: int = Field(ge=20, le=400)
-    music_key: str = Field(min_length=1, max_length=16)
+    bpm: int = Field(ge=limits.BPM_MIN, le=limits.BPM_MAX)
+    music_key: str = Field(min_length=1, max_length=limits.KEY_MAX_CHARS)
     tags: BeatTags = Field(default_factory=list)
     targets: list[PlatformProvider] = Field(min_length=1, max_length=10)
-    genre: str | None = Field(default=None, max_length=64)
+    genre: str | None = Field(default=None, max_length=limits.GENRE_MAX_CHARS)
     description: BeatDescription | None = None
 
     @model_validator(mode="after")
