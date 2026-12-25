@@ -1,6 +1,9 @@
 import type {
   BeatCount,
   BeatOut,
+  CollabOut,
+  CollabShareCreate,
+  CollabShareOut,
   CompanionForm,
   CompanionFormOut,
   CompanionMode,
@@ -264,6 +267,39 @@ export const api = {
     run: (body: CompanionRunCreate) =>
       request<CompanionRunOut>("/companion/runs", { method: "POST", body: JSON.stringify(body) }),
     getRun: (id: string) => request<CompanionRunOut>(`/companion/runs/${id}`),
+  },
+  /** Desktop: tracks shared with friends, PC to PC. */
+  collab: {
+    get: () => request<CollabOut>("/collab"),
+    putProfile: (name: string, enabled: boolean) =>
+      request<void>("/collab/profile", { method: "PUT", body: JSON.stringify({ name, enabled }) }),
+    seen: () => request<void>("/collab/seen", { method: "POST" }),
+    /** Asks someone to be friends, or accepts their request. */
+    addFriend: (code: string) =>
+      request<void>("/collab/friends", { method: "POST", body: JSON.stringify({ code }) }),
+    removeFriend: (id: string) => request<void>(`/collab/friends/${id}`, { method: "DELETE" }),
+    setMembers: (trackId: string, friends: string[]) =>
+      request<void>(`/collab/tracks/${trackId}/members`, {
+        method: "PUT",
+        body: JSON.stringify({ friends }),
+      }),
+    setWorking: (trackId: string, working: boolean) =>
+      request<void>(`/collab/tracks/${trackId}/working`, {
+        method: "PUT",
+        body: JSON.stringify({ working }),
+      }),
+    leaveTrack: (trackId: string) =>
+      request<void>(`/collab/tracks/${trackId}`, { method: "DELETE" }),
+    download: (versionId: string) =>
+      request<void>(`/collab/versions/${versionId}/download`, { method: "POST" }),
+    cancelDownload: (versionId: string) =>
+      request<void>(`/collab/versions/${versionId}/download`, { method: "DELETE" }),
+    /** Shows the files in Explorer. */
+    open: (versionId: string) =>
+      request<void>(`/collab/versions/${versionId}/open`, { method: "POST" }),
+    share: (body: CollabShareCreate) =>
+      request<CollabShareOut>("/collab/shares", { method: "POST", body: JSON.stringify(body) }),
+    getShare: (id: string) => request<CollabShareOut>(`/collab/shares/${id}`),
   },
   /** Desktop: the Upload draft, kept in the data folder across restarts. */
   draft: {

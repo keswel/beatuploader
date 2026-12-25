@@ -106,6 +106,24 @@ Local mode only. Renders run one at a time.
   `<name> [<bpm>bpm, <key>]`; stems keep FL's names; a WAV copy and the stems
   go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 
+## Sharing with friends (`collab/`, `api/collab.py`)
+
+How it works, for people: `ARCHITECTURE.md`, "Sharing with friends".
+
+- **Nothing connects until the producer turns sharing on**, and turning it off
+  disconnects. The privacy page promises it.
+- **Never overwrite a version.** A share is a new version in a new folder
+  (`_new_folder`), and "working on it" marks never block: that's how friends
+  can't clash.
+- **Trust nothing a peer sends.** Everything goes through `records.verify`,
+  and a request from someone who isn't a friend or a track member gets
+  `{"ok": False}`. A new record field gets a limit, a new request the same
+  check, both with a test in `tests/test_collab.py`.
+- Only `iroh_transport.py` touches the network; tests and the sandbox use
+  `LocalNetwork`.
+- A change to what peers send each other must still work with the versions
+  friends are running, or change `ALPN` so the two don't talk past each other.
+
 Known limits (also in `ARCHITECTURE.md`, Known gaps): FL's window titles are
 matched in English, and the dialog is measured on FL 2025 and FL 2026 only.
 

@@ -2,7 +2,7 @@ import { LegalLayout } from "@/pages/legal/layout";
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy" updated="2026-12-19">
+    <LegalLayout title="Privacy policy" updated="2026-12-24">
       <p>
         Beatuploader is a desktop app that runs on your own computer. It has
         no accounts and no servers of ours in the middle: your files, your
@@ -30,7 +30,8 @@ export function PrivacyPage() {
       <p>
         Everything below lives in <code>%APPDATA%\Beatuploader</code> on your
         PC and never leaves it, except when the app sends it to a platform
-        you connected (see the next section).
+        you connected (see the next section). Tracks shared with friends are
+        kept in your Documents, in a <code>Beatuploader</code> folder.
       </p>
       <ul>
         <li>
@@ -64,6 +65,19 @@ export function PrivacyPage() {
           <strong>GitHub</strong>, to check for app updates and download
           them. GitHub sees your IP address and the app version, like any
           download.
+        </li>
+        <li>
+          <strong>Your friends' computers</strong>, only if you turn on
+          sharing. Friends you share a track with get its files, your name in
+          the app, your notes and when you're online, and can see your IP
+          address. Everything is encrypted between your computers. A public
+          relay run by the makers of{" "}
+          <a href="https://iroh.computer" target="_blank" rel="noreferrer">
+            iroh
+          </a>{" "}
+          helps your computers find each other and passes the encrypted data on
+          when they can't connect directly. It sees your IP address and friend
+          code, never your files. Nothing goes through us.
         </li>
       </ul>
 

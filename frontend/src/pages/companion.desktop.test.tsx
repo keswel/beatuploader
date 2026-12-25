@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/lib/auth";
 import { CompanionPage } from "@/pages/companion";
-import type { CompanionFormOut, CompanionWindowOut, FlOpenOut, PlatformOut, User } from "@/lib/types";
+import type { CollabOut, CompanionFormOut, CompanionWindowOut, FlOpenOut, PlatformOut, User } from "@/lib/types";
 
 const api = vi.hoisted(() => ({
   auth: { me: vi.fn() },
   platforms: { list: vi.fn() },
+  features: vi.fn(),
+  collab: { get: vi.fn(), seen: vi.fn(), share: vi.fn(), getShare: vi.fn() },
   flStudio: { open: vi.fn() },
   uploads: { list: vi.fn(), retry: vi.fn() },
   companion: {
@@ -44,6 +46,15 @@ const FORM: CompanionFormOut = {
   form: { project: null, title: "", bpm: "", music_key: "", tags: "", targets: [], genre: "", description: "" },
   artwork: null,
 };
+const SAM = "a".repeat(64);
+const COLLAB: CollabOut = {
+  enabled: true,
+  failed: false,
+  name: "Me",
+  code: "b".repeat(64),
+  friends: [{ id: SAM, name: "Sam", status: "friend", online: true }],
+  tracks: [],
+};
 const YOUTUBE: PlatformOut = {
   id: 1,
   provider: "youtube",
@@ -74,6 +85,9 @@ beforeEach(() => {
   api.companion.putForm.mockResolvedValue(undefined);
   api.auth.me.mockResolvedValue(USER);
   api.platforms.list.mockResolvedValue([]);
+  api.features.mockResolvedValue({ companion: true });
+  api.collab.get.mockResolvedValue(COLLAB);
+  api.collab.seen.mockResolvedValue(undefined);
   api.flStudio.open.mockResolvedValue({ running: true, project: null } satisfies FlOpenOut);
 });
 
@@ -92,7 +106,7 @@ function renderCompanion() {
       </AuthProvider>
     </QueryClientProvider>,
   );
-  return screen.getByRole("button", { name: "Upload this beat with Beatuploader" });
+  return screen.getByRole("button", { name: "Upload or share this beat with Beatuploader" });
 }
 
 test("hovering the bubble asks FL again and names no project until FL has answered", async () => {
@@ -135,4 +149,61 @@ test("a failed platforms load says so instead of 'Connect a platform'", async ()
   fireEvent.click(bubble);
   expect(await screen.findByText("Platforms didn't load. Close this and try again.")).toBeTruthy();
   expect(screen.queryByText("Connect a platform in Beatuploader first.")).toBeNull();
+});
+
+const FILLED: CompanionFormOut = {
+  ...FORM,
+  form: { ...FORM.form, project: "Night", title: "Night", bpm: "140", music_key: "A min", description: "" },
+};
+
+async function openPanel() {
+  const bubble = renderCompanion();
+  await waitFor(() => expect(bubble.textContent).toContain("Night"));
+  fireEvent.click(bubble);
+}
+
+test("sharing the open project renders it for the friends picked", async () => {
+  api.companion.form.mockResolvedValue(FILLED);
+  api.flStudio.open.mockResolvedValue({ running: true, project: "Night" } satisfies FlOpenOut);
+  api.collab.share.mockResolvedValue({ id: "s", phase: "rendering", message: "Starting" });
+  await openPanel();
+  fireEvent.click(await screen.findByRole("button", { name: "Share with friends" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Render & share" }));
+  expect(await screen.findByText("Pick a friend.")).toBeTruthy();
+  expect(api.collab.share).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Sam" }));
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "drums?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Render & share" }));
+
+  await waitFor(() =>
+    expect(api.collab.share).toHaveBeenCalledWith({
+      track_id: null,
+      friends: [SAM],
+      title: "Night",
+      bpm: 140,
+      music_key: "A min",
+      note: "drums?",
+      project: "Night",
+    }),
+  );
+  expect(await screen.findByText("Starting…")).toBeTruthy();
+});
+
+test("a project shared before is offered as a new version of its track", async () => {
+  api.companion.form.mockResolvedValue(FILLED);
+  api.flStudio.open.mockResolvedValue({ running: true, project: "Night" } satisfies FlOpenOut);
+  api.collab.share.mockResolvedValue({ id: "s", phase: "rendering", message: "Starting" });
+  api.collab.get.mockResolvedValue({
+    ...COLLAB,
+    tracks: [{ id: "t1", title: "Night", yours: true, project: "Night", members: [], versions: [] }],
+  });
+  await openPanel();
+  fireEvent.click(await screen.findByRole("button", { name: "Share with friends" }));
+  await waitFor(() => expect((screen.getByLabelText("Share as") as HTMLSelectElement).value).toBe("t1"));
+  fireEvent.click(screen.getByRole("button", { name: "Render & share" }));
+  await waitFor(() =>
+    expect(api.collab.share).toHaveBeenCalledWith(expect.objectContaining({ track_id: "t1", friends: [] })),
+  );
 });

@@ -23,6 +23,9 @@ from app.db import init_db
 from app.deps import ensure_local_user
 from app.models.platform import PlatformProvider
 from app.services.artwork_cleanup import clear_old_artwork
+from app.services.collab.instance import get_collab, start_sandbox_friend
+from app.services.collab.node import CollabError
+from app.services.collab.transport import PeerUnreachable
 from app.services.diagnostics_cleanup import prune_diagnostics
 from app.services.jobs import recover_interrupted_jobs
 from app.services.platforms import sandbox
@@ -97,6 +100,7 @@ async def lifespan(_: FastAPI):
     if settings.sandbox:
         log.warning("SANDBOX: fake platforms; no real platform is contacted.")
         await sandbox.connect_all()
+        await start_sandbox_friend()
     # Best-effort: keep going if the prune fails.
     try:
         prune_diagnostics()
@@ -112,7 +116,19 @@ async def lifespan(_: FastAPI):
         await clear_old_artwork()
     except Exception:
         log.exception("artwork cleanup failed at startup")
+    # In the background: it waits on the network, and the page mustn't.
+    sharing = asyncio.create_task(_start_sharing()) if settings.local_mode else None
     yield
+    if sharing is not None:
+        sharing.cancel()
+        await get_collab().stop()
+
+
+async def _start_sharing() -> None:
+    try:
+        await get_collab().start()
+    except (PeerUnreachable, CollabError):
+        log.exception("connecting to friends failed at startup")
 
 
 app = FastAPI(

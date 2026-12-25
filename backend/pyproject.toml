@@ -37,6 +37,8 @@ dependencies = [
     # Ships ffmpeg (bundled into the desktop app), which turns cover art and
     # audio into the video YouTube requires.
     "imageio-ffmpeg==0.8.2",
+    # Connects friends' PCs directly (app/services/collab).
+    "iroh==2.0.0",
 ]
 
 [project.optional-dependencies]

@@ -9,7 +9,11 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import (
+    collect_data_files,
+    collect_dynamic_libs,
+    collect_submodules,
+)
 
 ROOT = Path(SPECPATH)
 FRONTEND_DIST = ROOT.parent / "frontend" / "dist-desktop"
@@ -61,6 +65,9 @@ excludes = [
 a = Analysis(
     [str(ROOT / "app" / "desktop.py")],
     pathex=[str(ROOT)],
+    # Connects friends' PCs (app/services/collab). ctypes loads it, so
+    # PyInstaller can't see it.
+    binaries=collect_dynamic_libs("iroh"),
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=excludes,

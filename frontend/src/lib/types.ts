@@ -119,6 +119,81 @@ export interface StatsOut {
   plays: number;
 }
 
+// Tracks shared with friends (desktop only) — app/schemas/collab.py
+export interface CollabFriendOut {
+  id: string;
+  name: string;
+  status: "friend" | "incoming" | "outgoing";
+  online: boolean;
+}
+
+export interface CollabMemberOut {
+  id: string;
+  name: string;
+  you: boolean;
+  online: boolean;
+  /** Since when they've said they're working on it. */
+  working_since: string | null;
+}
+
+export interface CollabVersionOut {
+  id: string;
+  number: number;
+  author: string;
+  yours: boolean;
+  created_at: string;
+  note: string;
+  bpm: number;
+  music_key: string;
+  size_bytes: number;
+  stems: number;
+  seen: boolean;
+  /** remote: a friend has the files. wanted: on their way. ready: here. */
+  state: "remote" | "wanted" | "ready";
+  done_bytes: number;
+  /** Why nothing is arriving yet. */
+  waiting: string | null;
+}
+
+export interface CollabTrackOut {
+  id: string;
+  title: string;
+  /** Shared by you first, so you decide who's in it. */
+  yours: boolean;
+  project: string | null;
+  members: CollabMemberOut[];
+  /** Newest first. */
+  versions: CollabVersionOut[];
+}
+
+export interface CollabOut {
+  enabled: boolean;
+  /** Turned on, but this PC couldn't connect. */
+  failed: boolean;
+  name: string;
+  /** Yours, to give to friends. */
+  code: string;
+  friends: CollabFriendOut[];
+  tracks: CollabTrackOut[];
+}
+
+export interface CollabShareCreate {
+  /** A new version of this track; null: a new track for `friends`. */
+  track_id: string | null;
+  friends: string[];
+  title: string;
+  bpm: number;
+  music_key: string;
+  note: string;
+  project: string | null;
+}
+
+export interface CollabShareOut {
+  id: string;
+  phase: "rendering" | "sharing" | "done" | "failed";
+  message: string;
+}
+
 // FL Studio companion (desktop only) — app/schemas/companion.py
 export type CompanionMode = "collapsed" | "hover" | "expanded";
 

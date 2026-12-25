@@ -84,7 +84,11 @@ The sidecar runs in **local mode** (`LOCAL_MODE=true`, set by
 | The Upload page's draft | `draft/` |
 | UI preferences | `prefs.json` |
 | The FL companion's form and cover | `companion/` |
+| Files on their way from a friend | `collab/` |
 | FL Studio's render-dialog colours, learned per theme | `fl_leds.json` |
+
+Tracks shared with friends are the producer's to use, so they're in
+`Documents\Beatuploader\<track>\v3 Sam\` (`SHARED_DIR` overrides it).
 
 The logs never leave the PC, and they never contain credentials or request
 URLs, so producers can share them when asking for help.
@@ -112,6 +116,8 @@ right theme. The UI is served from the backend's own origin, so CORS is off.
   as a separate process) and makes the YouTube video.
 - **Playwright is left out** of the build, so the app uses only the BeatStars
   HTTP connector.
+- **iroh** (the `iroh` package's library, 15 MB unpacked) connects friends'
+  PCs. It's loaded only once sharing is on.
 - The installer is NSIS, per-user, no admin rights, about 53 MiB (ffmpeg is
   about 27 MiB of that).
 
@@ -159,6 +165,10 @@ a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
   `ok` and connected and clears that list; uploads and the library stay, so
   relaunch with a new folder for a clean slate. These routes exist only in the
   sandbox.
+- **There's a friend, Sam**, a second node in the same process
+  (`services/collab/instance.py`) who accepts every request. `GET
+  /api/sandbox` has their code and `POST /api/sandbox/friend/share` makes them
+  share a version. iroh is never loaded.
 - **Finding it.** The sidecar writes `sandbox.json` (URL, session secret,
   folder, pid) into the data folder and removes it when the shell ends (a
   killed process leaves it behind, so check the pid). The
@@ -220,6 +230,11 @@ On the desktop:
   bundled splash does, and its one command (Restart) refuses any other
   page. The FL companion's windows are pages too, so the shell
   reads their state from the sidecar instead of taking commands from them.
+- Sharing with friends is the one thing that listens beyond this PC, and only
+  once it's turned on. Someone who isn't a friend or a member of a shared
+  track can only ask to be friends. Everything a peer sends is validated: only
+  signed records count, and a file name must be a plain `.wav` or `.mp3` name,
+  so it can't leave its folder or be a program.
 
 Everywhere:
 
@@ -402,7 +417,8 @@ stems go in `<name> [stems]/`, zipped as `<name> [stems].zip`.
 ### The FL companion
 
 A bubble pinned to FL Studio's bottom-right corner that renders the open
-project and uploads it, without opening the main window. Code:
+project and uploads it or shares it with friends ("Sharing with friends"),
+without opening the main window. Code:
 `desktop/src-tauri/src/companion.rs` (the window), `api/companion.py`,
 `frontend/src/pages/companion.tsx`.
 
@@ -450,11 +466,46 @@ The producer can turn the bubble off in Settings or from the tray ("Show
 bubble in FL Studio", the `companion_enabled` pref); changing it wakes the
 shell's long-poll, so the two stay in step.
 
+## Sharing with friends
+
+Producers send each other tracks from FL Studio, PC to PC: the companion's
+Share tab renders the open project and shares the MP3, WAV and stems, and
+friends get them in a folder to drag into their own project. Code:
+`services/collab/`, `api/collab.py`, `frontend/src/components/collab.tsx` and
+`share-panel.tsx`, `pages/friends.tsx`. It comes with the `companion` flag.
+
+It's **off until the producer turns it on**, and nothing connects before that.
+Turning it on makes an Ed25519 key, stored encrypted like a platform token.
+The public half is the producer's **friend code**. Two people are friends once
+each has added the other.
+
+**The connection** (`iroh_transport.py`) is [iroh](https://iroh.computer):
+encrypted end to end and authenticated by the friend code. iroh's public
+relays introduce the two PCs, which then connect directly; when their networks
+don't allow that, the encrypted traffic goes through the relay. `node.py`
+visits each friend every 20 s while they're online, backing off to every 5
+minutes, and at once when something changes here.
+
+**Nothing clashes, because nothing is edited.** Every share is a new version
+(`v3 Sam`) with its own folder, so two people sharing at once both keep
+theirs. "I'm working on it" is a mark the others see; it locks nothing, and
+sharing a version clears it.
+
+**What members tell each other** is signed records (`records.py`): the track
+(its title and members, signed by whoever started it), versions and marks.
+Members pass on each other's, so a version reaches everyone even if its author
+has gone offline, and nobody can change or invent one. A new track is accepted
+only from a friend, and versions only from the track's members.
+
+**Files** come only when the producer presses Get files, from any online
+member who has them. A dropped transfer resumes, and each file's SHA-256 is
+checked before the version is moved into `Documents\Beatuploader`.
+
 ## The app
 
 Desktop pages: `/upload` (home), `/dashboard` (Overview), `/platforms`,
-`/library` and `/settings`, reached from a 64px icon rail with the light/dark
-toggle at its foot. There's no account UI. During the beta, controls that
+`/library`, `/friends` and `/settings`, reached from a 64px icon rail with the
+light/dark toggle at its foot. There's no account UI. During the beta, controls that
 don't work yet are hidden (`SHOW_UNFINISHED` is `false`). When a page's data
 can't be loaded, it says so and offers Retry instead of showing it as empty.
 Rules for changing the UI: `frontend/CLAUDE.md`.
@@ -665,6 +716,13 @@ Roughly by impact.
   is measured on FL 2025 and FL 2026 (other versions may need re-measuring),
   and FL's window titles are matched in English. The companion finds FL's
   window by its class name, seen on FL 2025 and FL 2026.
+- **Sharing with friends** needs a sender and a receiver online at the same
+  time. It relies on iroh's public relays, which are free, rate-limited and
+  without guarantees: a relay of our own is the fix if they become a problem.
+  Stems go as FL renders them (32-bit WAV), often over 1 GB a version, so a
+  slow upload takes a while. A track whose starter has left can't change who's
+  in it. Not tested yet between two homes, only between two copies of the app
+  on one PC.
 - **The re-upload title check** sees only the latest 100 uploads (`GET
   /uploads` is capped), so an older duplicate title isn't flagged.
 - **"Start with Windows" outlives an uninstall**: the uninstaller doesn't

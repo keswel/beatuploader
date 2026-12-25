@@ -9,14 +9,17 @@ import { Input, fieldClass } from "@/components/ui/input";
 import { TagInput, parseTags } from "@/components/tag-input";
 import { PROVIDER_LABEL } from "@/components/upload-job-row";
 import { ResetToTemplate } from "@/components/reset-to-template";
+import { SharePanel, useShare } from "@/components/share-panel";
 import { bpmProblem, Field, GenreInput, PlatformCheck } from "@/components/upload-fields";
 import { followTheme } from "@/lib/theme";
 import { api, ApiError } from "@/lib/api";
+import { useNewFromFriends } from "@/lib/collab";
 import { usePlatforms } from "@/lib/platforms";
 import { useAuth } from "@/lib/auth";
 import { KEY_MAX_CHARS, TITLE_MAX_CHARS, beatstarsTags, tagNote } from "@/lib/limits";
 import { cn, ICON_STROKE } from "@/lib/utils";
 import type {
+  CollabShareOut,
   CompanionForm,
   CompanionMode,
   CompanionRunOut,
@@ -30,8 +33,8 @@ import type {
  * desktop/src-tauri/src/companion.rs). The shell sizes its window by the mode
  * this page sets: a logo (collapsed), the logo with the project name (hover),
  * or the panel (expanded). Render & upload renders the project open in FL and
- * uploads it; FL's windows are driven meanwhile, so the shell hides the bubble
- * until FL renders on its own.
+ * uploads it; Render & share gives it to friends. FL's windows are driven
+ * meanwhile, so the shell hides the bubble until FL renders on its own.
  */
 export function CompanionPage() {
   const [win, setWin] = useState<CompanionWindowOut | null>(null);
@@ -97,7 +100,11 @@ export function CompanionPage() {
 
   // Both live here, not in the panel, so collapsing it loses nothing.
   const job = useJob();
-  const status = jobStatus(job.run, job.upload);
+  const uploadStatus = jobStatus(job.run, job.upload);
+  const sharing = useShare();
+  const [tab, setTab] = useState<Tab>("upload");
+  const status = tab === "share" ? shareStatus(sharing.share) : uploadStatus;
+  const newFromFriends = useNewFromFriends();
   const form = useCompanionForm(project);
 
   return (
@@ -118,7 +125,12 @@ export function CompanionPage() {
               projectLabel={projectLabel}
               companion={form}
               job={job}
-              status={status}
+              status={uploadStatus}
+              project={project}
+              sharing={sharing}
+              tab={tab}
+              onTab={setTab}
+              newFromFriends={newFromFriends}
               onClose={() => setMode("collapsed")}
             />
           </motion.div>
@@ -137,12 +149,12 @@ export function CompanionPage() {
             onMouseLeave={() => modeNow.current === "hover" && setMode("collapsed")}
             onClick={() => setMode("expanded")}
             className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
-            aria-label="Upload this beat with Beatuploader"
+            aria-label="Upload or share this beat with Beatuploader"
           >
             {/* Opens once FL has named the project, so the text doesn't change
                 mid-slide (a fraction of a second after the hover). */}
             <PillLabel open={mode === "hover" && known} status={status} projectLabel={projectLabel} />
-            <Badge status={status} />
+            <Badge status={status} dot={newFromFriends} />
           </motion.button>
         )}
       </AnimatePresence>
@@ -208,18 +220,27 @@ type Status =
   | { kind: "idle" }
   | { kind: "rendering"; message: string }
   | { kind: "uploading"; progress: number }
-  | { kind: "done" }
-  | { kind: "failed"; message: string };
+  | { kind: "done"; pill: string }
+  | { kind: "failed"; pill: string; message: string };
 
 function jobStatus(run: CompanionRunOut | null, upload: UploadOut | undefined): Status {
   if (!run) return { kind: "idle" };
   if (run.phase === "rendering") return { kind: "rendering", message: run.message };
-  if (run.phase === "failed") return { kind: "failed", message: run.message };
+  if (run.phase === "failed") return { kind: "failed", pill: "Upload failed", message: run.message };
   if (!upload || upload.status === "queued" || upload.status === "uploading") {
     return { kind: "uploading", progress: upload?.progress ?? 0 };
   }
-  if (upload.status === "done") return { kind: "done" };
-  return { kind: "failed", message: "The upload failed." };
+  if (upload.status === "done") return { kind: "done", pill: "Uploaded" };
+  return { kind: "failed", pill: "Upload failed", message: "The upload failed." };
+}
+
+function shareStatus(share: CollabShareOut | null): Status {
+  if (!share) return { kind: "idle" };
+  if (share.phase === "done") return { kind: "done", pill: "Shared" };
+  if (share.phase === "failed") {
+    return { kind: "failed", pill: "Sharing failed", message: share.message };
+  }
+  return { kind: "rendering", message: share.message };
 }
 
 function pillText(status: Status, projectLabel: string): string {
@@ -231,14 +252,14 @@ function pillText(status: Status, projectLabel: string): string {
     case "uploading":
       return `Uploading ${status.progress}%`;
     case "done":
-      return "Uploaded";
     case "failed":
-      return "Upload failed";
+      return status.pill;
   }
 }
 
-/** The logo, with a ring for progress and a corner mark for done or failed. */
-function Badge({ status }: { status: Status }) {
+/** The logo, with a ring for progress, a corner mark for done or failed, and
+ * one for something new from a friend. */
+function Badge({ status, dot }: { status: Status; dot: boolean }) {
   const r = 17;
   const circumference = 2 * Math.PI * r;
   const fraction =
@@ -272,6 +293,12 @@ function Badge({ status }: { status: Status }) {
             "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-raised",
             status.kind === "done" ? "bg-emerald-500" : "bg-red-500",
           )}
+        />
+      )}
+      {dot && (
+        <span
+          title="New from a friend"
+          className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-lilac ring-2 ring-raised"
         />
       )}
     </span>
@@ -376,19 +403,30 @@ function Panel({
   companion,
   job,
   status,
+  project,
+  sharing,
+  tab,
+  onTab,
+  newFromFriends,
   onClose,
 }: {
   projectLabel: string;
   companion: ReturnType<typeof useCompanionForm>;
   job: ReturnType<typeof useJob>;
   status: Status;
+  project: string | null;
+  sharing: ReturnType<typeof useShare>;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  newFromFriends: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
   const { form, setForm, failed: formFailed, artwork, connected, noTargets, template } = companion;
   const [problem, setProblem] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const busy = starting || status.kind === "rendering" || status.kind === "uploading";
+  const busy =
+    starting || sharing.running || status.kind === "rendering" || status.kind === "uploading";
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") onClose();
@@ -473,43 +511,72 @@ function Panel({
     }
   };
 
+  const title = (
+    <Field label="Title" htmlFor="c-title" className="min-w-0 flex-1">
+      <Input
+        id="c-title"
+        maxLength={TITLE_MAX_CHARS}
+        value={form.title}
+        onChange={(e) => set({ title: e.target.value })}
+      />
+    </Field>
+  );
+  const bpmAndKey = (
+    <div className="grid grid-cols-2 gap-2.5">
+      <Field label="BPM" htmlFor="c-bpm">
+        <Input
+          id="c-bpm"
+          inputMode="numeric"
+          placeholder="140"
+          value={form.bpm}
+          onChange={(e) => set({ bpm: e.target.value })}
+        />
+      </Field>
+      <Field label="Key" htmlFor="c-key">
+        <Input
+          id="c-key"
+          placeholder="C# min"
+          maxLength={KEY_MAX_CHARS}
+          value={form.music_key}
+          onChange={(e) => set({ music_key: e.target.value })}
+        />
+      </Field>
+    </div>
+  );
+  const tabs = <Tabs tab={tab} onTab={onTab} newFromFriends={newFromFriends} />;
+
+  if (tab === "share") {
+    return (
+      <PanelFrame projectLabel={projectLabel} onClose={onClose} onKey={onKey}>
+        {tabs}
+        <SharePanel
+          form={form}
+          project={project}
+          fields={
+            <>
+              <div className="flex">{title}</div>
+              {bpmAndKey}
+            </>
+          }
+          sharing={sharing}
+          uploading={status.kind === "rendering"}
+        />
+      </PanelFrame>
+    );
+  }
+
   return (
     <PanelFrame projectLabel={projectLabel} onClose={onClose} onKey={onKey}>
+      {tabs}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
         <div className="flex gap-3">
           <ArtworkSlot
             artwork={artwork}
             onChanged={() => qc.invalidateQueries({ queryKey: ["companion", "form"] })}
           />
-          <Field label="Title" htmlFor="c-title" className="min-w-0 flex-1">
-            <Input
-              id="c-title"
-              maxLength={TITLE_MAX_CHARS}
-              value={form.title}
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </Field>
+          {title}
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Field label="BPM" htmlFor="c-bpm">
-            <Input
-              id="c-bpm"
-              inputMode="numeric"
-              placeholder="140"
-              value={form.bpm}
-              onChange={(e) => set({ bpm: e.target.value })}
-            />
-          </Field>
-          <Field label="Key" htmlFor="c-key">
-            <Input
-              id="c-key"
-              placeholder="C# min"
-              maxLength={KEY_MAX_CHARS}
-              value={form.music_key}
-              onChange={(e) => set({ music_key: e.target.value })}
-            />
-          </Field>
-        </div>
+        {bpmAndKey}
         <Field label="Tags" htmlFor="c-tags">
           <TagInput
             id="c-tags"
@@ -583,6 +650,42 @@ function Panel({
   );
 }
 
+type Tab = "upload" | "share";
+
+function Tabs({
+  tab,
+  onTab,
+  newFromFriends,
+}: {
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  newFromFriends: boolean;
+}) {
+  return (
+    <div className="mx-4 mb-3 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-sunken p-1 shadow-pressed">
+      {(["upload", "share"] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={tab === id}
+          onClick={() => onTab(id)}
+          className={cn(
+            "flex h-[30px] items-center justify-center gap-2 rounded-[9px] text-[13px] font-medium transition-[background-color,box-shadow,color] duration-200 ease-out-spring focus-ring",
+            tab === id
+              ? "bg-raised text-foreground shadow-raised"
+              : "text-zinc-500 hover:text-foreground",
+          )}
+        >
+          {id === "upload" ? "Upload" : "Share with friends"}
+          {id === "share" && newFromFriends && (
+            <span title="New from a friend" className="h-2 w-2 rounded-full bg-lilac" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function PanelFrame({
   projectLabel,
   onClose,
@@ -602,7 +705,7 @@ function PanelFrame({
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-3.5">
         <Logo className="h-5 w-5 shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-semibold leading-tight">Upload from FL Studio</div>
+          <div className="text-[13.5px] font-semibold leading-tight">Beatuploader</div>
           <div className="truncate text-[11.5px] text-zinc-500">{projectLabel}</div>
         </div>
         <button
