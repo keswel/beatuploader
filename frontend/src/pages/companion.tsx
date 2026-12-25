@@ -148,7 +148,7 @@ export function CompanionPage() {
             onMouseEnter={() => modeNow.current === "collapsed" && setMode("hover")}
             onMouseLeave={() => modeNow.current === "hover" && setMode("collapsed")}
             onClick={() => setMode("expanded")}
-            className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-raised transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
+            className="flex h-11 items-center rounded-full bg-raised p-1 text-[13px] font-medium shadow-over-fl transition-[box-shadow] duration-150 active:translate-y-px active:shadow-pressed focus-ring"
             aria-label="Upload or share this beat with Beatuploader"
           >
             {/* Opens once FL has named the project, so the text doesn't change
@@ -266,7 +266,7 @@ function Badge({ status, dot }: { status: Status; dot: boolean }) {
     status.kind === "uploading" ? Math.max(0.04, status.progress / 100) : status.kind === "rendering" ? 0.25 : 0;
   return (
     <span className="relative flex h-9 w-9 shrink-0 items-center justify-center">
-      <Logo className="h-6 w-6" />
+      <Logo className="h-7 w-7" />
       {fraction > 0 && (
         <svg
           viewBox="0 0 40 40"
@@ -700,7 +700,7 @@ function PanelFrame({
   return (
     <div
       onKeyDown={onKey}
-      className="flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-raised shadow-raised"
+      className="flex h-full w-full flex-col overflow-hidden rounded-[14px] bg-raised shadow-over-fl"
     >
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-3.5">
         <Logo className="h-5 w-5 shrink-0" />
