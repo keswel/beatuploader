@@ -189,7 +189,9 @@ class Collab:
             except SQLAlchemyError:
                 log.exception("Keeping in touch with friends failed; trying again")
             try:
-                await asyncio.wait_for(self._wake.wait(), TICK)
+                # Not wait_for: in Python 3.11 it can drop stop()'s cancel.
+                async with asyncio.timeout(TICK):
+                    await self._wake.wait()
             except TimeoutError:
                 pass
 
