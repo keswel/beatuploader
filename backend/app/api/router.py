@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api import (
     activity,
     auth,
+    collab,
     companion,
     downloads,
     features,
@@ -32,6 +33,8 @@ if get_settings().local_mode:
     api_router.include_router(fl_studio.router)
     # The bubble over FL Studio, and the shell's view of its window.
     api_router.include_router(companion.router)
+    # Tracks shared with friends, PC to PC.
+    api_router.include_router(collab.router)
     # The build's feature flags (desktop/features.json, via the shell).
     api_router.include_router(features.router)
     # The Upload draft and UI prefs, kept in the data folder across restarts.

@@ -250,6 +250,7 @@ def test_desktop_version_agrees_in_all_three_files():
 # them. Adding one is the owner's call: its every message must be ours.
 _PRODUCER_MESSAGE_ERRORS = {
     "BeatStarsApiError", "BeatStarsUnreachable", "SmsCancelled", "FlRenderError", "PackageError",
+    "CollabError",
     "ValidationError",  # pydantic's field errors: the standard 422 body
 }
 
@@ -694,10 +695,12 @@ _OUTBOUND = {
     "app/services/google_signin.py": "hosted only",
     # Only opens the system browser for a URL a route above chose.
     "app/desktop.py": "browser launcher",
+    # Friends' PCs. The sandbox's friend is in-process (collab/instance.py).
+    "app/services/collab/iroh_transport.py": "sandbox uses LocalNetwork",
 }
 _OUTBOUND_IMPORT = re.compile(
     r"^\s*(import|from) (httpx|requests|urllib\.request|googleapiclient|google\.auth|"
-    r"google_auth|playwright|webbrowser|socket|smtplib|aiohttp|websockets)\b"
+    r"google_auth|playwright|webbrowser|socket|smtplib|aiohttp|websockets|iroh)\b"
     r"|webbrowser\.open|os\.startfile",
     re.MULTILINE,
 )

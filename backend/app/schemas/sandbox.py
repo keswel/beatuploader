@@ -20,6 +20,8 @@ class SandboxOut(BaseModel):
     # Platform -> mode, for the platforms not in "ok".
     modes: dict[str, str]
     published: list[SandboxPublished]
+    # The fake friend's code: they accept any request.
+    friend_code: str
 
 
 class SandboxMode(BaseModel):

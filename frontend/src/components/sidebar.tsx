@@ -9,9 +9,12 @@ import {
   Moon,
   Settings,
   Sun,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { cn, ICON_STROKE } from "@/lib/utils";
+import { useNewFromFriends } from "@/lib/collab";
+import { useFeature } from "@/lib/features";
 import { setTheme, useTheme } from "@/lib/theme";
 import { Logo } from "@/components/logo";
 
@@ -43,18 +46,21 @@ function RailLink({
   icon: Icon,
   active,
   end,
+  dot,
 }: {
   to: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
   end?: boolean;
+  /** Something new there. */
+  dot?: boolean;
 }) {
   return (
     <NavLink
       to={to}
       end={end}
-      aria-label={label}
+      aria-label={dot ? `${label}, something new` : label}
       className="group relative flex h-10 w-10 items-center justify-center rounded-[10px] focus-ring"
     >
       {active && (
@@ -71,6 +77,7 @@ function RailLink({
           active ? "text-lilac-ink" : "text-zinc-500 group-hover:text-foreground",
         )}
       />
+      {dot && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-lilac" />}
       <Tip>{label}</Tip>
     </NavLink>
   );
@@ -84,6 +91,8 @@ export function Sidebar() {
   const location = useLocation();
   const theme = useTheme();
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const companion = useFeature("companion");
+  const newFromFriends = useNewFromFriends();
   const [justToggled, setJustToggled] = useState(false);
 
   return (
@@ -107,6 +116,15 @@ export function Sidebar() {
             }
           />
         ))}
+        {companion && (
+          <RailLink
+            to="/friends"
+            label="Friends"
+            icon={Users}
+            active={location.pathname.startsWith("/friends")}
+            dot={newFromFriends}
+          />
+        )}
       </nav>
 
       <div className="mt-auto flex flex-col items-center gap-1">

@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.config import get_settings
 from app.schemas.sandbox import SandboxMode, SandboxOut
+from app.services.collab import instance
 from app.services.platforms import sandbox
 
 router = APIRouter(prefix="/sandbox", tags=["sandbox"])
@@ -19,6 +20,7 @@ def _state() -> SandboxOut:
         data_dir=get_settings().data_dir,
         modes=dict(sandbox.STATE.modes),
         published=[asdict(p) for p in sandbox.STATE.published],
+        friend_code=instance.sandbox_friend.me if instance.sandbox_friend else "",
     )
 
 
@@ -36,6 +38,13 @@ async def set_mode(payload: SandboxMode) -> SandboxOut:
         )
     sandbox.set_mode(payload.provider, payload.mode)
     return _state()
+
+
+@router.post("/friend/share", status_code=status.HTTP_204_NO_CONTENT)
+async def friend_share() -> None:
+    """The fake friend shares a version: of the track you have together, or a
+    new one."""
+    await instance.sandbox_friend_shares()
 
 
 @router.post("/reset", response_model=SandboxOut)

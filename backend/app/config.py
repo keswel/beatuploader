@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     local_mode: bool = False
     # Defaults to %APPDATA%\Beatuploader (or ~/.beatuploader) in local mode.
     data_dir: str = ""
+    # Where tracks shared with friends are kept. Empty: Documents\Beatuploader.
+    shared_dir: str = ""
     # Port the desktop backend listens on. Set by the shell at launch.
     local_port: int = 0
     # Per-launch secret the shell generates; every /api call must echo it in

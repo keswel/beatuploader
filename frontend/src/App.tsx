@@ -9,6 +9,7 @@ import { OverviewPage } from "@/pages/overview";
 import { UploadPage } from "@/pages/upload";
 import { PlatformsPage } from "@/pages/platforms";
 import { LibraryPage } from "@/pages/library";
+import { FriendsPage } from "@/pages/friends";
 import { SettingsPage } from "@/pages/settings";
 import { CompanionPage } from "@/pages/companion";
 import { CompanionBannerPage } from "@/pages/companion-banner";
@@ -68,6 +69,7 @@ function DesktopRoutes() {
           <Route path="/upload" element={<UploadPage />} />
           <Route path="/platforms" element={<PlatformsPage />} />
           <Route path="/library" element={<LibraryPage />} />
+          <Route path="/friends" element={<FriendsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         {/* The bubble the shell shows over FL Studio, in its own window. */}
