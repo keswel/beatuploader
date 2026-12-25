@@ -360,6 +360,16 @@ async def test_only_the_owner_changes_who_is_in_a_track(pcs):
         await ben.node.set_members(track_id, [cy.node.me])
 
 
+def test_folders_leave_room_for_long_stem_names(tmp_path):
+    """Windows refuses paths past 260 characters: a long title and artist
+    can't use up what the stems' names need."""
+    track = node_module._new_folder(tmp_path, "T" * 200)
+    version = node_module._new_folder(track, "v12 " + "A" * 64)
+    assert len(str(version.relative_to(tmp_path))) <= 85
+    # The same long title again still gets a folder of its own.
+    assert node_module._new_folder(tmp_path, "T" * 200) != track
+
+
 # -------------------------------------------------------------- downloads
 
 

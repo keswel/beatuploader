@@ -774,7 +774,8 @@ def _sha256(path: Path) -> str:
 
 def _new_folder(parent: Path, name: str) -> Path:
     try:
-        name = safe_name(safe_name(name)[:80])
+        # Short, so the stems' names fit in Windows' 260-character paths.
+        name = safe_name(safe_name(name)[:40])
     except PackageError:
         name = "Track"
     if not windows_safe(name):

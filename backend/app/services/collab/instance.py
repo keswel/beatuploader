@@ -59,7 +59,7 @@ def get_collab() -> Collab:
 
 
 async def start_sandbox_friend() -> None:
-    """"Sam", who accepts every friend request (api/sandbox.py shares as him)."""
+    """"Sam", who accepts every friend request (api/sandbox.py makes them share)."""
     global sandbox_friend
     root = Path(get_settings().data_dir) / "sandbox-friend"
     root.mkdir(exist_ok=True)

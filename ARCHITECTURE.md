@@ -167,7 +167,7 @@ a sandbox's folder keeps its data) and `--sandbox-fail <modes>`. Add
   sandbox.
 - **There's a friend, Sam**, a second node in the same process
   (`services/collab/instance.py`) who accepts every request. `GET
-  /api/sandbox` has his code and `POST /api/sandbox/friend/share` makes him
+  /api/sandbox` has their code and `POST /api/sandbox/friend/share` makes them
   share a version. iroh is never loaded.
 - **Finding it.** The sidecar writes `sandbox.json` (URL, session secret,
   folder, pid) into the data folder and removes it when the shell ends (a
@@ -230,7 +230,6 @@ On the desktop:
   bundled splash does, and its one command (Restart) refuses any other
   page. The FL companion's windows are pages too, so the shell
   reads their state from the sidecar instead of taking commands from them.
-
 - Sharing with friends is the one thing that listens beyond this PC, and only
   once it's turned on. Someone who isn't a friend or a member of a shared
   track can only ask to be friends. Everything a peer sends is validated: only
@@ -505,8 +504,8 @@ checked before the version is moved into `Documents\Beatuploader`.
 ## The app
 
 Desktop pages: `/upload` (home), `/dashboard` (Overview), `/platforms`,
-`/library`, `/friends` and `/settings`, reached from a 64px icon rail with the light/dark
-toggle at its foot. There's no account UI. During the beta, controls that
+`/library`, `/friends` and `/settings`, reached from a 64px icon rail with the
+light/dark toggle at its foot. There's no account UI. During the beta, controls that
 don't work yet are hidden (`SHOW_UNFINISHED` is `false`). When a page's data
 can't be loaded, it says so and offers Retry instead of showing it as empty.
 Rules for changing the UI: `frontend/CLAUDE.md`.

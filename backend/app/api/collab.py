@@ -1,7 +1,7 @@
 """Sharing tracks with friends. Desktop only; the work is in services/collab.
 
-A share renders the project open in FL (the Upload page's render, shared, so
-still one at a time) and sends the files to friends instead of a platform."""
+A share is the Upload page's render of the project open in FL (so still one at
+a time), handed to friends instead of a platform."""
 
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ async def put_profile(body: CollabProfileUpdate) -> None:
 
 
 @router.post("/seen", status_code=status.HTTP_204_NO_CONTENT)
-async def put_seen() -> None:
+async def mark_seen() -> None:
     await get_collab().mark_seen()
 
 
