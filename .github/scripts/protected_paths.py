@@ -75,7 +75,9 @@ def weakened_tests(name_status: str, diff: str) -> list[str]:
 if __name__ == "__main__":
     if sys.argv[1] == "--weakened":
         name_status, diff = (Path(a).read_text(encoding="utf-8") for a in sys.argv[2:4])
-        print("\n".join(weakened_tests(name_status, diff)))
+        found = weakened_tests(name_status, diff)
     else:
-        changed = Path(sys.argv[1]).read_text(encoding="utf-8").split()
-        print("\n".join(protected(changed)))
+        found = protected(Path(sys.argv[1]).read_text(encoding="utf-8").split())
+    # Nothing found prints nothing: the workflow labels on any output.
+    for line in found:
+        print(line)

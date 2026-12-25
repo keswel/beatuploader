@@ -8,6 +8,7 @@ import ast
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -427,6 +428,19 @@ def test_protected_paths_match_what_they_should():
     ]
     assert protected(yes) == yes
     assert protected(no) == []
+
+
+@pytest.mark.parametrize(
+    ("changed", "output"), [("backend/app/main.py", ""), ("CLAUDE.md", "CLAUDE.md\n")]
+)
+def test_an_unprotected_change_prints_nothing(tmp_path, changed, output):
+    """The workflow labels the PR when the output isn't empty; a lone newline
+    labelled every PR."""
+    paths = tmp_path / "changed.txt"
+    paths.write_text(changed, encoding="utf-8")
+    script = REPO / ".github" / "scripts" / "protected_paths.py"
+    ran = subprocess.run([sys.executable, script, paths], capture_output=True, text=True, check=True)
+    assert ran.stdout == output
 
 
 def _diff(path: str, *lines: str) -> str:
