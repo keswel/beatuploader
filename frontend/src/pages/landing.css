@@ -250,7 +250,8 @@
 /* ---------- features ---------- */
 .landing section.features { border-block: 1px solid var(--ink); }
 .landing .features .wrap { padding-block: clamp(72px, 10vw, 120px); display: grid; gap: clamp(28px, 4vw, 44px); }
-.landing .features h2 .strip { line-height: 1.25; }
+/* A strip is 1.61em tall: any tighter and a wrapped line covers the one above. */
+.landing .features h2 .strip { line-height: 1.6; }
 .landing .companion { display: grid; gap: clamp(24px, 4vw, 48px); margin-bottom: clamp(16px, 3vw, 40px); }
 .landing .companion-copy h2 { text-wrap: balance; }
 .landing .companion-copy { display: grid; gap: 28px; max-width: 640px; }
